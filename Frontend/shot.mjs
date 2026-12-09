@@ -1,0 +1,38 @@
+import { chromium } from 'playwright';
+const B='http://localhost:4174';
+const browser=await chromium.launch();
+const ctx=await browser.newContext({ viewport:{width:1440,height:950} });
+const p=await ctx.newPage();
+const errors=[]; p.on('pageerror',e=>errors.push(e.message)); p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+await p.goto(B+'/#/login',{waitUntil:'networkidle'});
+await p.locator('.role-card').nth(2).click(); await p.locator('.auth-demo button').nth(2).click();
+await p.locator('form button[type="submit"]').first().click(); await p.waitForTimeout(900);
+for(let i=0;i<6;i++) await p.locator('.auth-otp-stage input').nth(i).fill('123456'[i]);
+await p.locator('.auth-otp-stage button[type="submit"]').click(); await p.waitForTimeout(3200);
+await p.evaluate(()=>{document.querySelectorAll('.toast-stack .toast').forEach(t=>t.remove())});
+await p.screenshot({path:'public/_qa/admin2.png'});
+await p.goto(B+'/#/admin/analytics',{waitUntil:'networkidle'}); await p.waitForTimeout(2200);
+await p.screenshot({path:'public/_qa/analytics.png'});
+await p.goto(B+'/#/admin/bikes',{waitUntil:'networkidle'}); await p.waitForTimeout(900);
+await p.screenshot({path:'public/_qa/bikes-admin.png'});
+// customer
+await p.goto(B+'/#/login',{waitUntil:'networkidle'});
+await p.locator('.role-card').nth(0).click(); await p.locator('.auth-demo button').nth(0).click();
+await p.locator('form button[type="submit"]').first().click(); await p.waitForTimeout(900);
+for(let i=0;i<6;i++) await p.locator('.auth-otp-stage input').nth(i).fill('123456'[i]);
+await p.locator('.auth-otp-stage button[type="submit"]').click(); await p.waitForTimeout(1500);
+await p.evaluate(()=>{document.querySelectorAll('.toast-stack .toast').forEach(t=>t.remove())});
+await p.screenshot({path:'public/_qa/customer2.png'});
+await p.goto(B+'/#/customer/browse',{waitUntil:'networkidle'}); await p.waitForTimeout(1000);
+await p.screenshot({path:'public/_qa/customer-browse.png'});
+// mobile
+const m=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+const mp=await m.newPage(); mp.on('pageerror',e=>errors.push('M:'+e.message));
+await mp.goto(B+'/#/',{waitUntil:'networkidle'}); await mp.waitForTimeout(1200);
+await mp.screenshot({path:'public/_qa/mobile-home.png'});
+await mp.goto(B+'/#/bikes',{waitUntil:'networkidle'}); await mp.waitForTimeout(800);
+await mp.screenshot({path:'public/_qa/mobile-bikes.png'});
+await mp.goto(B+'/#/login',{waitUntil:'networkidle'}); await mp.waitForTimeout(500);
+await mp.screenshot({path:'public/_qa/mobile-login.png'});
+console.log('errors:',errors.length); errors.slice(0,8).forEach(e=>console.log(' -',e));
+await browser.close();

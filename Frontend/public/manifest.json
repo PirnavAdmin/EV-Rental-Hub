@@ -1,0 +1,26 @@
+{
+  "name": "EV Rental Hub — Electric Bike Rentals Hyderabad",
+  "short_name": "EV Hub",
+  "description": "Premium electric bike rentals, battery swaps and fleet management for Hyderabad riders and delivery partners.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#facc15",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": ["travel", "transportation", "business"],
+  "icons": [
+    { "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon-maskable.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Explore electric bikes", "short_name": "Bikes", "url": "/#/bikes", "description": "Browse the Hyderabad electric fleet" },
+    { "name": "Battery hubs", "short_name": "Hubs", "url": "/#/hubs", "description": "Find a battery swap point" },
+    { "name": "Rider sign in", "short_name": "Sign in", "url": "/#/login", "description": "Access your rental dashboard" }
+  ]
+}

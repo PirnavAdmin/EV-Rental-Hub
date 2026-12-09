@@ -1,0 +1,117 @@
+import { useEffect, useRef } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+
+export type MapMarkerType = "hub" | "available" | "rented" | "rider" | "customer" | "maintenance";
+
+export interface MapMarker {
+  id: string;
+  lat: number;
+  lng: number;
+  title: string;
+  subtitle?: string;
+  type?: MapMarkerType;
+  href?: string;
+}
+
+const pinLabels: Record<MapMarkerType, string> = {
+  hub: "Charging hub", available: "Available bike", rented: "Rented bike", rider: "Delivery rider", customer: "Customer point", maintenance: "Maintenance",
+};
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c] as string);
+
+export default function MapView({
+  markers, height = 380, center = [17.4435, 78.39], zoom = 12, route, className = "", compact = false,
+}: {
+  markers: MapMarker[]; height?: number | string; center?: [number, number]; zoom?: number; route?: [number, number][]; className?: string; compact?: boolean;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const map = L.map(containerRef.current, {
+      center,
+      zoom,
+      scrollWheelZoom: false,
+      zoomControl: false,
+      attributionControl: true,
+    });
+    mapRef.current = map;
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · demo data',
+    }).addTo(map);
+    layerRef.current = L.layerGroup().addTo(map);
+    return () => {
+      try {
+        map.stop();
+        map.off();
+        map.remove();
+      } catch {
+        /* Leaflet may already be disposed during a route transition. */
+      }
+      mapRef.current = null;
+      layerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerRef.current;
+    if (!map || !group) return;
+    group.clearLayers();
+    const bounds: L.LatLngExpression[] = [];
+    markers.forEach((m) => {
+      const type = m.type || "hub";
+      const icon = L.divIcon({
+        className: "ev-map-marker",
+        html: `<div class="map-pin map-pin-${type}" title="${esc(pinLabels[type])}"><span></span></div>`,
+        iconSize: [28, 34],
+        iconAnchor: [14, 34],
+        popupAnchor: [0, -30],
+      });
+      const directions = `https://www.openstreetmap.org/directions?to=${m.lat}%2C${m.lng}`;
+      const popup = `
+        <div class="map-popup">
+          <div class="map-popup-type"><span class="map-popup-dot pin-bg-${type}"></span>${esc(pinLabels[type])}</div>
+          <strong>${esc(m.title)}</strong>
+          ${m.subtitle ? `<p>${esc(m.subtitle)}</p>` : ""}
+          <div class="map-popup-links">
+            <a href="${directions}" target="_blank" rel="noopener noreferrer">Directions ↗</a>
+            ${m.href ? `<a href="${m.href}">View details</a>` : ""}
+          </div>
+        </div>`;
+      L.marker([m.lat, m.lng], { icon, title: m.title }).bindPopup(popup).addTo(group);
+      bounds.push([m.lat, m.lng]);
+    });
+    if (route && route.length > 1) {
+      L.polyline(route, { color: "#EAB308", weight: 4, opacity: 0.9, dashArray: "8 9" }).addTo(group);
+      route.forEach((p) => bounds.push(p));
+    }
+    if (bounds.length) map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 14, animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markers, route]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setView(center, zoom, { animate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center[0], center[1], zoom]);
+
+  return (
+    <div className={`map-frame ${compact ? "compact" : ""} ${className}`} style={{ height }}>
+      <div ref={containerRef} className="leaflet-map" aria-label="Interactive demonstration map of Hyderabad" />
+      <div className="map-legend">
+        <span><i className="lg-yellow" /> Hub</span>
+        <span><i className="lg-green" /> Available</span>
+        <span><i className="lg-dark" /> Rented</span>
+        <span><i className="lg-red" /> Attention</span>
+      </div>
+    </div>
+  );
+}

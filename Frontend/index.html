@@ -2,18 +2,30 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EV RENTAL HUB</title>
-    <meta name="theme-color" content="#103b35" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/bike-icon.svg" type="image/svg+xml" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700;800&family=Inter:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>EV Rental Hub — Premium Electric Bike Rentals in Hyderabad</title>
+    <meta name="description" content="EV Rental Hub is a premium electric bike rental and fleet management platform in Hyderabad. Flexible daily, weekly and monthly plans, battery swapping hubs, doorstep delivery and delivery-partner rentals. Interactive frontend prototype." />
+    <meta name="theme-color" content="#facc15" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="EV Rental Hub" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta property="og:title" content="EV Rental Hub — Ride smart. Rent electric. Deliver more." />
+    <meta property="og:description" content="Premium electric bike rentals, battery swap hubs, doorstep delivery and fleet operations across Hyderabad." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      try { document.documentElement.dataset.theme = localStorage.getItem("evhub_theme") === "dark" ? "dark" : "light"; } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <noscript>EV Rental Hub requires JavaScript. This is an interactive frontend prototype with no real transactions.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

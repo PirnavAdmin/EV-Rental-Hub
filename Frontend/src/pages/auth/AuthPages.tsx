@@ -1,0 +1,282 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  ArrowLeft, ArrowRight, Bike, CheckCircle2, ChevronRight, KeyRound, Loader2, LockKeyhole, Mail, MapPin, Phone,
+  ShieldCheck, Smartphone, Sparkles, Truck, User, Users, Zap,
+} from "lucide-react";
+import { DEMO_OTP, useApp } from "../../context/AppContext";
+import type { Role } from "../../data/seed";
+import { DemoNotice, Logo, Modal, ThemeToggle } from "../../components/ui";
+
+const demoAccounts: { role: Role; label: string; phone: string; password?: string; name: string }[] = [
+  { role: "customer", label: "Customer", phone: "9849012345", name: "Rohan Mehta" },
+  { role: "delivery", label: "Delivery partner", phone: "9849022334", name: "Arjun Kumar" },
+  { role: "admin", label: "Administrator", phone: "9849000001", password: "admin123", name: "Aarav Menon" },
+];
+
+const roleOptions: { role: Role; label: string; desc: string; icon: React.ElementType }[] = [
+  { role: "customer", label: "Customer", desc: "Rent & ride", icon: User },
+  { role: "delivery", label: "Delivery", desc: "Field tasks", icon: Truck },
+  { role: "admin", label: "Admin", desc: "Fleet control", icon: ShieldCheck },
+];
+
+export function AuthShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="auth-shell">
+      <aside className="auth-brand">
+        <Link to="/"><Logo invert /></Link>
+        <div className="auth-brand-inner">
+          <span className="hero-eyebrow"><i /> Hyderabad's electric mobility network</span>
+          <h1>Your city.<br />Your ride.<br /><span>Your terms.</span></h1>
+          <p>Sign in to manage rentals, battery swaps, payments and deliveries from one premium rider workspace.</p>
+          <div className="auth-image">
+            <img src="/images/hero-bike.jpg" alt="Premium electric rental bike" />
+            <div className="auth-image-note"><Zap size={13} /> 16 bikes · 7 hubs · one clean ride</div>
+          </div>
+          <div className="grid-3" style={{ marginTop: 16, gap: 10 }}>
+            {[{ icon: ShieldCheck, title: "KYC protected", text: "Simulated and local" }, { icon: Bike, title: "Always charged", text: "Verified batteries" }, { icon: Users, title: "Rider support", text: "7 AM – 10 PM" }].map((x) => (
+              <div key={x.title} style={{ border: "1px solid rgba(255,255,255,.12)", borderRadius: 9, padding: 9 }}>
+                <x.icon size={15} style={{ color: "#facc15" }} />
+                <strong style={{ display: "block", fontSize: 9.5, marginTop: 5 }}>{x.title}</strong>
+                <small style={{ fontSize: 8.5, color: "#8b8b95" }}>{x.text}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="auth-brand-foot">
+          <span>© {new Date().getFullYear()} EV Rental Hub · Demonstration build</span>
+          <span style={{ display: "flex", alignItems: "center", gap: 5 }}><ShieldCheck size={11} /> No real transactions</span>
+        </div>
+      </aside>
+      <main className="auth-form-side">
+        <div className="auth-form-wrap">
+          <div className="between" style={{ marginBottom: 18 }}>
+            <div className="auth-mobile-brand"><Link to="/"><Logo /></Link></div>
+            <div className="row" style={{ marginLeft: "auto" }}>
+              <Link to="/" className="btn btn-ghost btn-sm"><ArrowLeft size={13} /> Home</Link>
+              <ThemeToggle />
+            </div>
+          </div>
+          {children}
+          <p className="auth-login-footer">Protected demonstration area · Role-based access is enforced on the frontend. Do not use real personal data.</p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function OtpInputs({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <div className="otp-boxes">
+      {value.map((d, i) => (
+        <input key={i} id={`auth-otp-${i}`} maxLength={1} inputMode="numeric" value={d} aria-label={`OTP digit ${i + 1}`}
+          onChange={(e) => {
+            const clean = e.target.value.replace(/\D/g, "").slice(-1);
+            const next = [...value]; next[i] = clean; onChange(next);
+            if (clean && i < value.length - 1) (document.getElementById(`auth-otp-${i + 1}`) as HTMLInputElement)?.focus();
+          }}
+          onKeyDown={(e) => { if (e.key === "Backspace" && !value[i] && i > 0) (document.getElementById(`auth-otp-${i - 1}`) as HTMLInputElement)?.focus(); }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const pathForRole: Record<Role, string> = { customer: "/customer", delivery: "/delivery", admin: "/admin" };
+
+export function LoginPage() {
+  const { login, toast } = useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const state = (location.state || {}) as { role?: Role; from?: string };
+  const [role, setRole] = useState<Role>(state.role || "customer");
+  const [step, setStep] = useState<"details" | "otp">("details");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotPhone, setForgotPhone] = useState("");
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
+
+  const chooseRole = (r: Role) => {
+    setRole(r); setStep("details"); setError(""); setOtp(["", "", "", "", "", ""]);
+  };
+
+  const sendOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const clean = phone.replace(/\D/g, "").replace(/^91/, "");
+    if (clean.length !== 10) { setError("Enter a valid 10-digit Indian mobile number."); return; }
+    if (role === "admin" && password.length < 6) { setError("Admin password must be at least 6 characters."); return; }
+    setSending(true);
+    timer.current = window.setTimeout(() => {
+      setSending(false);
+      setStep("otp");
+      toast("info", "OTP simulated", `Demo verification code is ${DEMO_OTP}. No SMS was sent.`);
+    }, 650);
+  };
+
+  const verify = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otp.join("").length !== 6) { setError("Enter the complete 6-digit OTP."); return; }
+    if (otp.join("") !== DEMO_OTP) { setError(`Incorrect OTP. Use the demo code ${DEMO_OTP}.`); return; }
+    setVerifying(true);
+    timer.current = window.setTimeout(() => {
+      const res = login(role, phone, password, name);
+      setVerifying(false);
+      if (!res.ok) { setError(res.error || "Unable to sign in."); setStep("details"); return; }
+      toast("success", "Welcome back", "You're signed in to the EV Rental Hub prototype.");
+      const destination = role === "customer" && state.from ? state.from : pathForRole[role];
+      navigate(destination, { replace: true });
+    }, 500);
+  };
+
+  const quickFill = (account: typeof demoAccounts[number]) => {
+    setRole(account.role); setName(account.name); setPhone(account.phone); setPassword(account.password || ""); setStep("details"); setError("");
+    toast("info", "Demo account loaded", `${account.label} · OTP ${DEMO_OTP}${account.password ? ` · Password ${account.password}` : ""}`);
+  };
+
+  return (
+    <AuthShell>
+      <div className="auth-form-head">
+        <div className="eyebrow">Welcome back</div>
+        <h2>Sign in to your workspace</h2>
+        <p>Choose your role. Login, OTP and account checks are simulated for this prototype.</p>
+      </div>
+      <div className="role-cards" role="tablist" aria-label="Select account role">
+        {roleOptions.map((r) => (
+          <button key={r.role} className={`role-card ${role === r.role ? "active" : ""}`} onClick={() => chooseRole(r.role)} role="tab" aria-selected={role === r.role}>
+            <r.icon size={17} /><b>{r.label}</b><small>{r.desc}</small>
+          </button>
+        ))}
+      </div>
+      <div className="auth-form">
+        {step === "details" ? (
+          <form onSubmit={sendOtp}>
+            <div className="role-note"><ShieldCheck size={13} /><span>You're signing in as a <b>{roleOptions.find((r) => r.role === role)?.label.toLowerCase()}</b>. Redirects to <b>/{role}</b> after verification.</span></div>
+            <label className="field"><span className="field-label">Full name</span>
+              <div className="input-icon"><User size={15} /><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" required autoComplete="name" /></div>
+            </label>
+            <label className="field"><span className="field-label">Phone number</span>
+              <div className="input-icon"><Phone size={15} /><input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="10-digit mobile number" inputMode="tel" required autoComplete="tel" /></div>
+              <span className="field-hint">Indian mobile number · OTP is simulated</span>
+            </label>
+            {role === "admin" && (
+              <label className="field"><span className="field-label">Admin password</span>
+                <div className="input-icon"><KeyRound size={15} /><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Demo password: admin123" required autoComplete="current-password" /></div>
+              </label>
+            )}
+            <div className="auth-row"><span>Demo OTP: <b>{DEMO_OTP}</b></span><button type="button" onClick={() => setForgotOpen(true)}>Forgot password?</button></div>
+            {error && <div className="form-error boxed" style={{ marginBottom: 10 }}>{error}</div>}
+            <button type="submit" className="btn btn-primary btn-block" disabled={sending}>{sending ? <><Loader2 size={15} className="spin" /> Sending demo OTP…</> : <>Send OTP <ArrowRight size={15} /></>}</button>
+            <div className="auth-demo">
+              <b>Demo credentials</b> — tap to fill. <div style={{ marginTop: 4 }}>{demoAccounts.map((a) => <button type="button" key={a.role} onClick={() => quickFill(a)}>{a.label}</button>)}</div>
+            </div>
+          </form>
+        ) : (
+          <div className="auth-otp-stage">
+            <div className="role-note green" style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}><Smartphone size={13} /><span>OTP sent to <b>+91 {phone}</b> · <button className="link-btn" style={{ fontSize: 9.5, padding: 0 }} onClick={() => { setStep("details"); setError(""); }}>change</button></span></div>
+            <form onSubmit={verify}>
+              <OtpInputs value={otp} onChange={setOtp} />
+              <div className="auth-otp-note"><ShieldCheck size={13} /> Demo code <b>{DEMO_OTP}</b> · no SMS was sent</div>
+              {error && <div className="form-error boxed" style={{ marginBottom: 10 }}>{error}</div>}
+              <button type="submit" className="btn btn-primary btn-block" disabled={verifying}>{verifying ? <><Loader2 size={15} className="spin" /> Verifying…</> : <>Verify & continue <ArrowRight size={15} /></>}</button>
+              <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 7 }} onClick={() => toast("info", "OTP re-sent", `Use demo code ${DEMO_OTP}.`)}>Resend OTP</button>
+            </form>
+          </div>
+        )}
+        <div className="auth-switch">New to EV Rental Hub? <Link to="/register">Create a customer account</Link></div>
+      </div>
+      <div style={{ marginTop: 13 }}><DemoNotice compact /></div>
+      <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset access" subtitle="Account recovery is simulated in this prototype" size="sm" icon={LockKeyhole}
+        footer={<><button className="btn btn-ghost" onClick={() => setForgotOpen(false)}>Cancel</button><button className="btn btn-primary" onClick={() => { if (forgotPhone.length < 10) { toast("error", "Enter a valid number", "Use a 10-digit demo phone number."); return; } toast("success", "Recovery link simulated", `A reset link would be sent to +91 ${forgotPhone}. No SMS was sent.`); setForgotOpen(false); }}>Send reset link</button></>}>
+        <p className="modal-message">Enter the phone number linked to your account. In production this would trigger a verified recovery link.</p>
+        <label className="field" style={{ marginTop: 12 }}><span className="field-label">Registered phone number</span>
+          <div className="input-icon"><Phone size={15} /><input value={forgotPhone} onChange={(e) => setForgotPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="98490 00000" /></div>
+        </label>
+        <div className="demo-hint"><ShieldCheck size={13} /> No OTP, SMS or reset email is actually sent.</div>
+      </Modal>
+    </AuthShell>
+  );
+}
+
+export function RegisterPage() {
+  const { register, toast } = useApp();
+  const navigate = useNavigate();
+  const [step, setStep] = useState<"details" | "otp">("details");
+  const [form, setForm] = useState({ name: "", phone: "", email: "", area: "Madhapur", terms: false });
+  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const sendOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    const phone = form.phone.replace(/\D/g, "");
+    if (phone.length !== 10) { setError("Enter a valid 10-digit mobile number."); return; }
+    if (!form.email.includes("@") || !form.email.includes(".")) { setError("Enter a valid email address."); return; }
+    if (!form.terms) { setError("Please accept the rental terms and demo disclaimer."); return; }
+    setError(""); setSending(true);
+    window.setTimeout(() => { setSending(false); setStep("otp"); toast("info", "OTP simulated", `Your demo verification code is ${DEMO_OTP}.`); }, 600);
+  };
+
+  const verify = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otp.join("") !== DEMO_OTP) { setError(`Incorrect OTP. Use the demo code ${DEMO_OTP}.`); return; }
+    const res = register(form);
+    if (!res.ok) { setError(res.error || "Could not create account."); setStep("details"); return; }
+    toast("success", "Account created", "Welcome to EV Rental Hub. Complete KYC to unlock bookings.");
+    navigate("/customer", { replace: true });
+  };
+
+  return (
+    <AuthShell>
+      <div className="auth-form-head">
+        <div className="eyebrow">Join the network</div>
+        <h2>Create your rider account</h2>
+        <p>One account for rentals, swaps, payments and support. Takes under a minute in this demo.</p>
+      </div>
+      <div className="auth-form">
+        {step === "details" ? (
+          <form onSubmit={sendOtp}>
+            <div className="register-grid">
+              <label className="field"><span className="field-label">Full name <i>*</i></span>
+                <div className="input-icon"><User size={15} /><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Your name" required autoComplete="name" /></div>
+              </label>
+              <label className="field"><span className="field-label">Phone number <i>*</i></span>
+                <div className="input-icon"><Phone size={15} /><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d\s]/g, "").slice(0, 12) })} placeholder="10-digit number" inputMode="tel" required /></div>
+              </label>
+            </div>
+            <label className="field"><span className="field-label">Email address <i>*</i></span>
+              <div className="input-icon"><Mail size={15} /><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.in" required autoComplete="email" /></div>
+            </label>
+            <label className="field"><span className="field-label">Nearest area</span>
+              <div className="input-icon"><MapPin size={15} /><select value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })}>{["Madhapur", "Hitech City", "Gachibowli", "Jubilee Hills", "Banjara Hills", "Kukatpally", "Secunderabad", "Financial District"].map((a) => <option key={a}>{a}</option>)}</select></div>
+            </label>
+            <label className="consent-row"><input type="checkbox" checked={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.checked })} /><span>I agree to the rental terms and understand that OTP, KYC, payments and GPS are simulated in this prototype. I will not upload real identity documents.</span></label>
+            {error && <div className="form-error boxed">{error}</div>}
+            <button className="btn btn-primary btn-block" type="submit" style={{ marginTop: 12 }} disabled={sending}>{sending ? <><Loader2 size={15} className="spin" /> Creating demo account…</> : <>Send verification OTP <ArrowRight size={15} /></>}</button>
+            <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>
+          </form>
+        ) : (
+          <form onSubmit={verify}>
+            <div className="role-note green" style={{ background: "var(--green-soft)" }}><CheckCircle2 size={13} /><span>Almost there, <b>{form.name.split(" ")[0]}</b>. Verify +91 {form.phone} to create your account.</span></div>
+            <div className="auth-otp-stage"><OtpInputs value={otp} onChange={setOtp} /></div>
+            <div className="auth-otp-note"><ShieldCheck size={13} /> Demo code <b>{DEMO_OTP}</b> · no SMS sent</div>
+            {error && <div className="form-error boxed" style={{ marginBottom: 10 }}>{error}</div>}
+            <button className="btn btn-primary btn-block" type="submit">Create my account <Sparkles size={15} /></button>
+            <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 7 }} onClick={() => setStep("details")}><ArrowLeft size={14} /> Edit details</button>
+          </form>
+        )}
+      </div>
+      <div style={{ marginTop: 12 }}><DemoNotice compact /></div>
+      <div className="auth-demo">
+        <b>Want the full demo?</b> Existing demo accounts: <div style={{ marginTop: 4 }}><Link to="/login"><button type="button"><ChevronRight size={10} /> Customer</button></Link><Link to="/login"><button type="button">Delivery</button></Link><Link to="/login"><button type="button">Admin</button></Link></div>
+      </div>
+    </AuthShell>
+  );
+}

@@ -1,0 +1,15 @@
+import { chromium } from 'playwright';
+const B='http://localhost:4174';
+const browser=await chromium.launch();
+const p=await (await browser.newContext({viewport:{width:1440,height:950}})).newPage();
+await p.goto(B+'/#/login',{waitUntil:'networkidle'}); await p.waitForTimeout(600);
+await p.locator('.role-card').nth(2).click(); await p.locator('.auth-demo button').nth(2).click();
+await p.locator('form button[type="submit"]').first().click(); await p.waitForTimeout(900);
+for(let i=0;i<6;i++) await p.locator('.auth-otp-stage input').nth(i).fill('123456'[i]);
+await p.locator('.auth-otp-stage button[type="submit"]').click(); await p.waitForTimeout(1500);
+await p.goto(B+'/#/login'); await p.waitForTimeout(1200);
+console.log('url',p.url());
+console.log('role cards',await p.locator('.role-card').count());
+console.log((await p.locator('body').innerText()).slice(0,300));
+await p.screenshot({path:'public/_qa/dbg.png'});
+await browser.close();
