@@ -1,0 +1,18 @@
+{
+  "name": "EV Rental Hub",
+  "short_name": "EV Rental",
+  "description": "Browse and book electric bike rentals.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f7f2",
+  "theme_color": "#103b35",
+  "icons": [
+    {
+      "src": "/bike-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
