@@ -15,7 +15,7 @@ export async function runInteractions() {
   const call = async (fn: () => any) => { let r: any; await act(async () => { r = fn(); }); return r; };
   const role = () => container.querySelector("#role")?.textContent;
 
-  const badAdmin = await call(() => app.login("admin", "9849000001", "wrong"));
+  const badAdmin = await call(() => app.login("admin", "9876543211", "wrong"));
   check("Admin rejects a wrong password", !badAdmin.ok);
 
   const guestBooking = await call(() => app.createBooking({ bikeId: "EV-012", plan: "Daily", startDate: new Date().toISOString().slice(0, 10), quantity: 1, fulfilment: "Hub pickup", address: "", hubId: "HUB-03", deliveryFee: 0 }));
@@ -65,7 +65,7 @@ export async function runInteractions() {
   check("Sign out clears session", role() === "guest" && app.session === null);
   const delivery = await call(() => app.login("delivery", "9849022334"));
   check("Delivery demo login succeeds", delivery.ok && role() === "delivery");
-  const admin = await call(() => app.login("admin", "9849000001", "admin123"));
+  const admin = await call(() => app.login("admin", "9876543211", "ramana1234"));
   check("Admin demo login succeeds with password", admin.ok && role() === "admin");
   await call(() => app.resetDemo());
   check("Demo reset restores seed and signs out", app.session === null && app.db.bikes.length === 16 && app.db.customers.find((c: any) => c.id === "C-001")?.membership === "Ride+");

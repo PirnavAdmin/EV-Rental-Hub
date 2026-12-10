@@ -393,8 +393,8 @@ export const seedData = (): DB => ({
     { id: "D-04", name: "Vikram Rao", phone: "9849055667", zone: "Secunderabad", rating: 4.6, status: "Offline", tasksDone: 194, earningsToday: 0, deliveriesToday: 0, vehicle: "EV Sprint · TG 08 EV 1570", joined: iso(-90) },
   ],
   admins: [
-    { id: "A-01", name: "Aarav Menon", phone: "9849000001", email: "admin@evrentalhub.in", role: "Super admin", password: "admin123" },
-    { id: "A-02", name: "Nisha Kapoor", phone: "9849000002", email: "ops@evrentalhub.in", role: "Operations admin", password: "ops12345" },
+    { id: "A-01", name: "ramana", phone: "9876543211", email: "ramana@ev.in", role: "Super admin", password: "ramana1234" },
+    { id: "A-02", name: "sushritha", phone: "9123456789", email: "sushritha@ev.in", role: "Operations admin", password: "sushritha1234" },
   ],
   bookings: [
     { id: "BK-1042", customerId: "C-001", customerName: "Rohan Mehta", bikeId: "EV-002", bikeName: "Astrid Glide", bikeImage: "/images/bike-astrid.jpg", start: iso(-3), end: iso(4), plan: "Weekly", amount: 2694, deposit: 1500, status: "Active", paymentStatus: "Paid", fulfilment: "Doorstep delivery", address: "Flat 704, My Home Avatar, Narsingi, Hyderabad", hubId: "HUB-02", otp: "4821", createdAt: iso(-4) },

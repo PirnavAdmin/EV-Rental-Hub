@@ -11,7 +11,7 @@ import { DemoNotice, Logo, Modal, ThemeToggle } from "../../components/ui";
 const demoAccounts: { role: Role; label: string; phone: string; password?: string; name: string }[] = [
   { role: "customer", label: "Customer", phone: "9849012345", name: "Rohan Mehta" },
   { role: "delivery", label: "Delivery partner", phone: "9849022334", name: "Arjun Kumar" },
-  { role: "admin", label: "Administrator", phone: "9849000001", password: "admin123", name: "Aarav Menon" },
+  { role: "admin", label: "Administrator", phone: "9876543211", password: "ramana1234", name: "ramana" },
 ];
 
 const roleOptions: { role: Role; label: string; desc: string; icon: React.ElementType }[] = [

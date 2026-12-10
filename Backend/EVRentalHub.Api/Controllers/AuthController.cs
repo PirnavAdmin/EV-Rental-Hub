@@ -42,7 +42,7 @@ public class AuthController : ControllerBase
 
             if (string.IsNullOrEmpty(req.Password) || !PasswordHelper.VerifyPassword(req.Password, admin.PasswordHash))
             {
-                return Unauthorized(new AuthResponse(false, "Incorrect password. Demo password: admin123", null, null));
+                return Unauthorized(new AuthResponse(false, "Incorrect password.", null, null));
             }
 
             var session = new SessionDto("admin", admin.Id, admin.Name, admin.Phone, admin.Email);

@@ -31,5 +31,5 @@ dotnet run
 
 ## Default Admin Credentials
 
-- **Super admin:** phone `9849000001`, password `admin123`
-- **Operations admin:** phone `9849000002`, password `ops12345`
+- **Super admin:** phone `9876543211`, password `ramana1234`
+- **Operations admin:** phone `9123456789`, password `sushritha1234`

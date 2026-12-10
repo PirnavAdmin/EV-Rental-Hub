@@ -83,8 +83,8 @@ public static class DbInitializer
         }
 
         await db.Admins.AddRangeAsync(
-            new AdminUser { Id = "A-01", Name = "Aarav Menon", Phone = "9849000001", Email = "admin@evrentalhub.in", Role = "Super admin", PasswordHash = PasswordHelper.HashPassword("admin123") },
-            new AdminUser { Id = "A-02", Name = "Nisha Kapoor", Phone = "9849000002", Email = "ops@evrentalhub.in", Role = "Operations admin", PasswordHash = PasswordHelper.HashPassword("ops12345") }
+            new AdminUser { Id = "A-01", Name = "ramana", Phone = "9876543212", Email = "admin@ev.in", Role = "Super admin", PasswordHash = PasswordHelper.HashPassword("admin123") },
+            new AdminUser { Id = "A-02", Name = "sushritha", Phone = "9876543211", Email = "ops@evb.in", Role = "Operations admin", PasswordHash = PasswordHelper.HashPassword("ops12345") }
         );
 
         await db.Hubs.AddRangeAsync(
