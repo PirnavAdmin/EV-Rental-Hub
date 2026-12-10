@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EVRentalHub.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+954d463ae6376341452b0b4d53df0d0b9d74c228")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+53d94d18ec868aa373fc9bd044a31b051fbdcda1")]
 [assembly: System.Reflection.AssemblyProductAttribute("EVRentalHub.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EVRentalHub.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
