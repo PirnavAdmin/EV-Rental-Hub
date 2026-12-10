@@ -170,6 +170,9 @@ public class Customer
     [MaxLength(20)]
     public string? BikeId { get; set; }
 
+    [MaxLength(255)]
+    public string? PasswordHash { get; set; }
+
     public List<CustomerDocument> Documents { get; set; } = new();
 }
 
@@ -222,6 +225,12 @@ public class Rider
 
     [MaxLength(20)]
     public string Joined { get; set; } = string.Empty;
+
+    [Required, MaxLength(20)]
+    public string EmploymentType { get; set; } = "Full-time"; // Full-time | Part-time
+
+    [Column(TypeName = "decimal(10,2)")]
+    public decimal DailyCharge { get; set; } = 500;
 }
 
 public class Booking
@@ -279,6 +288,17 @@ public class Booking
 
     [MaxLength(20)]
     public string CreatedAt { get; set; } = string.Empty;
+
+    public bool WithDriver { get; set; }
+
+    [MaxLength(20)]
+    public string? DriverId { get; set; }
+
+    [MaxLength(100)]
+    public string? DriverName { get; set; }
+
+    [Column(TypeName = "decimal(10,2)")]
+    public decimal DriverCharge { get; set; }
 }
 
 public class Payment
