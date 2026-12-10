@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarCheck, Check, CheckCircle2,
@@ -20,7 +20,7 @@ const blankBike = (): Bike => ({
 });
 
 export function AdminBikes() {
-  const { db, saveBike, deleteBike, setDb, toast } = useApp();
+  const { db, saveBike, deleteBike, updateBikeStatus, toast } = useApp();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [editing, setEditing] = useState<Bike | null>(null);
@@ -29,11 +29,25 @@ export function AdminBikes() {
     if (status !== "all" && b.status.toLowerCase() !== status) return false;
     return `${b.name} ${b.brand} ${b.regNo} ${b.area}`.toLowerCase().includes(search.toLowerCase());
   });
-  const startNew = () => setEditing({ ...blankBike(), id: `EV-${String(db.bikes.length + 1).padStart(3, "0")}` });
-  const changeStatus = (id: string, next: Bike["status"]) => { setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => b.id === id ? { ...b, status: next } : b) })); toast("success", "Status updated", `${id} is now ${next}.`); };
+  const startNew = () => {
+    const maxId = db.bikes.reduce((max, b) => {
+      const n = Number(b.id.replace("EV-", ""));
+      return Number.isFinite(n) && n > max ? n : max;
+    }, 0);
+    setEditing({ ...blankBike(), id: `EV-${String(maxId + 1).padStart(3, "0")}` });
+  };
+  const changeStatus = (id: string, next: Bike["status"]) => updateBikeStatus(id, next);
+  const exportBikes = () => {
+    const headers = ["Id", "Name", "Brand", "Category", "RegNo", "HubId", "Area", "Battery", "Daily", "Status"];
+    const rows = bikes.map((b) => [b.id, b.name, b.brand, b.category, b.regNo, b.hubId, b.area, b.battery, b.daily, b.status].join(","));
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "evhub-fleet.csv"; a.click(); URL.revokeObjectURL(url);
+    toast("success", "Fleet exported", `${bikes.length} vehicles exported to CSV.`);
+  };
   return (
     <>
-      <PageHeader eyebrow="Fleet operations" title="Bike management" subtitle="Add, edit, retire and rebalance the demonstration fleet. Changes persist in local storage." actions={<><button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Fleet exported", `${db.bikes.length} vehicles prepared for a demo CSV export.`)}><Download size={13} /> Export</button><button className="btn btn-primary btn-sm" onClick={startNew}><Plus size={14} /> Add bike</button></>} />
+      <PageHeader eyebrow="Fleet operations" title="Bike management" subtitle="Add, edit, retire and rebalance the fleet. Changes persist to the backend database." actions={<><button className="btn btn-ghost btn-sm" onClick={exportBikes}><Download size={13} /> Export</button><button className="btn btn-primary btn-sm" onClick={startNew}><Plus size={14} /> Add bike</button></>} />
       <div className="stat-grid">
         {[{ label: "Total fleet", value: db.bikes.length, icon: BikeIcon }, { label: "Available", value: db.bikes.filter((b) => b.status === "Available").length, icon: CheckCircle2, accent: "green" }, { label: "On rent / reserved", value: db.bikes.filter((b) => ["Rented", "Reserved"].includes(b.status)).length, icon: Truck, accent: "blue" }, { label: "Maintenance", value: db.bikes.filter((b) => b.status === "Maintenance").length, icon: Wrench, accent: "red" }].map((s) => <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} accent={(s.accent || "yellow") as "yellow" | "green" | "blue" | "red"} />)}
       </div>
@@ -90,10 +104,12 @@ export function AdminFleetMap() {
 }
 
 export function AdminCustomers() {
-  const { db, updateCustomer, approveKyc, setDb } = useApp();
+  const { db, updateCustomer, approveKyc, addCustomer } = useApp();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("all");
   const [view, setView] = useState<Customer | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({ name: "", phone: "", email: "", area: "Madhapur" });
   const customers = db.customers.filter((c) => {
     if (tab === "pending" && c.kycStatus !== "Pending") return false;
     if (tab === "blocked" && c.status !== "Blocked") return false;
@@ -102,7 +118,7 @@ export function AdminCustomers() {
   });
   return (
     <>
-      <PageHeader eyebrow="People" title="Customer management" subtitle="Review riders, KYC state, membership and account access. All data is demonstration content." actions={<button className="btn btn-primary btn-sm" onClick={() => setDb((prev) => ({ ...prev, customers: [...prev.customers, { ...prev.customers[0], id: `C-${String(prev.customers.length + 1).padStart(3, "0")}`, name: "New Demo Rider", phone: `98490${String(prev.customers.length).padStart(5, "0")}`, email: "new.rider@example.in", kycStatus: "Pending", membership: "None", trips: 0, spend: 0, documents: [] }] }))}><Plus size={14} /> Add customer</button>} />
+      <PageHeader eyebrow="People" title="Customer management" subtitle="Review riders, KYC state, membership and account access." actions={<button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}><Plus size={14} /> Add customer</button>} />
       <div className="stat-grid">
         {[{ label: "Total customers", value: db.customers.length, icon: Users }, { label: "KYC verified", value: db.customers.filter((c) => c.kycStatus === "Verified").length, icon: ShieldCheck, accent: "green" }, { label: "KYC pending", value: db.customers.filter((c) => c.kycStatus === "Pending").length, icon: FileCheck2, accent: "yellow" }, { label: "Blocked", value: db.customers.filter((c) => c.status === "Blocked").length, icon: AlertTriangle, accent: "red" }].map((s) => <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} accent={(s.accent || "yellow") as any} />)}
       </div>
@@ -119,25 +135,32 @@ export function AdminCustomers() {
       <Modal open={Boolean(view)} onClose={() => setView(null)} title={view?.name || "Customer"} subtitle={`${view?.id || ""} · demonstration profile`} size="md" icon={User} footer={<><button className="btn btn-ghost" onClick={() => setView(null)}>Close</button>{view && view.kycStatus !== "Verified" && <button className="btn btn-primary" onClick={() => { approveKyc(view.id, true); setView(null); }}>Approve KYC</button>}</>}>
         {view && <><div className="profile-block"><span className="avatar lg">{view.name.split(" ").map((n) => n[0]).join("")}</span><div><h3>{view.name}</h3><p>{view.email} · {view.phone}</p><div className="row"><StatusBadge status={view.kycStatus} /><span className="mini-tag">{view.membership}</span><span className="mini-tag">{view.status}</span></div></div></div><div className="detail-list"><div><span>Home area</span><b>{view.area}</b></div><div><span>Joined</span><b>{formatDate(view.joined)}</b></div><div><span>Total rides</span><b>{view.trips}</b></div><div><span>Lifetime spend</span><b>{currency(view.spend)}</b></div><div><span>Documents</span><b>{view.documents.length}</b></div></div><div className="doc-grid" style={{ marginTop: 10 }}>{view.documents.map((d) => <div className="doc-card" key={d.type + d.name}><span className="doc-icon"><FileText size={14} /></span><div><strong>{d.type}</strong><small>{d.name}</small><StatusBadge status={d.status} /></div></div>)}</div></>}
       </Modal>
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add customer" subtitle="Create a rider account in the database" size="md" icon={Users}
+        footer={<><button className="btn btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={!newCustomer.name || !newCustomer.phone || !newCustomer.email} onClick={() => { addCustomer(newCustomer); setNewCustomer({ name: "", phone: "", email: "", area: "Madhapur" }); setAddOpen(false); }}><Save size={14} /> Add customer</button></>}>
+        <div className="form-row"><Field label="Full name" required><input value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} placeholder="Rider name" /></Field><Field label="Phone number" required><input value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="9849000000" /></Field></div>
+        <div className="form-row"><Field label="Email" required><input type="email" value={newCustomer.email} onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })} placeholder="rider@example.in" /></Field><Field label="Area"><select value={newCustomer.area} onChange={(e) => setNewCustomer({ ...newCustomer, area: e.target.value })}>{["Madhapur", "Hitech City", "Gachibowli", "Jubilee Hills", "Banjara Hills", "Kukatpally", "Secunderabad", "Financial District"].map((a) => <option key={a}>{a}</option>)}</select></Field></div>
+      </Modal>
     </>
   );
 }
 
 export function AdminDelivery() {
-  const { db, setDb, toast } = useApp();
+  const { db, inviteRider, toggleRiderStatus } = useApp();
   const [view, setView] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [riderForm, setRiderForm] = useState({ name: "", phone: "", zone: "West Hyderabad", vehicle: "" });
   const riders = db.riders;
   return (
     <>
-      <PageHeader eyebrow="People" title="Delivery team" subtitle="Field workforce, assignment load and live duty status. Rider records are demo data." actions={<button className="btn btn-primary btn-sm" onClick={() => toast("success", "Rider invitation simulated", "An invitation would be sent to the demo team channel.")}><Plus size={14} /> Invite rider</button>} />
+      <PageHeader eyebrow="People" title="Delivery team" subtitle="Field workforce, assignment load and live duty status." actions={<button className="btn btn-primary btn-sm" onClick={() => setInviteOpen(true)}><Plus size={14} /> Invite rider</button>} />
       <div className="stat-grid">
-        {[{ label: "Delivery partners", value: riders.length, icon: Truck }, { label: "Online now", value: riders.filter((r) => r.status !== "Offline").length, icon: Zap, accent: "green" }, { label: "Tasks in progress", value: db.tasks.filter((t) => ["Accepted", "In progress"].includes(t.status)).length, icon: ClipboardCheck, accent: "blue" }, { label: "Avg. rating", value: (riders.reduce((n, r) => n + r.rating, 0) / riders.length).toFixed(1), icon: Star, accent: "yellow" }].map((s) => <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} accent={(s.accent || "yellow") as any} />)}
+        {[{ label: "Delivery partners", value: riders.length, icon: Truck }, { label: "Online now", value: riders.filter((r) => r.status !== "Offline").length, icon: Zap, accent: "green" }, { label: "Tasks in progress", value: db.tasks.filter((t) => ["Accepted", "In progress"].includes(t.status)).length, icon: ClipboardCheck, accent: "blue" }, { label: "Avg. rating", value: (riders.reduce((n, r) => n + r.rating, 0) / Math.max(1, riders.length)).toFixed(1), icon: Star, accent: "yellow" }].map((s) => <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} accent={(s.accent || "yellow") as any} />)}
       </div>
       <div className="grid-2" style={{ marginBottom: 14 }}>{riders.map((r) => (
         <div className="card" key={r.id}><div className="card-body">
           <div className="rider-top"><span className="avatar green">{r.name.split(" ").map((n) => n[0]).join("")}</span><div><h3>{r.name}</h3><p>{r.zone} · {r.vehicle}</p></div><span className="rider-rating"><Star size={11} /> {r.rating}</span></div>
           <div className="grid-3" style={{ marginBottom: 8 }}><div><small className="muted tiny">Tasks done</small><b style={{ display: "block", fontSize: 14 }}>{r.tasksDone}</b></div><div><small className="muted tiny">Today</small><b style={{ display: "block", fontSize: 14 }}>{r.deliveriesToday}</b></div><div><small className="muted tiny">Earnings</small><b style={{ display: "block", fontSize: 14 }}>{currency(r.earningsToday)}</b></div></div>
-          <div className="between"><StatusBadge status={r.status} /><div className="table-actions"><button className="btn btn-ghost" onClick={() => setDb((prev) => ({ ...prev, riders: prev.riders.map((x) => x.id === r.id ? { ...x, status: x.status === "Offline" ? "Online" : "Offline" } : x) }))}>{r.status === "Offline" ? "Set online" : "Set offline"}</button><button className="btn btn-primary" onClick={() => setView(r.id)}>View tasks</button></div></div>
+          <div className="between"><StatusBadge status={r.status} /><div className="table-actions"><button className="btn btn-ghost" onClick={() => toggleRiderStatus(r.id)}>{r.status === "Offline" ? "Set online" : "Set offline"}</button><button className="btn btn-primary" onClick={() => setView(r.id)}>View tasks</button></div></div>
         </div></div>
       ))}</div>
       <div className="toolbar"><h3 style={{ fontSize: 13 }}>Field task allocation</h3><span className="muted tiny">{db.tasks.filter((t) => t.status !== "Completed").length} open tasks</span></div>
@@ -152,6 +175,11 @@ export function AdminDelivery() {
       ]} />
       <Modal open={Boolean(view)} onClose={() => setView(null)} title="Rider tasks" subtitle={db.riders.find((r) => r.id === view)?.name} size="md" icon={Truck} footer={<button className="btn btn-primary" onClick={() => setView(null)}>Close</button>}>
         <div className="task-list">{db.tasks.filter((t) => t.riderId === view).map((t) => <div className="task-card" key={t.id}><div className="task-top"><span className="task-type-icon"><ClipboardCheck size={13} /></span><div><strong>{t.type} · {t.bikeName}</strong><small>{t.customer} · {t.address}</small></div><StatusBadge status={t.status} /></div><div className="task-meta"><span><Clock3 size={10} /> {t.time}</span><span><Wallet size={10} /> {currency(t.amount)}</span><span><ShieldCheck size={10} /> OTP {t.otp}</span></div></div>)}</div>
+      </Modal>
+      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Add delivery partner" subtitle="Register a field rider in the database" size="md" icon={Truck}
+        footer={<><button className="btn btn-ghost" onClick={() => setInviteOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={!riderForm.name || riderForm.phone.length < 10} onClick={() => { inviteRider(riderForm); setRiderForm({ name: "", phone: "", zone: "West Hyderabad", vehicle: "" }); setInviteOpen(false); }}><Save size={14} /> Add rider</button></>}>
+        <div className="form-row"><Field label="Rider name" required><input value={riderForm.name} onChange={(e) => setRiderForm({ ...riderForm, name: e.target.value })} placeholder="Full name" /></Field><Field label="Phone" required><input value={riderForm.phone} onChange={(e) => setRiderForm({ ...riderForm, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="9849000000" /></Field></div>
+        <div className="form-row"><Field label="Zone"><input value={riderForm.zone} onChange={(e) => setRiderForm({ ...riderForm, zone: e.target.value })} /></Field><Field label="Assigned vehicle"><input value={riderForm.vehicle} onChange={(e) => setRiderForm({ ...riderForm, vehicle: e.target.value })} placeholder="EV Cargo · TG 09..." /></Field></div>
       </Modal>
     </>
   );
@@ -189,11 +217,11 @@ export function AdminBookings() {
 }
 
 export function AdminPayments() {
-  const { db, payBooking, setDb, toast } = useApp();
+  const { db, markPaymentPaid, refundPayment, toast } = useApp();
   const [tab, setTab] = useState("all");
   const payments = db.payments.filter((p) => tab === "all" || p.status.toLowerCase() === tab);
   const paid = db.payments.filter((p) => p.status === "Paid").reduce((n, p) => n + p.amount, 0);
-  const refund = (id: string) => { setDb((prev) => ({ ...prev, payments: prev.payments.map((p) => p.id === id ? { ...p, status: "Refunded" } : p) })); toast("success", "Refund simulated", `${id} marked as refunded.`); };
+  const refund = (id: string) => refundPayment(id);
   return (
     <>
       <PageHeader eyebrow="Revenue & operations" title="Payment management" subtitle="Track simulated rental, deposit and membership payments. No real financial information is stored." actions={<button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Statement exported", "A demo revenue statement has been prepared.")}><Download size={13} /> Export statement</button>} />
@@ -213,22 +241,16 @@ export function AdminPayments() {
         { key: "method", label: "Method", render: (p) => p.method },
         { key: "date", label: "Date", render: (p) => formatDate(p.date) },
         { key: "status", label: "Status", render: (p) => <StatusBadge status={p.status} /> },
-        { key: "actions", label: "", render: (p) => <div className="table-actions">{p.status === "Pending" && <button className="btn btn-primary" onClick={() => payBooking(p.bookingId)}>Mark paid</button>}{p.status === "Paid" && <button className="btn btn-ghost" onClick={() => refund(p.id)}>Refund</button>}</div> },
+        { key: "actions", label: "", render: (p) => <div className="table-actions">{p.status === "Pending" && <button className="btn btn-primary" onClick={() => markPaymentPaid(p.id)}>Mark paid</button>}{p.status === "Paid" && <button className="btn btn-ghost" onClick={() => refund(p.id)}>Refund</button>}</div> },
       ]} />
     </>
   );
 }
 
 export function AdminMemberships() {
-  const { db, setDb, toast } = useApp();
+  const { db, assignMembership } = useApp();
   const activeMembers = db.customers.filter((c) => c.membership !== "None");
-  const assign = (customerId: string, plan: string) => {
-    setDb((prev) => {
-      const planData = prev.membershipPlans.find((m) => m.name === plan);
-      return { ...prev, customers: prev.customers.map((c) => c.id === customerId ? { ...c, membership: plan as Customer["membership"] } : c), payments: planData ? [{ id: `PAY-${5060 + prev.payments.length}`, customer: prev.customers.find((c) => c.id === customerId)?.name || "Customer", bookingId: `MEM-${Date.now().toString().slice(-3)}`, amount: planData.price, method: "UPI", status: "Paid", date: new Date().toISOString().slice(0, 10), type: "Membership" }, ...prev.payments] : prev.payments };
-    });
-    toast("success", "Membership assigned", `${plan} activated for ${customerId} (simulated).`);
-  };
+  const assign = (customerId: string, plan: string) => assignMembership(customerId, plan);
   return (
     <>
       <PageHeader eyebrow="Revenue & operations" title="Membership management" subtitle="Plan performance, active members and simulated membership revenue." actions={<span className="chip"><Sparkles size={12} /> {activeMembers.length} active members</span>} />
@@ -240,7 +262,7 @@ export function AdminMemberships() {
         { key: "current", label: "Current plan", render: (c) => <StatusBadge status={c.membership === "None" ? "Pending" : "Active"} dot={false} /> },
         { key: "trips", label: "Rides", render: (c) => c.trips },
         { key: "spend", label: "Spend", render: (c) => currency(c.spend) },
-        { key: "assign", label: "Change membership", render: (c) => <select value={c.membership} onChange={(e) => e.target.value === "None" ? setDb((prev) => ({ ...prev, customers: prev.customers.map((x) => x.id === c.id ? { ...x, membership: "None" as Customer["membership"] } : x) })) : assign(c.id, e.target.value)} style={{ minHeight: 30, fontSize: 10, borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>{["None", ...db.membershipPlans.map((m) => m.name)].map((m) => <option key={m}>{m}</option>)}</select> },
+        { key: "assign", label: "Change membership", render: (c) => <select value={c.membership} onChange={(e) => assign(c.id, e.target.value)} style={{ minHeight: 30, fontSize: 10, borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}>{["None", ...db.membershipPlans.map((m) => m.name)].map((m) => <option key={m}>{m}</option>)}</select> },
       ]} />
       <div className="insight-strip" style={{ marginTop: 12 }}><ShieldCheck size={15} /><span>Membership assignment and billing are simulations. No payment gateway or real customer data is involved.</span></div>
     </>
@@ -248,10 +270,10 @@ export function AdminMemberships() {
 }
 
 export function AdminOffers() {
-  const { db, setDb, toast } = useApp();
+  const { db, createOffer, toggleOffer, toast } = useApp();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Offer>({ id: "", title: "", code: "", detail: "", discount: "", active: true, color: "yellow" });
-  const toggle = (id: string) => { setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => o.id === id ? { ...o, active: !o.active } : o) })); toast("success", "Offer updated", "Offer availability changed."); };
+  const toggle = (id: string) => toggleOffer(id);
   return (
     <>
       <PageHeader eyebrow="Revenue & operations" title="Offers management" subtitle="Create, activate and retire promo codes. Offers validate locally during the demo booking flow." actions={<button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}><Plus size={14} /> New offer</button>} />
@@ -264,7 +286,7 @@ export function AdminOffers() {
       ))}</div>
       <div className="grid-3" style={{ marginTop: 14 }}>{db.offers.map((o) => <div className="card card-pad" key={o.id} style={{ textAlign: "center" }}><small className="muted tiny">Redemptions (demo)</small><div className="price-display" style={{ fontSize: 24 }}>{o.active ? 18 + o.code.length : 0}</div><p className="muted tiny">Code {o.code}</p></div>)}</div>
       <Modal open={open} onClose={() => setOpen(false)} title="Create an offer" subtitle="Demo promotion, validated locally at checkout" size="md" icon={Tag}
-        footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" onClick={() => { if (!form.title || !form.code) { toast("error", "Missing fields", "Add a title and promo code."); return; } setDb((prev) => ({ ...prev, offers: [{ ...form, id: `OFR-${String(prev.offers.length + 1).padStart(2, "0")}` }, ...prev.offers] })); setForm({ id: "", title: "", code: "", detail: "", discount: "", active: true, color: "yellow" }); setOpen(false); toast("success", "Offer created", "The new demo code is now available."); }}><Save size={14} /> Create offer</button></>}>
+        footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" onClick={() => { if (!form.title || !form.code) { toast("error", "Missing fields", "Add a title and promo code."); return; } createOffer({ title: form.title, code: form.code, detail: form.detail, discount: form.discount, active: form.active, color: form.color }); setForm({ id: "", title: "", code: "", detail: "", discount: "", active: true, color: "yellow" }); setOpen(false); }}><Save size={14} /> Create offer</button></>}>
         <div className="form-row"><Field label="Offer title"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Weekend explorer" /></Field><Field label="Promo code"><input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="WEEKEND20" /></Field></div>
         <div className="form-row"><Field label="Discount label"><input value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} placeholder="15% off" /></Field><Field label="Theme"><select value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })}><option value="yellow">Yellow</option><option value="green">Green</option><option value="dark">Dark</option></select></Field></div>
         <Field label="Description"><textarea rows={3} value={form.detail} onChange={(e) => setForm({ ...form, detail: e.target.value })} placeholder="What does this offer include?" /></Field>
@@ -275,10 +297,17 @@ export function AdminOffers() {
 }
 
 export function AdminHubs() {
-  const { db, setDb, toast } = useApp();
-  const [selected, setSelected] = useState(db.hubs[0].id);
+  const { db, rebalanceHub, updateHub } = useApp();
+  const [selected, setSelected] = useState(db.hubs[0]?.id || "HUB-01");
+  const [editOpen, setEditOpen] = useState(false);
   const hub = db.hubs.find((h) => h.id === selected) || db.hubs[0];
-  const rebalance = () => { setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => h.id === hub.id ? { ...h, swapAvailable: Math.min(h.batteryStock, h.swapAvailable + 2), chargingPoints: Math.min(h.totalPoints, h.chargingPoints + 1) } : h) })); toast("success", "Stock rebalanced", `${hub.name} now has more swap-ready batteries.`); };
+  const [hubForm, setHubForm] = useState({ hours: hub?.hours || "", status: hub?.status || "Open", contact: hub?.contact || "", manager: hub?.manager || "" });
+  const rebalance = () => hub && rebalanceHub(hub.id);
+  const openEdit = () => {
+    if (!hub) return;
+    setHubForm({ hours: hub.hours, status: hub.status, contact: hub.contact, manager: hub.manager });
+    setEditOpen(true);
+  };
   return (
     <>
       <PageHeader eyebrow="Fleet operations" title="Hub management" subtitle="Charging points, battery stock and hours across the demonstration network." actions={<button className="btn btn-primary btn-sm" onClick={rebalance}><BatteryCharging size={14} /> Rebalance stock</button>} />
@@ -294,20 +323,25 @@ export function AdminHubs() {
           ))}</div>
         </div>
         <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>{hub.name}</h3><p>{hub.id} · {hub.manager}</p></div><BatteryCharging size={16} className="muted" /></div><div className="card-body" style={{ padding: 10 }}><MapView markers={[{ id: hub.id, lat: hub.lat, lng: hub.lng, title: hub.name, subtitle: `${hub.swapAvailable} swap-ready batteries`, type: "hub" }]} height={220} center={[hub.lat, hub.lng]} zoom={14} /></div><div className="card-body" style={{ borderTop: "1px solid var(--border)" }}><div className="detail-list"><div><span>Address</span><b style={{ maxWidth: 170 }}>{hub.address}</b></div><div><span>Contact</span><b>{hub.contact}</b></div><div><span>Manager</span><b>{hub.manager}</b></div><div><span>Charging points</span><b>{hub.chargingPoints} / {hub.totalPoints}</b></div><div><span>Battery stock</span><b>{hub.batteryStock}</b></div><div><span>Opening hours</span><b>{hub.hours}</b></div></div><div className="row" style={{ marginTop: 9 }}><button className="btn btn-primary btn-sm" onClick={rebalance}><RefreshCcw size={12} /> Rebalance</button><button className="btn btn-ghost btn-sm" onClick={() => toast("info", "Hub editing simulated", "Hub creation and hours editing are demonstration actions.")}><SettingsIcon size={12} /> Edit hours</button></div></div></div>
+          <div className="card"><div className="card-head"><div><h3>{hub.name}</h3><p>{hub.id} · {hub.manager}</p></div><BatteryCharging size={16} className="muted" /></div><div className="card-body" style={{ padding: 10 }}><MapView markers={[{ id: hub.id, lat: hub.lat, lng: hub.lng, title: hub.name, subtitle: `${hub.swapAvailable} swap-ready batteries`, type: "hub" }]} height={220} center={[hub.lat, hub.lng]} zoom={14} /></div><div className="card-body" style={{ borderTop: "1px solid var(--border)" }}><div className="detail-list"><div><span>Address</span><b style={{ maxWidth: 170 }}>{hub.address}</b></div><div><span>Contact</span><b>{hub.contact}</b></div><div><span>Manager</span><b>{hub.manager}</b></div><div><span>Charging points</span><b>{hub.chargingPoints} / {hub.totalPoints}</b></div><div><span>Battery stock</span><b>{hub.batteryStock}</b></div><div><span>Opening hours</span><b>{hub.hours}</b></div></div><div className="row" style={{ marginTop: 9 }}><button className="btn btn-primary btn-sm" onClick={rebalance}><RefreshCcw size={12} /> Rebalance</button><button className="btn btn-ghost btn-sm" onClick={openEdit}><SettingsIcon size={12} /> Edit hours</button></div></div></div>
           <div className="info-strip"><MapPin size={15} /><span>OpenStreetMap coordinates are demonstration data. Hub contact numbers and managers are fictional.</span></div>
           <DemoNotice compact />
         </aside>
       </div>
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title={`Edit ${hub.name}`} subtitle="Update hub hours, contact and status" size="md" icon={MapPin}
+        footer={<><button className="btn btn-ghost" onClick={() => setEditOpen(false)}>Cancel</button><button className="btn btn-primary" onClick={() => { updateHub(hub.id, hubForm as any); setEditOpen(false); }}><Save size={14} /> Save hub</button></>}>
+        <div className="form-row"><Field label="Opening hours"><input value={hubForm.hours} onChange={(e) => setHubForm({ ...hubForm, hours: e.target.value })} /></Field><Field label="Status"><select value={hubForm.status} onChange={(e) => setHubForm({ ...hubForm, status: e.target.value as any })}>{["Open", "Busy", "Closed"].map((s) => <option key={s}>{s}</option>)}</select></Field></div>
+        <div className="form-row"><Field label="Manager"><input value={hubForm.manager} onChange={(e) => setHubForm({ ...hubForm, manager: e.target.value })} /></Field><Field label="Contact"><input value={hubForm.contact} onChange={(e) => setHubForm({ ...hubForm, contact: e.target.value })} /></Field></div>
+      </Modal>
     </>
   );
 }
 
 export function AdminBattery() {
-  const { db, setDb, toast } = useApp();
+  const { db, chargeBike, createSwapTask } = useApp();
   const [filter, setFilter] = useState("all");
   const bikes = db.bikes.filter((b) => filter === "all" ? true : filter === "low" ? b.battery < 40 : b.health < 80);
-  const charge = (id: string) => { setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => b.id === id ? { ...b, battery: 100 } : b) })); toast("success", "Charge logged", `${id} marked as fully charged (simulated).`); };
+  const charge = (id: string) => chargeBike(id);
   return (
     <>
       <PageHeader eyebrow="Fleet operations" title="Battery management" subtitle="Monitor reminder charge levels, health and swap stock. All values are demo data." actions={<span className="chip"><BatteryCharging size={12} /> {db.hubs.reduce((n, h) => n + h.swapAvailable, 0)} packs ready</span>} />
@@ -329,7 +363,7 @@ export function AdminBattery() {
         </div>
         <aside className="stack">
           <div className="card"><div className="card-head"><div><h3>Hub battery stock</h3><p>Swap-ready packs by hub</p></div></div><div className="card-body">{db.hubs.map((h) => <div key={h.id} style={{ marginBottom: 9 }}><div className="split-label"><span>{h.area}</span><b>{h.swapAvailable} / {h.batteryStock}</b></div><ProgressBar value={(h.swapAvailable / Math.max(1, h.batteryStock)) * 100} tone={h.swapAvailable < 5 ? "red" : "green"} /></div>)}</div></div>
-          <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 7 }}>Battery operations</h3><div className="detail-list"><div><span>Swap requests today</span><b>{db.tasks.filter((t) => t.type === "Swap").length}</b></div><div><span>Completed swaps</span><b>{db.tasks.filter((t) => t.type === "Swap" && t.status === "Completed").length}</b></div><div><span>Low-stock hubs</span><b className="red-text">{db.hubs.filter((h) => h.swapAvailable < 4).length}</b></div><div><span>Average swap time</span><b>3.2 min</b></div></div><button className="btn btn-primary btn-block btn-sm" style={{ marginTop: 9 }} onClick={() => toast("success", "Swap request created", "A demo battery swap task has been added for a rider.")}><Plus size={13} /> Create swap task</button></div>
+          <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 7 }}>Battery operations</h3><div className="detail-list"><div><span>Swap requests today</span><b>{db.tasks.filter((t) => t.type === "Swap").length}</b></div><div><span>Completed swaps</span><b>{db.tasks.filter((t) => t.type === "Swap" && t.status === "Completed").length}</b></div><div><span>Low-stock hubs</span><b className="red-text">{db.hubs.filter((h) => h.swapAvailable < 4).length}</b></div><div><span>Average swap time</span><b>3.2 min</b></div></div><button className="btn btn-primary btn-block btn-sm" style={{ marginTop: 9 }} onClick={() => { const target = bikes[0] || db.bikes[0]; if (target) createSwapTask(target.id); }}><Plus size={13} /> Create swap task</button></div>
           <div className="info-strip"><ShieldCheck size={15} /><span>Battery readings, health and hub stock are simulated. No connected vehicle telemetry is used.</span></div>
         </aside>
       </div>
@@ -418,7 +452,7 @@ export function AdminRepairs() {
 }
 
 export function AdminInventory() {
-  const { db, updatePartStock, setDb, toast } = useApp();
+  const { db, updatePartStock, restockPart, addPart } = useApp();
   const [search, setSearch] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [open, setOpen] = useState(false);
@@ -438,14 +472,14 @@ export function AdminInventory() {
         { key: "price", label: "Unit price", render: (p) => currency(p.price) },
         { key: "supplier", label: "Supplier", render: (p) => p.supplier },
         { key: "status", label: "Status", render: (p) => <StatusBadge status={p.stock === 0 ? "Maintenance" : p.stock < p.reorder ? "Pending" : "Available"} /> },
-        { key: "action", label: "Reorder", render: (p) => <button className="btn btn-ghost" onClick={() => { updatePartStock(p.id, 10); toast("success", "Purchase order simulated", `10 units of ${p.name} added to demo stock.`); }}>Restock +10</button> },
+        { key: "action", label: "Reorder", render: (p) => <button className="btn btn-ghost" onClick={() => restockPart(p.id, 10)}>Restock +10</button> },
       ]} />
       <div className="grid-3" style={{ marginTop: 14 }}>
         <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 7 }}>Inventory health</h3><div className="inventory-summary"><span><Package size={12} /> SKUs <b>{db.parts.length}</b></span><span><AlertTriangle size={12} /> Low <b>{db.parts.filter((p) => p.stock < p.reorder).length}</b></span><span><CheckCircle2 size={12} /> Healthy <b>{db.parts.filter((p) => p.stock >= p.reorder).length}</b></span></div><div className="data-bar" style={{ marginTop: 10 }}><i style={{ width: `${(db.parts.filter((p) => p.stock >= p.reorder).length / db.parts.length) * 100}%` }} /></div></div>
         <div className="info-strip"><ShieldCheck size={15} /><span>Stock adjustments are clamped at zero and persist to local storage. No real procurement occurs.</span></div>
         <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 7 }}>Low-stock alerts</h3>{db.parts.filter((p) => p.stock < p.reorder).slice(0, 4).map((p) => <div className="metric-row" key={p.id}><span><Package size={12} /> {p.name}</span><b className="red-text">{p.stock}</b></div>)}</div>
       </div>
-      <Modal open={open} onClose={() => setOpen(false)} title="Add a spare part" subtitle="New items appear in demo inventory immediately" size="md" icon={Package} footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={!form.name || !form.sku} onClick={() => { setDb((prev) => ({ ...prev, parts: [{ ...form, id: `PRT-${String(prev.parts.length + 1).padStart(3, "0")}`, stock: Math.max(0, form.stock), reorder: Math.max(0, form.reorder) }, ...prev.parts] })); setOpen(false); setForm({ name: "", category: "Battery", sku: "", stock: 5, reorder: 5, price: 1000, supplier: "Demo supplier" }); toast("success", "Part added", "The demo inventory has been updated."); }}><Save size={14} /> Add part</button></>}>
+      <Modal open={open} onClose={() => setOpen(false)} title="Add a spare part" subtitle="New items appear in inventory immediately" size="md" icon={Package} footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={!form.name || !form.sku} onClick={() => { addPart(form); setOpen(false); setForm({ name: "", category: "Battery", sku: "", stock: 5, reorder: 5, price: 1000, supplier: "Demo supplier" }); }}><Save size={14} /> Add part</button></>}>
         <div className="form-row"><label className="field"><span className="field-label">Part name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Brake lever assembly" /></label><label className="field"><span className="field-label">SKU</span><input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="BRK-LVR-3" /></label></div>
         <div className="form-row"><label className="field"><span className="field-label">Category</span><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{["Battery", "Tyres", "Brakes", "Electricals", "Bodywork", "Controls", "Suspension"].map((c) => <option key={c}>{c}</option>)}</select></label><label className="field"><span className="field-label">Supplier</span><input value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} /></label></div>
         <div className="form-row"><label className="field"><span className="field-label">Opening stock</span><input type="number" min={0} value={form.stock} onChange={(e) => setForm({ ...form, stock: Math.max(0, Number(e.target.value)) })} /></label><label className="field"><span className="field-label">Reorder threshold</span><input type="number" min={0} value={form.reorder} onChange={(e) => setForm({ ...form, reorder: Math.max(0, Number(e.target.value)) })} /></label></div>
@@ -456,12 +490,12 @@ export function AdminInventory() {
 }
 
 export function AdminComplaints() {
-  const { db, resolveComplaint, setDb, toast } = useApp();
+  const { db, reviewComplaint, resolveComplaint } = useApp();
   const [tab, setTab] = useState("open");
   const [view, setView] = useState<string | null>(null);
   const complaints = db.complaints.filter((c) => tab === "all" ? true : tab === "open" ? c.status !== "Resolved" : c.status === tab);
   const detail = db.complaints.find((c) => c.id === view);
-  const review = (id: string) => { setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => c.id === id ? { ...c, status: "In review" } : c) })); toast("info", "Complaint assigned", `${id} moved to review.`); };
+  const review = (id: string) => reviewComplaint(id);
   return (
     <>
       <PageHeader eyebrow="Customer support" title="Complaint management" subtitle="Triage, investigate and resolve customer complaints. Admin actions update the shared demo database." actions={<span className="chip"><AlertTriangle size={12} /> {db.complaints.filter((c) => c.status !== "Resolved").length} unresolved</span>} />
@@ -575,15 +609,17 @@ function BellIcon() { return <Sparkles size={12} />; }
 function SendIcon() { return <Zap size={16} style={{ color: "var(--yellow-dark)" }} />; }
 
 export function AdminSettings() {
-  const { db, updateSettings, resetDemo, theme, toggleTheme, toast, canInstall, installApp } = useApp();
+  const { db, updateSettings, exportAdminData, resetDemo, theme, toggleTheme, toast, canInstall, installApp } = useApp();
   const [form, setForm] = useState(db.settings);
   const [resetOpen, setResetOpen] = useState(false);
+  useEffect(() => { setForm(db.settings); }, [db.settings]);
   const save = (e: React.FormEvent) => { e.preventDefault(); updateSettings(form); };
-  const exportData = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+  const exportData = async () => {
+    const snapshot = await exportAdminData();
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = "evhub-demo-data.json"; a.click(); URL.revokeObjectURL(url);
-    toast("success", "Demo data exported", "A JSON snapshot of local demo data has been downloaded.");
+    toast("success", "Data exported", "A JSON snapshot has been downloaded.");
   };
   return (
     <>

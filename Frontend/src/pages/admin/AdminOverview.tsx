@@ -9,7 +9,7 @@ import { StatusBadge, ProgressBar } from "../../components/ui";
 import { BatteryChart, BookingsBar, ChartCard, ComplaintsPie, FleetDonut, GrowthChart, MaintenanceChart, RevenueChart } from "../../components/charts";
 
 export default function AdminOverview() {
-  const { db, toast } = useApp();
+  const { db, toast, exportAdminData } = useApp();
   const navigate = useNavigate();
   const available = db.bikes.filter((b) => b.status === "Available").length;
   const rented = db.bikes.filter((b) => b.status === "Rented").length;
@@ -39,7 +39,13 @@ export default function AdminOverview() {
           <p>Hyderabad network performance across {db.bikes.length} bikes, {db.hubs.length} hubs and {db.customers.length} riders.</p>
         </div>
         <div className="greeting-actions">
-          <button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Report generated", "A demo operations report has been prepared for download.")}><Download size={14} /> Export report</button>
+          <button className="btn btn-ghost btn-sm" onClick={async () => {
+            const snapshot = await exportAdminData();
+            const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = url; a.download = "evhub-operations-report.json"; a.click(); URL.revokeObjectURL(url);
+            toast("success", "Report exported", "Operations report downloaded.");
+          }}><Download size={14} /> Export report</button>
           <Link to="/admin/analytics" className="btn btn-primary btn-sm"><ArrowUpRight size={14} /> Open analytics</Link>
         </div>
       </div>

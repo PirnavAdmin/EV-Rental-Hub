@@ -1,5 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { seedData, planRate, type Bike, type Booking, type DB, type Role, type Session, type Settings, type Customer } from "../data/seed";
+import {
+  seedData, planRate, type Bike, type Booking, type Customer, type DB,
+  type Hub, type Offer, type Role, type Session, type Settings,
+} from "../data/seed";
+import { adminApi, ApiError, clearAuthToken, getAuthToken, setAuthToken } from "../services/adminApi";
 
 const DB_KEY = "evhub_db_v3";
 const SESSION_KEY = "evhub_session";
@@ -21,6 +25,8 @@ interface BookingInput {
   promo?: string;
 }
 
+type NoticeAudience = "all" | "customer" | "delivery" | "admin";
+
 interface AppContextValue {
   db: DB;
   setDb: React.Dispatch<React.SetStateAction<DB>>;
@@ -31,41 +37,58 @@ interface AppContextValue {
   toast: (kind: ToastKind, title: string, message?: string) => void;
   dismissToast: (id: number) => void;
   login: (role: Role, phone: string, password?: string, name?: string) => { ok: boolean; error?: string; role?: Role };
+  loginWithBackend: (role: Role, phone: string, password?: string, name?: string) => Promise<{ ok: boolean; error?: string; role?: Role }>;
   register: (input: { name: string; phone: string; email: string; area: string }) => { ok: boolean; error?: string };
   logout: () => void;
+  refreshAdminData: () => Promise<void>;
   createBooking: (input: BookingInput) => { ok: boolean; error?: string; id?: string; otp?: string };
   cancelBooking: (id: string) => void;
   completeReturn: (id: string) => void;
   payBooking: (bookingId: string) => void;
+  markPaymentPaid: (paymentId: string) => void;
+  refundPayment: (paymentId: string) => void;
   extendBooking: (id: string, days: number) => void;
   addComplaint: (input: { subject: string; category: string; priority: string; description: string; customer?: string; bikeName?: string }) => void;
   addRequest: (input: { type: string; detail: string }) => void;
   updateRequest: (id: string, status: "Approved" | "Declined") => void;
+  reviewComplaint: (id: string) => void;
   resolveComplaint: (id: string) => void;
   submitKyc: (docType: string, fileName: string) => void;
   approveKyc: (customerId: string, approve: boolean) => void;
   setMembership: (plan: string) => void;
+  assignMembership: (customerId: string, plan: string) => void;
+  createOffer: (offer: Omit<Offer, "id">) => void;
+  toggleOffer: (id: string) => void;
   addInspection: (input: { bikeId: string; score: number; notes: string; status: "Passed" | "Needs attention" | "Failed" }) => void;
   addRepair: (input: { bikeId: string; issue: string; severity: string; cost: number }) => void;
   updateRepair: (id: string, status: "Reported" | "In repair" | "Quality check" | "Resolved") => void;
   updateTask: (id: string, status: "Accepted" | "In progress" | "Completed" | "Pending") => void;
   requestSwap: (bikeId: string, customer: string) => void;
+  createSwapTask: (bikeId: string, notes?: string) => void;
   updatePartStock: (id: string, delta: number) => void;
+  restockPart: (id: string, quantity?: number) => void;
+  addPart: (input: { name: string; category: string; sku: string; stock: number; reorder: number; price: number; supplier: string }) => void;
   saveBike: (bike: Bike) => void;
+  updateBikeStatus: (id: string, status: Bike["status"]) => void;
+  chargeBike: (id: string) => void;
   deleteBike: (id: string) => { ok: boolean; error?: string };
+  updateHub: (id: string, patch: Partial<Hub>) => void;
+  rebalanceHub: (id: string) => void;
+  addCustomer: (input: { name: string; phone: string; email: string; area: string }) => void;
   updateCustomer: (id: string, patch: Partial<Customer>) => void;
+  inviteRider: (input: { name: string; phone: string; zone: string; vehicle?: string }) => void;
+  toggleRiderStatus: (id: string) => void;
   markNotification: (id: string) => void;
   markAllRead: () => void;
   sendNotice: (input: { title: string; body: string; audience: NoticeAudience }) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  exportAdminData: () => Promise<DB>;
   resetDemo: () => void;
   online: boolean;
   installApp: () => Promise<void>;
   canInstall: boolean;
   routeUser: string;
 }
-
-type NoticeAudience = "all" | "customer" | "delivery" | "admin";
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -157,6 +180,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     timers.current.push(timer);
   }, []);
 
+  const isAdminConnected = useCallback(
+    () => session?.role === "admin" && Boolean(getAuthToken()),
+    [session],
+  );
+
+  const runAdminSync = useCallback(
+    async (task: () => Promise<void>, onApiError?: () => void) => {
+      if (!isAdminConnected()) return;
+      try {
+        await task();
+      } catch (err) {
+        if (err instanceof ApiError) {
+          onApiError?.();
+          toast("error", "API error", err.message);
+        } else {
+          toast("warning", "Backend unreachable", "Changes saved locally; start the API server to persist to SQL.");
+        }
+      }
+    },
+    [isAdminConnected, toast],
+  );
+
+  const refreshAdminData = useCallback(async () => {
+    if (!getAuthToken()) return;
+    try {
+      const remoteDb = await adminApi.getBootstrap();
+      setDb(remoteDb);
+    } catch {
+      /* keep local cache if backend is offline */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session?.role === "admin" && getAuthToken()) {
+      void refreshAdminData();
+    }
+  }, [session?.role, refreshAdminData]);
+
   const notify = useCallback((title: string, body: string, audience: NoticeAudience = "all", type: "Rental" | "Payment" | "System" | "Offer" = "System") => {
     setDb((prev) => ({
       ...prev,
@@ -207,6 +268,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const loginWithBackend = useCallback(
+    async (role: Role, phoneInput: string, password?: string, nameInput?: string) => {
+      const phone = phoneInput.replace(/\s+/g, "");
+      try {
+        const res = await adminApi.login(role, phone, password, nameInput);
+        if (!res.ok || !res.session) {
+          return { ok: false, error: res.error || "Unable to sign in." };
+        }
+        if (res.token) setAuthToken(res.token);
+        setSession(res.session);
+        if (role === "admin") {
+          const remoteDb = await adminApi.getBootstrap();
+          setDb(remoteDb);
+        }
+        return { ok: true, role };
+      } catch (err) {
+        if (err instanceof ApiError) {
+          return { ok: false, error: err.message };
+        }
+        clearAuthToken();
+        return login(role, phoneInput, password, nameInput);
+      }
+    },
+    [login],
+  );
+
   const register = useCallback(
     (input: { name: string; phone: string; email: string; area: string }) => {
       const phone = input.phone.replace(/\s+/g, "");
@@ -228,12 +315,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => ({ ...prev, customers: [customer, ...prev.customers] }));
       setSession({ role: "customer", userId: customer.id, name: customer.name, phone: customer.phone, email: customer.email });
       notify("Welcome to EV Rental Hub", `${customer.name}, your rider account is ready. Complete KYC to unlock bookings.`, "customer");
+      void adminApi.register(input).then((res) => { if (res.token) setAuthToken(res.token); }).catch(() => undefined);
       return { ok: true };
     },
     [db, notify],
   );
 
-  const logout = useCallback(() => setSession(null), []);
+  const logout = useCallback(() => {
+    clearAuthToken();
+    setSession(null);
+  }, []);
 
   const routeUser = session ? rolePath[session.role] : "/login";
 
@@ -326,11 +417,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         bookings: prev.bookings.map((b) => (b.id === id ? { ...b, status: "Cancelled", paymentStatus: b.paymentStatus === "Paid" ? "Refunded" : b.paymentStatus } : b)),
         bikes: prev.bikes.map((b) => (b.id === booking?.bikeId ? { ...b, status: "Available" } : b)),
         payments: prev.payments.map((p) => (p.bookingId === id ? { ...p, status: "Refunded" } : p)),
-        notifications: [{ id: `NT-${Date.now()}`, title: "Booking cancelled", body: `${booking?.bikeName || "Rental"} ${id} cancelled. Refund is simulated.`, type: "Rental", time: "Just now", read: false, audience: "customer" } as any, ...prev.notifications],
+        notifications: [{ id: `NT-${Date.now()}`, title: "Booking cancelled", body: `${booking?.bikeName || "Rental"} ${id} cancelled.`, type: "Rental", time: "Just now", read: false, audience: "customer" } as any, ...prev.notifications],
       }));
-      toast("success", "Booking cancelled", `Refund simulation initiated for ${id}.`);
+      toast("success", "Booking cancelled", `Refund initiated for ${id}.`);
+      void runAdminSync(async () => {
+        const res = await adminApi.cancelBooking(id);
+        setDb((prev) => ({
+          ...prev,
+          bookings: prev.bookings.map((b) => (b.id === id ? res.booking : b)),
+          bikes: res.bike ? prev.bikes.map((b) => (b.id === res.bike!.id ? res.bike! : b)) : prev.bikes,
+          payments: prev.payments.map((p) => res.payments.find((rp) => rp.id === p.id) || p),
+        }));
+      });
     },
-    [db.bookings, toast],
+    [db.bookings, runAdminSync, toast],
   );
 
   const completeReturn = useCallback(
@@ -342,9 +442,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         bikes: prev.bikes.map((bike) => (bike.id === booking?.bikeId ? { ...bike, status: "Available" } : bike)),
         notifications: [{ id: `NT-${Date.now()}`, title: "Return completed", body: `${booking?.bikeName || "Vehicle"} returned successfully. Final bill settled.`, type: "Rental", time: "Just now", read: false, audience: "customer" } as any, ...prev.notifications],
       }));
-      toast("success", "Return completed", "Final billing simulation completed. Thank you for riding.");
+      toast("success", "Return completed", "Final billing settled.");
+      void runAdminSync(async () => {
+        const res = await adminApi.completeReturn(id);
+        setDb((prev) => ({
+          ...prev,
+          bookings: prev.bookings.map((b) => (b.id === id ? res.booking : b)),
+          bikes: res.bike ? prev.bikes.map((b) => (b.id === res.bike!.id ? res.bike! : b)) : prev.bikes,
+        }));
+      });
     },
-    [db.bookings, toast],
+    [db.bookings, runAdminSync, toast],
   );
 
   const payBooking = useCallback(
@@ -354,9 +462,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         bookings: prev.bookings.map((b) => (b.id === bookingId ? { ...b, paymentStatus: "Paid" } : b)),
         payments: prev.payments.map((p) => (p.bookingId === bookingId ? { ...p, status: "Paid", date: new Date().toISOString().slice(0, 10) } : p)),
       }));
-      toast("success", "Payment simulated", "Payment recorded in demo mode. No money was collected.");
+      toast("success", "Payment settled", `Payment recorded for ${bookingId}.`);
+      void runAdminSync(async () => {
+        const res = await adminApi.settleBooking(bookingId);
+        setDb((prev) => ({
+          ...prev,
+          bookings: prev.bookings.map((b) => (b.id === bookingId ? res.booking : b)),
+          payments: prev.payments.map((p) => res.payments.find((rp) => rp.id === p.id) || p),
+        }));
+      });
     },
-    [toast],
+    [runAdminSync, toast],
+  );
+
+  const markPaymentPaid = useCallback(
+    (paymentId: string) => {
+      setDb((prev) => {
+        const pay = prev.payments.find((p) => p.id === paymentId);
+        return {
+          ...prev,
+          payments: prev.payments.map((p) => (p.id === paymentId ? { ...p, status: "Paid", date: new Date().toISOString().slice(0, 10) } : p)),
+          bookings: pay ? prev.bookings.map((b) => (b.id === pay.bookingId ? { ...b, paymentStatus: "Paid" } : b)) : prev.bookings,
+        };
+      });
+      toast("success", "Payment marked paid", `${paymentId} updated.`);
+      void runAdminSync(async () => {
+        const res = await adminApi.markPaymentPaid(paymentId);
+        setDb((prev) => ({
+          ...prev,
+          payments: prev.payments.map((p) => (p.id === paymentId ? res.payment : p)),
+          bookings: res.booking ? prev.bookings.map((b) => (b.id === res.booking!.id ? res.booking! : b)) : prev.bookings,
+        }));
+      });
+    },
+    [runAdminSync, toast],
+  );
+
+  const refundPayment = useCallback(
+    (paymentId: string) => {
+      setDb((prev) => ({ ...prev, payments: prev.payments.map((p) => (p.id === paymentId ? { ...p, status: "Refunded" } : p)) }));
+      toast("success", "Refund recorded", `${paymentId} marked as refunded.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.refundPayment(paymentId);
+        setDb((prev) => ({ ...prev, payments: prev.payments.map((p) => (p.id === paymentId ? updated : p)) }));
+      });
+    },
+    [runAdminSync, toast],
   );
 
   const extendBooking = useCallback(
@@ -412,16 +563,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (id: string, status: "Approved" | "Declined") => {
       setDb((prev) => ({ ...prev, requests: prev.requests.map((r) => (r.id === id ? { ...r, status } : r)) }));
       toast("success", `Request ${status.toLowerCase()}`, `${id} updated successfully.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateRequestStatus(id, status);
+        setDb((prev) => ({ ...prev, requests: prev.requests.map((r) => (r.id === id ? updated : r)) }));
+      });
     },
-    [toast],
+    [runAdminSync, toast],
+  );
+
+  const reviewComplaint = useCallback(
+    (id: string) => {
+      setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? { ...c, status: "In review" } : c)) }));
+      toast("info", "Complaint assigned", `${id} moved to review.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateComplaintStatus(id, "In review");
+        setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? updated : c)) }));
+      });
+    },
+    [runAdminSync, toast],
   );
 
   const resolveComplaint = useCallback(
     (id: string) => {
       setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? { ...c, status: "Resolved" } : c)) }));
       toast("success", "Complaint resolved", `${id} marked as resolved.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateComplaintStatus(id, "Resolved");
+        setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? updated : c)) }));
+      });
     },
-    [toast],
+    [runAdminSync, toast],
   );
 
   const submitKyc = useCallback(
@@ -452,8 +623,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
       }));
       toast("success", approve ? "KYC approved" : "KYC rejected", `${customerId} documentation updated.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.decideKyc(customerId, approve);
+        setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === customerId ? updated : c)) }));
+      });
     },
-    [toast],
+    [runAdminSync, toast],
   );
 
   const setMembership = useCallback(
@@ -470,36 +645,100 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [db.membershipPlans, session, toast],
   );
 
+  const assignMembership = useCallback(
+    (customerId: string, planName: string) => {
+      setDb((prev) => {
+        const planData = prev.membershipPlans.find((m) => m.name === planName);
+        return {
+          ...prev,
+          customers: prev.customers.map((c) => (c.id === customerId ? { ...c, membership: planName as Customer["membership"] } : c)),
+          payments: planData
+            ? [{ id: `PAY-${5060 + prev.payments.length}`, customer: prev.customers.find((c) => c.id === customerId)?.name || "Customer", bookingId: `MEM-${Date.now().toString().slice(-3)}`, amount: planData.price, method: "UPI", status: "Paid", date: new Date().toISOString().slice(0, 10), type: "Membership" }, ...prev.payments]
+            : prev.payments,
+        };
+      });
+      toast("success", "Membership assigned", `${planName} assigned to ${customerId}.`);
+      void runAdminSync(async () => {
+        const res = await adminApi.assignMembership(customerId, planName);
+        setDb((prev) => ({
+          ...prev,
+          customers: prev.customers.map((c) => (c.id === customerId ? res.customer : c)),
+          payments: res.payment ? [res.payment, ...prev.payments.slice(1)] : prev.payments,
+        }));
+      });
+    },
+    [runAdminSync, toast],
+  );
+
+  const createOffer = useCallback(
+    (offer: Omit<Offer, "id">) => {
+      const tempId = `OFR-${String(db.offers.length + 1).padStart(2, "0")}`;
+      setDb((prev) => ({ ...prev, offers: [{ ...offer, id: tempId }, ...prev.offers] }));
+      toast("success", "Offer created", `${offer.code} is now saved.`);
+      void runAdminSync(async () => {
+        const created = await adminApi.createOffer(offer);
+        setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => (o.id === tempId ? created : o)) }));
+      });
+    },
+    [db.offers.length, runAdminSync, toast],
+  );
+
+  const toggleOffer = useCallback(
+    (id: string) => {
+      setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => (o.id === id ? { ...o, active: !o.active } : o)) }));
+      toast("success", "Offer updated", "Offer availability changed.");
+      void runAdminSync(async () => {
+        const updated = await adminApi.toggleOffer(id);
+        setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => (o.id === id ? updated : o)) }));
+      });
+    },
+    [runAdminSync, toast],
+  );
+
   const addInspection = useCallback(
     (input: { bikeId: string; score: number; notes: string; status: "Passed" | "Needs attention" | "Failed" }) => {
       const bike = db.bikes.find((b) => b.id === input.bikeId);
+      const tempId = `INS-${906 + db.inspections.length}`;
       setDb((prev) => ({
         ...prev,
-        inspections: [{ id: `INS-${906 + prev.inspections.length}`, bikeId: input.bikeId, bikeName: bike?.name || "Vehicle", inspector: session?.name || "Inspector", date: new Date().toISOString().slice(0, 10), score: input.score, notes: input.notes, status: input.status }, ...prev.inspections],
+        inspections: [{ id: tempId, bikeId: input.bikeId, bikeName: bike?.name || "Vehicle", inspector: session?.name || "Inspector", date: new Date().toISOString().slice(0, 10), score: input.score, notes: input.notes, status: input.status }, ...prev.inspections],
       }));
       toast("success", "Inspection submitted", `${bike?.name || "Vehicle"} received a score of ${input.score}/100.`);
+      void runAdminSync(async () => {
+        const created = await adminApi.addInspection(input);
+        setDb((prev) => ({ ...prev, inspections: prev.inspections.map((i) => (i.id === tempId ? created : i)) }));
+      });
     },
-    [db.bikes, session, toast],
+    [db.bikes, db.inspections.length, runAdminSync, session, toast],
   );
 
   const addRepair = useCallback(
     (input: { bikeId: string; issue: string; severity: string; cost: number }) => {
       const bike = db.bikes.find((b) => b.id === input.bikeId);
+      const tempId = `REP-${209 + db.repairs.length}`;
       setDb((prev) => ({
         ...prev,
-        repairs: [{ id: `REP-${209 + prev.repairs.length}`, bikeId: input.bikeId, bikeName: bike?.name || "Vehicle", issue: input.issue, severity: input.severity as "Low" | "Medium" | "High", assigned: "Hub workshop Madhapur", status: "Reported", cost: Math.max(0, input.cost), date: new Date().toISOString().slice(0, 10) }, ...prev.repairs],
+        repairs: [{ id: tempId, bikeId: input.bikeId, bikeName: bike?.name || "Vehicle", issue: input.issue, severity: input.severity as "Low" | "Medium" | "High", assigned: "Hub workshop Madhapur", status: "Reported", cost: Math.max(0, input.cost), date: new Date().toISOString().slice(0, 10) }, ...prev.repairs],
       }));
-      toast("success", "Repair logged", "Maintenance team has been notified in the demo workflow.");
+      toast("success", "Repair logged", "Maintenance team has been notified.");
+      void runAdminSync(async () => {
+        const created = await adminApi.addRepair(input);
+        setDb((prev) => ({ ...prev, repairs: prev.repairs.map((r) => (r.id === tempId ? created : r)) }));
+      });
     },
-    [db.bikes, toast],
+    [db.bikes, db.repairs.length, runAdminSync, toast],
   );
 
   const updateRepair = useCallback(
     (id: string, status: "Reported" | "In repair" | "Quality check" | "Resolved") => {
       setDb((prev) => ({ ...prev, repairs: prev.repairs.map((r) => (r.id === id ? { ...r, status } : r)) }));
       toast("success", "Repair updated", `${id} moved to ${status}.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateRepairStatus(id, status);
+        setDb((prev) => ({ ...prev, repairs: prev.repairs.map((r) => (r.id === id ? updated : r)) }));
+      });
     },
-    [toast],
+    [runAdminSync, toast],
   );
 
   const updateTask = useCallback(
@@ -509,9 +748,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
         riders: session?.role === "delivery" ? prev.riders.map((r) => (r.id === session.userId ? { ...r, status: status === "In progress" || status === "Accepted" ? "On task" : "Online" } : r)) : prev.riders,
       }));
-      toast(status === "Completed" ? "success" : "info", `Task ${status.toLowerCase()}`, `${id} updated. OTP handover is simulated.`);
+      toast(status === "Completed" ? "success" : "info", `Task ${status.toLowerCase()}`, `${id} updated.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateTaskStatus(id, status);
+        setDb((prev) => ({ ...prev, tasks: prev.tasks.map((t) => (t.id === id ? updated : t)) }));
+      });
     },
-    [session, toast],
+    [runAdminSync, session, toast],
   );
 
   const requestSwap = useCallback(
@@ -526,11 +769,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [db.bikes, toast],
   );
 
+  const createSwapTask = useCallback(
+    (bikeId: string, notes?: string) => {
+      const bike = db.bikes.find((b) => b.id === bikeId) || db.bikes[0];
+      if (!bike) return;
+      const tempId = `TSK-${320 + db.tasks.length}`;
+      setDb((prev) => ({
+        ...prev,
+        tasks: [{ id: tempId, type: "Swap", customer: "Fleet Dispatch", phone: "9849000000", address: `${bike.area}, Hyderabad`, bikeName: bike.name, riderId: "D-01", status: "Pending", time: "Today · ASAP", amount: 99, otp: String(Math.floor(1000 + Math.random() * 8999)), notes: notes || "Battery swap scheduled from admin console." }, ...prev.tasks],
+      }));
+      toast("success", "Swap task created", `Battery swap task scheduled for ${bike.name}.`);
+      void runAdminSync(async () => {
+        const created = await adminApi.createSwapTask({ bikeId: bike.id, notes });
+        setDb((prev) => ({ ...prev, tasks: prev.tasks.map((t) => (t.id === tempId ? created : t)) }));
+      });
+    },
+    [db.bikes, db.tasks.length, runAdminSync, toast],
+  );
+
   const updatePartStock = useCallback(
     (id: string, delta: number) => {
       setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p)) }));
+      void runAdminSync(async () => {
+        const updated = await adminApi.adjustPartStock(id, delta);
+        setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? updated : p)) }));
+      });
     },
-    [],
+    [runAdminSync],
+  );
+
+  const restockPart = useCallback(
+    (id: string, quantity = 10) => {
+      const part = db.parts.find((p) => p.id === id);
+      setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? { ...p, stock: p.stock + quantity } : p)) }));
+      toast("success", "Stock replenished", `${quantity} units of ${part?.name || id} added to inventory.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.restockPart(id, quantity);
+        setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? updated : p)) }));
+      });
+    },
+    [db.parts, runAdminSync, toast],
+  );
+
+  const addPart = useCallback(
+    (input: { name: string; category: string; sku: string; stock: number; reorder: number; price: number; supplier: string }) => {
+      const tempId = `PRT-${String(db.parts.length + 1).padStart(3, "0")}`;
+      setDb((prev) => ({ ...prev, parts: [{ ...input, id: tempId, stock: Math.max(0, input.stock), reorder: Math.max(0, input.reorder) }, ...prev.parts] }));
+      toast("success", "Part added", `${input.name} added to inventory.`);
+      void runAdminSync(async () => {
+        const created = await adminApi.addPart(input);
+        setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === tempId ? created : p)) }));
+      });
+    },
+    [db.parts.length, runAdminSync, toast],
   );
 
   const saveBike = useCallback(
@@ -540,8 +831,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ...prev, bikes: exists ? prev.bikes.map((b) => (b.id === bike.id ? bike : b)) : [bike, ...prev.bikes] };
       });
       toast("success", "Fleet saved", `${bike.name} (${bike.id}) has been saved.`);
+      void runAdminSync(async () => {
+        const saved = await adminApi.saveBike(bike);
+        setDb((prev) => {
+          const exists = prev.bikes.some((b) => b.id === saved.id || b.id === bike.id);
+          return {
+            ...prev,
+            bikes: exists
+              ? prev.bikes.map((b) => (b.id === bike.id || b.id === saved.id ? saved : b))
+              : [saved, ...prev.bikes],
+          };
+        });
+      });
     },
-    [toast],
+    [runAdminSync, toast],
+  );
+
+  const updateBikeStatus = useCallback(
+    (id: string, status: Bike["status"]) => {
+      setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? { ...b, status } : b)) }));
+      toast("success", "Status updated", `${id} is now ${status}.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateBikeStatus(id, status);
+        setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? updated : b)) }));
+      });
+    },
+    [runAdminSync, toast],
+  );
+
+  const chargeBike = useCallback(
+    (id: string) => {
+      setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? { ...b, battery: 100 } : b)) }));
+      toast("success", "Charge logged", `${id} marked as fully charged.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.chargeBike(id);
+        setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? updated : b)) }));
+      });
+    },
+    [runAdminSync, toast],
   );
 
   const deleteBike = useCallback(
@@ -550,10 +877,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!bike) return { ok: false, error: "Vehicle not found." };
       if (bike.status === "Rented") return { ok: false, error: "An actively rented bike cannot be deleted." };
       setDb((prev) => ({ ...prev, bikes: prev.bikes.filter((b) => b.id !== id) }));
-      toast("success", "Vehicle removed", `${bike.name} removed from the demo fleet.`);
+      toast("success", "Vehicle removed", `${bike.name} removed from the fleet.`);
+      void runAdminSync(
+        async () => {
+          await adminApi.deleteBike(id);
+        },
+        () => {
+          setDb((prev) => ({ ...prev, bikes: [bike, ...prev.bikes] }));
+        },
+      );
       return { ok: true };
     },
-    [db.bikes, toast],
+    [db.bikes, runAdminSync, toast],
+  );
+
+  const updateHub = useCallback(
+    (id: string, patch: Partial<Hub>) => {
+      setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => (h.id === id ? { ...h, ...patch } : h)) }));
+      toast("success", "Hub updated", `${id} details saved.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateHub(id, patch);
+        setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => (h.id === id ? updated : h)) }));
+      });
+    },
+    [runAdminSync, toast],
+  );
+
+  const rebalanceHub = useCallback(
+    (id: string) => {
+      const hub = db.hubs.find((h) => h.id === id);
+      setDb((prev) => ({
+        ...prev,
+        hubs: prev.hubs.map((h) => (h.id === id ? { ...h, swapAvailable: Math.min(h.batteryStock, h.swapAvailable + 2), chargingPoints: Math.min(h.totalPoints, h.chargingPoints + 1) } : h)),
+      }));
+      toast("success", "Stock rebalanced", `${hub?.name || id} now has more swap-ready batteries.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.rebalanceHub(id);
+        setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => (h.id === id ? updated : h)) }));
+      });
+    },
+    [db.hubs, runAdminSync, toast],
+  );
+
+  const addCustomer = useCallback(
+    (input: { name: string; phone: string; email: string; area: string }) => {
+      const tempId = `C-${String(db.customers.length + 1).padStart(3, "0")}`;
+      const customer: Customer = {
+        id: tempId,
+        name: input.name,
+        phone: input.phone.replace(/\s+/g, ""),
+        email: input.email,
+        area: input.area,
+        joined: new Date().toISOString().slice(0, 10),
+        kycStatus: "Pending",
+        membership: "None",
+        trips: 0,
+        spend: 0,
+        status: "Active",
+        documents: [],
+      };
+      setDb((prev) => ({ ...prev, customers: [...prev.customers, customer] }));
+      toast("success", "Customer added", `${customer.name} has been added.`);
+      void runAdminSync(
+        async () => {
+          const created = await adminApi.createCustomer(input);
+          setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === tempId ? created : c)) }));
+        },
+        () => {
+          setDb((prev) => ({ ...prev, customers: prev.customers.filter((c) => c.id !== tempId) }));
+        },
+      );
+    },
+    [db.customers.length, runAdminSync, toast],
   );
 
   const updateCustomer = useCallback(
@@ -562,37 +957,115 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (session?.userId === id) {
         setSession((s) => (s ? { ...s, name: patch.name || s.name, email: patch.email || s.email } : s));
       }
-      toast("success", "Profile updated", "Your changes have been saved locally.");
+      toast("success", "Profile updated", "Changes saved.");
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateCustomer(id, patch);
+        setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === id ? updated : c)) }));
+      });
     },
-    [session, toast],
+    [runAdminSync, session, toast],
   );
 
-  const markNotification = useCallback((id: string) => {
-    setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
-  }, []);
+  const inviteRider = useCallback(
+    (input: { name: string; phone: string; zone: string; vehicle?: string }) => {
+      const tempId = `D-${String(db.riders.length + 1).padStart(2, "0")}`;
+      setDb((prev) => ({
+        ...prev,
+        riders: [...prev.riders, { id: tempId, name: input.name, phone: input.phone, zone: input.zone, rating: 4.8, status: "Online", tasksDone: 0, earningsToday: 0, deliveriesToday: 0, vehicle: input.vehicle || "EV Lite · Assigned", joined: new Date().toISOString().slice(0, 10) }],
+      }));
+      toast("success", "Rider added", `${input.name} added to delivery team.`);
+      void runAdminSync(
+        async () => {
+          const created = await adminApi.createRider(input);
+          setDb((prev) => ({ ...prev, riders: prev.riders.map((r) => (r.id === tempId ? created : r)) }));
+        },
+        () => {
+          setDb((prev) => ({ ...prev, riders: prev.riders.filter((r) => r.id !== tempId) }));
+        },
+      );
+    },
+    [db.riders.length, runAdminSync, toast],
+  );
+
+  const toggleRiderStatus = useCallback(
+    (id: string) => {
+      const rider = db.riders.find((r) => r.id === id);
+      if (!rider) return;
+      const nextStatus: "Online" | "Offline" = rider.status === "Offline" ? "Online" : "Offline";
+      setDb((prev) => ({ ...prev, riders: prev.riders.map((x) => (x.id === id ? { ...x, status: nextStatus } : x)) }));
+      toast("success", "Rider status updated", `${rider.name} is now ${nextStatus}.`);
+      void runAdminSync(async () => {
+        const updated = await adminApi.updateRiderStatus(id, nextStatus);
+        setDb((prev) => ({ ...prev, riders: prev.riders.map((x) => (x.id === id ? updated : x)) }));
+      });
+    },
+    [db.riders, runAdminSync, toast],
+  );
+
+  const markNotification = useCallback(
+    (id: string) => {
+      setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
+      void runAdminSync(async () => {
+        await adminApi.markNotificationRead(id);
+      });
+    },
+    [runAdminSync],
+  );
 
   const markAllRead = useCallback(() => {
     setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => ({ ...n, read: true })) }));
     toast("success", "All caught up", "All notifications marked as read.");
-  }, [toast]);
+    void runAdminSync(async () => {
+      await adminApi.markAllNotificationsRead();
+    });
+  }, [runAdminSync, toast]);
 
   const sendNotice = useCallback(
     (input: { title: string; body: string; audience: NoticeAudience }) => {
-      notify(input.title, input.body, input.audience, "System");
-      toast("success", "Notification sent", `Delivered to ${input.audience} audience in demo mode.`);
+      const tempId = `NT-${Date.now()}`;
+      setDb((prev) => ({
+        ...prev,
+        notifications: [{ id: tempId, title: input.title, body: input.body, type: "System", time: "Just now", read: false, audience: input.audience }, ...prev.notifications],
+      }));
+      toast("success", "Notification sent", `Delivered to ${input.audience} audience.`);
+      void runAdminSync(async () => {
+        const created = await adminApi.sendNotification(input);
+        setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => (n.id === tempId ? created : n)) }));
+      });
     },
-    [notify, toast],
+    [runAdminSync, toast],
   );
 
   const updateSettings = useCallback(
     (patch: Partial<Settings>) => {
-      setDb((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
-      toast("success", "Settings saved", "Platform settings are stored locally.");
+      const merged = { ...db.settings, ...patch };
+      setDb((prev) => ({ ...prev, settings: merged }));
+      toast("success", "Settings saved", "Platform settings updated.");
+      void runAdminSync(async () => {
+        const saved = await adminApi.updateSettings(merged);
+        setDb((prev) => ({ ...prev, settings: saved }));
+      });
     },
-    [toast],
+    [db.settings, runAdminSync, toast],
   );
 
+  const exportAdminData = useCallback(async () => {
+    if (isAdminConnected()) {
+      try {
+        return await adminApi.exportAll();
+      } catch {
+        /* fallback to current state */
+      }
+    }
+    return db;
+  }, [db, isAdminConnected]);
+
   const resetDemo = useCallback(() => {
+    const wasAdmin = isAdminConnected();
+    if (wasAdmin) {
+      void adminApi.resetDatabase().catch(() => undefined);
+    }
+    clearAuthToken();
     localStorage.removeItem(DB_KEY);
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(THEME_KEY);
@@ -600,7 +1073,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSession(null);
     setTheme("light");
     toast("success", "Demo reset", "Sample data has been restored to its original state.");
-  }, [toast]);
+  }, [isAdminConnected, toast]);
 
   const installApp = useCallback(async () => {
     if (!installPrompt) {
@@ -616,13 +1089,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       db, setDb, session, theme, toggleTheme, toasts, toast, dismissToast,
-      login, register, logout, createBooking, cancelBooking, completeReturn, payBooking, extendBooking,
-      addComplaint, addRequest, updateRequest, resolveComplaint, submitKyc, approveKyc, setMembership,
-      addInspection, addRepair, updateRepair, updateTask, requestSwap, updatePartStock, saveBike, deleteBike,
-      updateCustomer, markNotification, markAllRead, sendNotice, updateSettings, resetDemo, online, installApp,
+      login, loginWithBackend, register, logout, refreshAdminData, createBooking, cancelBooking, completeReturn, payBooking,
+      markPaymentPaid, refundPayment, extendBooking,
+      addComplaint, addRequest, updateRequest, reviewComplaint, resolveComplaint, submitKyc, approveKyc,
+      setMembership, assignMembership, createOffer, toggleOffer,
+      addInspection, addRepair, updateRepair, updateTask, requestSwap, createSwapTask,
+      updatePartStock, restockPart, addPart, saveBike, updateBikeStatus, chargeBike, deleteBike,
+      updateHub, rebalanceHub, addCustomer, updateCustomer, inviteRider, toggleRiderStatus,
+      markNotification, markAllRead, sendNotice, updateSettings, exportAdminData, resetDemo, online, installApp,
       canInstall: Boolean(installPrompt), routeUser,
     }),
-    [db, session, theme, toasts, toggleTheme, toast, dismissToast, login, register, logout, createBooking, cancelBooking, completeReturn, payBooking, extendBooking, addComplaint, addRequest, updateRequest, resolveComplaint, submitKyc, approveKyc, setMembership, addInspection, addRepair, updateRepair, updateTask, requestSwap, updatePartStock, saveBike, deleteBike, updateCustomer, markNotification, markAllRead, sendNotice, updateSettings, resetDemo, online, installApp, installPrompt, routeUser],
+    [db, session, theme, toasts, toggleTheme, toast, dismissToast, login, loginWithBackend, register, logout, refreshAdminData, createBooking, cancelBooking, completeReturn, payBooking, markPaymentPaid, refundPayment, extendBooking, addComplaint, addRequest, updateRequest, reviewComplaint, resolveComplaint, submitKyc, approveKyc, setMembership, assignMembership, createOffer, toggleOffer, addInspection, addRepair, updateRepair, updateTask, requestSwap, createSwapTask, updatePartStock, restockPart, addPart, saveBike, updateBikeStatus, chargeBike, deleteBike, updateHub, rebalanceHub, addCustomer, updateCustomer, inviteRider, toggleRiderStatus, markNotification, markAllRead, sendNotice, updateSettings, exportAdminData, resetDemo, online, installApp, installPrompt, routeUser],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -85,7 +85,7 @@ function OtpInputs({ value, onChange }: { value: string[]; onChange: (v: string[
 const pathForRole: Record<Role, string> = { customer: "/customer", delivery: "/delivery", admin: "/admin" };
 
 export function LoginPage() {
-  const { login, toast } = useApp();
+  const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const state = (location.state || {}) as { role?: Role; from?: string };
@@ -126,11 +126,11 @@ export function LoginPage() {
     if (otp.join("").length !== 6) { setError("Enter the complete 6-digit OTP."); return; }
     if (otp.join("") !== DEMO_OTP) { setError(`Incorrect OTP. Use the demo code ${DEMO_OTP}.`); return; }
     setVerifying(true);
-    timer.current = window.setTimeout(() => {
-      const res = login(role, phone, password, name);
+    timer.current = window.setTimeout(async () => {
+      const res = await loginWithBackend(role, phone, password, name);
       setVerifying(false);
       if (!res.ok) { setError(res.error || "Unable to sign in."); setStep("details"); return; }
-      toast("success", "Welcome back", "You're signed in to the EV Rental Hub prototype.");
+      toast("success", "Welcome back", "You're signed in to EV Rental Hub.");
       const destination = role === "customer" && state.from ? state.from : pathForRole[role];
       navigate(destination, { replace: true });
     }, 500);
