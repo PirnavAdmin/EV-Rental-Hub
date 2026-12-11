@@ -1,0 +1,16 @@
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.csproj.AssemblyReference.cache
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.GeneratedMSBuildEditorConfig.editorconfig
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.AssemblyInfoInputs.cache
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.AssemblyInfo.cs
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.csproj.CoreCompileInputs.cache
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.sourcelink.json
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\bin\Debug\net8.0\EVRentalHub.Infrastructure.deps.json
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\bin\Debug\net8.0\EVRentalHub.Infrastructure.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\bin\Debug\net8.0\EVRentalHub.Infrastructure.pdb
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\bin\Debug\net8.0\EVRentalHub.Domain.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\bin\Debug\net8.0\EVRentalHub.Domain.pdb
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRental.D1F91061.Up2Date
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\refint\EVRentalHub.Infrastructure.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\EVRentalHub.Infrastructure.pdb
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Infrastructure\obj\Debug\net8.0\ref\EVRentalHub.Infrastructure.dll

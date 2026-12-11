@@ -1,0 +1,13 @@
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\bin\Debug\net8.0\EVRentalHub.Domain.deps.json
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\bin\Debug\net8.0\EVRentalHub.Domain.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\bin\Debug\net8.0\EVRentalHub.Domain.pdb
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.GeneratedMSBuildEditorConfig.editorconfig
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.AssemblyInfoInputs.cache
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.AssemblyInfo.cs
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.csproj.CoreCompileInputs.cache
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.sourcelink.json
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\refint\EVRentalHub.Domain.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRentalHub.Domain.pdb
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\ref\EVRentalHub.Domain.dll
+C:\projects\EV-Rental-Hub\Backend\EVRentalHub.Domain\obj\Debug\net8.0\EVRental.DF1B28AB.Up2Date
