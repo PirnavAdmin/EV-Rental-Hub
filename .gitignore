@@ -1,2 +1,13 @@
 # Visual Studio temporary files
 .vs/
+*.user
+*.suo
+
+# .NET build outputs
+bin/
+obj/
+
+# Node / Frontend
+node_modules/
+dist/
+.env.local
