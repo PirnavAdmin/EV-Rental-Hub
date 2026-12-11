@@ -40,6 +40,12 @@ builder.Services.AddScoped<ICustomerBookingService, CustomerBookingService>();
 builder.Services.AddScoped<ICustomerPaymentService, CustomerPaymentService>();
 builder.Services.AddScoped<ICustomerDashboardService, CustomerDashboardService>();
 
+builder.Services.AddScoped<IDeliveryRiderRepository, DeliveryRiderRepository>();
+builder.Services.AddScoped<IDeliveryTaskRepository, DeliveryTaskRepository>();
+builder.Services.AddScoped<IDeliveryAuthService, DeliveryAuthService>();
+builder.Services.AddScoped<IDeliveryProfileService, DeliveryProfileService>();
+builder.Services.AddScoped<IDeliveryOperationsService, DeliveryOperationsService>();
+
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "EVRentalHub_SuperSecret_SigningKey_ChangeInProduction_2026!";
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EVRentalHub.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "EVRentalHub.Frontend";
@@ -115,6 +121,7 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.EnsureCreatedAsync();
         await CustomerSchemaInitializer.EnsureCustomerSchemaAsync(db);
+        await DeliverySchemaInitializer.EnsureDeliverySchemaAsync(db);
         await DbInitializer.SeedAsync(db);
         logger.LogInformation("MySQL database initialized and seeded.");
     }
