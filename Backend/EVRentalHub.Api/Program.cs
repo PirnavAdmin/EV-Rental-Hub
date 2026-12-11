@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using EVRentalHub.Api.Data;
+using EVRentalHub.Api.Middleware;
+using EVRentalHub.Api.Repositories;
 using EVRentalHub.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +24,21 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(mySqlConn, serverVersion));
 
 builder.Services.AddScoped<JwtService>();
+
+// Customer Module Repositories & Services
+builder.Services.AddScoped<ICustomerAccountRepository, CustomerAccountRepository>();
+builder.Services.AddScoped<ICustomerBikeRepository, CustomerBikeRepository>();
+builder.Services.AddScoped<ICustomerDriverRepository, CustomerDriverRepository>();
+builder.Services.AddScoped<ICustomerBookingRepository, CustomerBookingRepository>();
+builder.Services.AddScoped<ICustomerPaymentRepository, CustomerPaymentRepository>();
+
+builder.Services.AddScoped<ICustomerAuthService, CustomerAuthService>();
+builder.Services.AddScoped<ICustomerProfileService, CustomerProfileService>();
+builder.Services.AddScoped<ICustomerBikeService, CustomerBikeService>();
+builder.Services.AddScoped<ICustomerDriverService, CustomerDriverService>();
+builder.Services.AddScoped<ICustomerBookingService, CustomerBookingService>();
+builder.Services.AddScoped<ICustomerPaymentService, CustomerPaymentService>();
+builder.Services.AddScoped<ICustomerDashboardService, CustomerDashboardService>();
 
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "EVRentalHub_SuperSecret_SigningKey_ChangeInProduction_2026!";
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EVRentalHub.Api";
@@ -97,6 +114,7 @@ using (var scope = app.Services.CreateScope())
     try
     {
         await db.Database.EnsureCreatedAsync();
+        await CustomerSchemaInitializer.EnsureCustomerSchemaAsync(db);
         await DbInitializer.SeedAsync(db);
         logger.LogInformation("MySQL database initialized and seeded.");
     }
@@ -105,6 +123,8 @@ using (var scope = app.Services.CreateScope())
         logger.LogError(ex, "Failed to initialize/seed MySQL database. Check ConnectionStrings:MySql and that MySQL80 is running.");
     }
 }
+
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
