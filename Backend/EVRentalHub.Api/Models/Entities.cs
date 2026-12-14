@@ -231,6 +231,17 @@ public class Rider
 
     [Column(TypeName = "decimal(10,2)")]
     public decimal DailyCharge { get; set; } = 500;
+
+    [MaxLength(150)]
+    public string? Email { get; set; }
+
+    [MaxLength(255)]
+    public string? PasswordHash { get; set; }
+
+    public bool IsAvailable { get; set; } = true;
+
+    [MaxLength(40)]
+    public string? LicenseNumber { get; set; }
 }
 
 public class Booking
@@ -365,6 +376,12 @@ public class DeliveryTask
 
     [MaxLength(300)]
     public string? Notes { get; set; }
+
+    [MaxLength(20)]
+    public string? BookingId { get; set; }
+
+    [MaxLength(30)]
+    public string? UpdatedAt { get; set; }
 }
 
 public class Repair

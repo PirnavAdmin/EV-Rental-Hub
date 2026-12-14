@@ -40,6 +40,12 @@ builder.Services.AddScoped<ICustomerBookingService, CustomerBookingService>();
 builder.Services.AddScoped<ICustomerPaymentService, CustomerPaymentService>();
 builder.Services.AddScoped<ICustomerDashboardService, CustomerDashboardService>();
 
+builder.Services.AddScoped<IDeliveryRiderRepository, DeliveryRiderRepository>();
+builder.Services.AddScoped<IDeliveryTaskRepository, DeliveryTaskRepository>();
+builder.Services.AddScoped<IDeliveryAuthService, DeliveryAuthService>();
+builder.Services.AddScoped<IDeliveryProfileService, DeliveryProfileService>();
+builder.Services.AddScoped<IDeliveryOperationsService, DeliveryOperationsService>();
+
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "EVRentalHub_SuperSecret_SigningKey_ChangeInProduction_2026!";
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EVRentalHub.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "EVRentalHub.Frontend";
@@ -67,7 +73,13 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendCors", policy =>
-        policy.WithOrigins(allowedOrigins)
+        policy.SetIsOriginAllowed(origin =>
+            allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) ||
+            origin.StartsWith("http://localhost:", StringComparison.OrdinalIgnoreCase) ||
+            origin.StartsWith("https://localhost:", StringComparison.OrdinalIgnoreCase) ||
+            origin.StartsWith("http://127.0.0.1:", StringComparison.OrdinalIgnoreCase) ||
+            origin.EndsWith(".ngrok-free.dev", StringComparison.OrdinalIgnoreCase) ||
+            origin.EndsWith(".ngrok-free.app", StringComparison.OrdinalIgnoreCase))
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials());
@@ -115,6 +127,7 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.EnsureCreatedAsync();
         await CustomerSchemaInitializer.EnsureCustomerSchemaAsync(db);
+        await DeliverySchemaInitializer.EnsureDeliverySchemaAsync(db);
         await DbInitializer.SeedAsync(db);
         logger.LogInformation("MySQL database initialized and seeded.");
     }
@@ -124,15 +137,15 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+app.UseCors("FrontendCors");
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
-if (app.Environment.IsDevelopment())
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "EV Rental Hub API v1");
+});
 
-app.UseCors("FrontendCors");
 app.UseAuthentication();
 app.UseAuthorization();
 
