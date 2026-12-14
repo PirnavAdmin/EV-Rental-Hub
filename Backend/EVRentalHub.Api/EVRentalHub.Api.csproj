@@ -8,6 +8,10 @@
     <AssemblyName>EVRentalHub.Api</AssemblyName>
   </PropertyGroup>
 
+  <Target Name="EnsureJsModulesDirectory" BeforeTargets="PrepareForBuild">
+    <MakeDir Directories="$(IntermediateOutputPath)jsmodules" />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.31" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.31" />
