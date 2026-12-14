@@ -662,3 +662,5 @@
   .quick-actions { grid-template-columns: 1fr 1fr; }
   .sos-fab { bottom: 76px; right: 12px; font-size: 9.5px; }
 }
+
+.status-refunded { color: #a66ee8; background: rgba(147, 51, 234, .12); }

@@ -1,3 +1,6 @@
+import { DriverSelection } from "../../components/DriverSelection";
+import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
+import { PaymentTrend } from "./paymentSummary";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, CreditCard, Gauge, Gift, Headphones,
@@ -6,7 +9,7 @@ import {
 import { currency, formatDate, useApp, shortDate } from "../../context/AppContext";
 import { BatteryRing, ProgressBar, StatCard, StatusBadge } from "../../components/ui";
 import { BikeImage } from "../../components/bikes";
-import { ChartCard, BookingsBar, RevenueChart } from "../../components/charts";
+import { ChartCard, BookingsBar } from "../../components/charts";
 
 export default function CustomerOverview() {
   const { db, session } = useApp();
@@ -16,7 +19,7 @@ export default function CustomerOverview() {
   const active = bookings.find((b) => b.status === "Active");
   const activeBike = db.bikes.find((b) => b.id === active?.bikeId);
   const upcoming = bookings.filter((b) => b.status === "Upcoming");
-  const pending = db.payments.filter((p) => p.customer === customer.name && p.status === "Pending");
+  const { pending, pendingAmount, classified, bookingPaid } = useCustomerPayments();
   const hub = db.hubs.find((h) => h.id === active?.hubId);
   const notifications = db.notifications.filter((n) => n.audience === "all" || n.audience === "customer").slice(0, 4);
   const recent = [...bookings].slice(0, 4);
@@ -39,7 +42,7 @@ export default function CustomerOverview() {
       <div className="stat-grid">
         <StatCard label="Active rentals" value={active ? active.bikeName : "No active rental"} icon={BikeIcon} accent="yellow" hint={active ? `Until ${shortDate(active.end)}` : "Book a bike to start"} onClick={() => navigate("/customer/active")} />
         <StatCard label="Battery health" value={activeBike ? `${activeBike.battery}%` : "—"} icon={BatteryCharging} accent="green" delta={activeBike ? "+2.4%" : undefined} hint={activeBike ? `${activeBike.range} km range` : "No bike assigned"} />
-        <StatCard label="Outstanding" value={currency(pending.reduce((n, p) => n + p.amount, 0))} icon={CreditCard} accent={pending.length ? "red" : "dark"} hint={pending.length ? `${pending.length} pending payment` : "All dues cleared"} onClick={() => navigate("/customer/payments")} />
+        <StatCard label="Pending payments" value={money(pendingAmount)} icon={CreditCard} accent={pending.length ? "red" : "dark"} hint={classified ? pending.length + " pending" : "See payment history"} onClick={() => navigate("/customer/payments")} />
         <StatCard label="Reward points" value={points.toLocaleString("en-IN")} icon={Gift} accent="blue" delta="+250" hint="This month" onClick={() => navigate("/customer/rewards")} />
       </div>
 
@@ -63,11 +66,11 @@ export default function CustomerOverview() {
                     <div><small>Battery</small><b style={{ color: activeBike && activeBike.battery > 50 ? "#4ade80" : "#facc15" }}>{activeBike?.battery || 0}%</b></div>
                     <div><small>Range left</small><b>{activeBike?.range || 0} km</b></div>
                     <div><small>Plan</small><b>{active.plan}</b></div>
-                    <div><small>Paid</small><b>{currency(active.amount)}</b></div>
+                    <div><small>Paid</small><b>{money(bookingPaid(active.id))}</b></div>
                   </div>
                   <div className="rental-actions">
                     <Link to="/customer/active" className="btn btn-primary"><Gauge size={14} /> Manage rental</Link>
-                    <Link to="/customer/tracking" className="btn btn-ghost"><Navigation size={14} /> Live tracking</Link>
+                    <Link to="/customer/tracking" className="btn btn-ghost"><Navigation size={14} /> Available drivers</Link>
                     <Link to="/customer/support" className="btn btn-ghost"><Headphones size={14} /> Report issue</Link>
                   </div>
                 </div>
@@ -78,7 +81,7 @@ export default function CustomerOverview() {
               </div>
               <div className="otp-banner" style={{ background: "rgba(255,255,255,.05)", borderColor: "rgba(250,204,21,.4)", marginTop: 12 }}>
                 <div><small style={{ color: "#a1a1aa" }}>Handover OTP for return</small><b style={{ color: "#fff" }}>{active.otp}</b></div>
-                <div className="row"><span className="text-link" style={{ color: "#facc15" }}><KeyRound size={11} /> Demo handover code</span><Link to="/customer/tracking" className="btn btn-ghost"><Route size={12} /> Return route</Link></div>
+                <div className="row"><span className="text-link" style={{ color: "#facc15" }}><KeyRound size={11} /> Demo handover code</span><Link to="/customer/tracking" className="btn btn-ghost"><Route size={12} /> Driver details</Link></div>
               </div>
             </div>
           ) : (
@@ -93,7 +96,7 @@ export default function CustomerOverview() {
                 {[
                   { icon: BikeIcon, title: "Rent a bike", sub: "Browse the fleet", to: "/customer/browse" },
                   { icon: BatteryCharging, title: "Swap battery", sub: "Find a nearby hub", to: "/customer/hubs" },
-                  { icon: Wallet, title: "Pay outstanding", sub: pending.length ? currency(pending.reduce((n, p) => n + p.amount, 0)) : "All clear", to: "/customer/payments" },
+                  { icon: Wallet, title: "Pending payments", sub: money(pendingAmount), to: "/customer/payments" },
                   { icon: CalendarDays, title: "Schedule return", sub: active ? `Due ${shortDate(active.end)}` : "No active ride", to: "/customer/active" },
                   { icon: KeyRound, title: "KYC documents", sub: customer.kycStatus, to: "/customer/kyc" },
                   { icon: Sparkles, title: "Membership", sub: member ? `${member.name} active` : "No plan yet", to: "/customer/membership" },
@@ -146,7 +149,7 @@ export default function CustomerOverview() {
                 <div className="upcoming-item" key={b.id}><div className="date-block"><b>{new Date(b.start).getDate()}</b><small>{new Date(b.start).toLocaleDateString("en-IN", { month: "short" })}</small></div><div><strong>Pickup {b.bikeName}</strong><small>{b.fulfilment} · {b.id}</small></div><StatusBadge status="Upcoming" /></div>
               ))}
               {!active && !upcoming.length && <p className="muted small">Nothing scheduled. Your next booking will appear here.</p>}
-              <Link to="/customer/tracking" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> Open tracking</Link>
+              <Link to="/customer/tracking" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> View available drivers</Link>
             </div>
           </div>
           <div className="card">
@@ -167,9 +170,10 @@ export default function CustomerOverview() {
           </div>
         </div>
       </div>
+      <DriverSelection compact />
       <div className="grid-2" style={{ marginTop: 14 }}>
         <ChartCard title="Weekly ride activity" subtitle="All customer bookings · demo dataset"><BookingsBar height={200} /></ChartCard>
-        <ChartCard title="Rental spend trend" subtitle="Payments, memberships and extras"><RevenueChart compact /></ChartCard>
+        <ChartCard title="Payment trend" subtitle="Paid by month"><PaymentTrend /></ChartCard>
       </div>
       <div className="grid-3" style={{ marginTop: 14 }}>
         {[
@@ -193,7 +197,7 @@ function LeafIcon() {
 }
 function DemoFooter() {
   return (
-    <div className="demo-notice compact"><ShieldCheck size={13} /><span>Rider demonstration data · OTP, payments, GPS and KYC are simulated. Your demo state is stored locally in this browser.</span></div>
+    <div className="demo-notice compact"><ShieldCheck size={13} /><span>Rider demonstration data · OTP, GPS and KYC are simulated. Your demo state is stored locally in this browser.</span></div>
   );
 }
 

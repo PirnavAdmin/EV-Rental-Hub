@@ -16,6 +16,7 @@ export function Logo({ compact = false, invert = false }: { compact?: boolean; i
 }
 
 const toneMap: Record<string, string> = {
+  successful: "success", processing: "info", refunded: "refunded",
   available: "success", online: "success", active: "success", paid: "success", verified: "success", completed: "success",
   passed: "success", resolved: "success", approved: "success", present: "success", open: "success",
   rented: "info", "on task": "info", "in progress": "info", upcoming: "info", accepted: "info", "in review": "info",

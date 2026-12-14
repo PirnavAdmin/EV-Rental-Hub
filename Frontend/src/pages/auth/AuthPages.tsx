@@ -1,3 +1,4 @@
+import { registerDeliveryPerson } from "../../services/deliveryApi";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -10,7 +11,6 @@ import { DemoNotice, Logo, Modal, ThemeToggle } from "../../components/ui";
 
 const demoAccounts: { role: Role; label: string; phone: string; password?: string; name: string }[] = [
   { role: "customer", label: "Customer", phone: "9849012345", name: "Rohan Mehta" },
-  { role: "delivery", label: "Delivery partner", phone: "9849022334", name: "Arjun Kumar" },
   { role: "admin", label: "Administrator", phone: "9876543212", password: "admin123", name: "ramana" },
 ];
 
@@ -84,6 +84,104 @@ function OtpInputs({ value, onChange }: { value: string[]; onChange: (v: string[
 
 const pathForRole: Record<Role, string> = { customer: "/customer", delivery: "/delivery", admin: "/admin" };
 
+export function DeliveryRegisterPage() {
+  return (
+    <AuthShell>
+      <div className="auth-form-head">
+        <div className="eyebrow">Delivery partner</div>
+        <h2>Create your account</h2>
+      </div>
+      <DeliveryForm register />
+      <div className="auth-switch">Already registered? <Link to="/login" state={{ role: "delivery" }}>Sign in</Link></div>
+    </AuthShell>
+  );
+}
+
+function DeliveryForm({ register = false, onBusy }: { register?: boolean; onBusy?: (busy: boolean) => void }) {
+  const { loginWithBackend, toast } = useApp();
+  const navigate = useNavigate();
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [forgot, setForgot] = useState(false);
+  const submitting = useRef(false);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (submitting.current) return;
+    const fields = new FormData(e.currentTarget);
+    const value = (key: string) => String(fields.get(key) ?? "");
+    const identity = value("identity").trim();
+    const password = value("password");
+    const phone = value("phone").trim();
+    const name = value("name").trim();
+    const mobile = /^\d{10,15}$/;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity) && (register || !mobile.test(identity))) {
+      setError(register ? "Enter a valid email address." : "Enter a valid email address or 10–15 digit mobile number.");
+      return;
+    }
+    if (register && (!name || !mobile.test(phone))) {
+      setError("Enter your full name and a 10–15 digit mobile number.");
+      return;
+    }
+    if (!password.trim()) { setError("Enter your password."); return; }
+    submitting.current = true;
+    setBusy(true);
+    onBusy?.(true);
+    setError("");
+    try {
+      if (register) {
+        await registerDeliveryPerson({ name, email: identity, phone, password });
+        toast("success", "Account created", "Sign in with your email or mobile number.");
+        navigate("/login", { replace: true, state: { role: "delivery" } });
+      } else {
+        const result = await loginWithBackend("delivery", identity, password);
+        if (!result.ok) { setError(result.error || "Unable to sign in."); return; }
+        navigate("/delivery", { replace: true });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to complete the request.");
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+      onBusy?.(false);
+    }
+  }
+
+  return (
+    <div className="auth-form">
+      <form onSubmit={submit} aria-busy={busy}>
+        {register && <label className="field"><span className="field-label">Full name</span>
+          <div className="input-icon"><User size={15} /><input name="name" required maxLength={100} autoComplete="name" /></div>
+        </label>}
+        <label className="field"><span className="field-label">{register ? "Email" : "Email or Mobile Number"}</span>
+          <div className="input-icon"><Mail size={15} /><input name="identity" type={register ? "email" : "text"} required maxLength={150} autoComplete={register ? "email" : "username"} autoCapitalize="none" /></div>
+        </label>
+        {register && <label className="field"><span className="field-label">Mobile number</span>
+          <div className="input-icon"><Phone size={15} /><input name="phone" inputMode="tel" required maxLength={15} autoComplete="tel" /></div>
+        </label>}
+        <label className="field"><span className="field-label">Password</span>
+          <div className="input-icon"><KeyRound size={15} /><input name="password" type={visible ? "text" : "password"} required
+            minLength={register ? 6 : undefined} maxLength={register ? 100 : undefined} autoComplete={register ? "new-password" : "current-password"} /></div>
+        </label>
+        <div className="auth-row">
+          <button type="button" onClick={() => setVisible(!visible)}>{visible ? "Hide" : "Show"} password</button>
+          {!register && <button type="button" onClick={() => setForgot(true)}>Forgot password?</button>}
+        </div>
+        {error && <div className="form-error boxed" role="alert" style={{ marginBottom: 10 }}>{error}</div>}
+        <button type="submit" disabled={busy} className="btn btn-primary btn-block">
+          {busy ? <><Loader2 size={15} className="spin" /> {register ? "Creating account…" : "Signing in…"}</> :
+            <>{register ? "Create Account" : "Login"} <ArrowRight size={15} /></>}
+        </button>
+      </form>
+      {!register && !busy && <div className="auth-switch">New delivery partner? <Link to="/register/delivery">Create Account</Link></div>}
+      <Modal open={forgot} onClose={() => setForgot(false)} title="Reset access" size="sm" icon={LockKeyhole}>
+        <p className="modal-message">Contact your delivery administrator to reset your password. Self-service reset is unavailable.</p>
+      </Modal>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
@@ -104,6 +202,8 @@ export function LoginPage() {
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
 
   const chooseRole = (r: Role) => {
+    if (role === "delivery" || r === "delivery") setPassword("");
+    if (r === "delivery" && timer.current) { window.clearTimeout(timer.current); setSending(false); setVerifying(false); }
     setRole(r); setStep("details"); setError(""); setOtp(["", "", "", "", "", ""]);
   };
 
@@ -146,15 +246,16 @@ export function LoginPage() {
       <div className="auth-form-head">
         <div className="eyebrow">Welcome back</div>
         <h2>Sign in to your workspace</h2>
-        <p>Choose your role. Login, OTP and account checks are simulated for this prototype.</p>
+        <p>{role === "delivery" ? "Sign in with your registered email or mobile number." : "Choose your role. Login, OTP and account checks are simulated for this prototype."}</p>
       </div>
       <div className="role-cards" role="tablist" aria-label="Select account role">
         {roleOptions.map((r) => (
-          <button key={r.role} className={`role-card ${role === r.role ? "active" : ""}`} onClick={() => chooseRole(r.role)} role="tab" aria-selected={role === r.role}>
+          <button key={r.role} disabled={role === "delivery" && sending} className={`role-card ${role === r.role ? "active" : ""}`} onClick={() => chooseRole(r.role)} role="tab" aria-selected={role === r.role}>
             <r.icon size={17} /><b>{r.label}</b><small>{r.desc}</small>
           </button>
         ))}
       </div>
+      {role === "delivery" ? <DeliveryForm onBusy={setSending} /> : <>
       <div className="auth-form">
         {step === "details" ? (
           <form onSubmit={sendOtp}>
@@ -201,6 +302,7 @@ export function LoginPage() {
         </label>
         <div className="demo-hint"><ShieldCheck size={13} /> No OTP, SMS or reset email is actually sent.</div>
       </Modal>
+      </>}
     </AuthShell>
   );
 }
@@ -275,7 +377,7 @@ export function RegisterPage() {
       </div>
       <div style={{ marginTop: 12 }}><DemoNotice compact /></div>
       <div className="auth-demo">
-        <b>Want the full demo?</b> Existing demo accounts: <div style={{ marginTop: 4 }}><Link to="/login"><button type="button"><ChevronRight size={10} /> Customer</button></Link><Link to="/login"><button type="button">Delivery</button></Link><Link to="/login"><button type="button">Admin</button></Link></div>
+        <b>Want the full demo?</b> Existing demo accounts: <div style={{ marginTop: 4 }}><Link to="/login"><button type="button"><ChevronRight size={10} /> Customer</button></Link><Link to="/login" state={{ role: "delivery" }}><button type="button">Delivery</button></Link><Link to="/login"><button type="button">Admin</button></Link></div>
       </div>
     </AuthShell>
   );

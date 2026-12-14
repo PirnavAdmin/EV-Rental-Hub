@@ -1,0 +1,122 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ApiError, getAuthToken, TOKEN_KEY } from "../services/adminApi";
+import { loadCustomerBilling, type CustomerPayment } from "../services/customerApi";
+import { useApp } from "./AppContext";
+
+type Ledger = Awaited<ReturnType<typeof loadCustomerBilling>>;
+type State = {
+  ledger?: Ledger;
+  loading: boolean;
+  error?: string;
+  updated?: Date;
+};
+const Billing = createContext<(State & { refresh: () => void; checkout: string | null; setCheckout: (id: string | null) => void }) | null>(null);
+const formatter = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0 });
+export const money = (amount?: number | null) => amount == null ? "—" : formatter.format(amount);
+export const isPaid = (row: CustomerPayment) => row.status === "Paid" || row.status === "Successful";
+
+export function total(rows: CustomerPayment[]) {
+  if (!rows.length || rows.some(row => row.amount == null)) return null;
+  const paise = rows.reduce((sum, row) => sum + Math.round(row.amount! * 100), 0);
+  return Number.isSafeInteger(paise) ? paise / 100 : null;
+}
+
+export function CustomerBillingProvider({ children }: { children: ReactNode }) {
+  const { session } = useApp();
+  if (session?.role !== "customer") return null;
+  return <AccountBilling key={session.userId + (getAuthToken() ? "-online" : "-offline")} id={session.userId}>{children}</AccountBilling>;
+}
+
+function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
+  const { logout, toast } = useApp();
+  const [state, setState] = useState<State>({ loading: true });
+  const [checkout, setCheckout] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setState({ loading: false, error: "Sign in with a backend customer account to see payments." });
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    let timeout: number | undefined;
+    let expiry: number | undefined;
+    function expire() {
+      if (!active) return;
+      active = false;
+      controller.abort();
+      logout();
+      toast("warning", "Session expired", "Sign in again to view payments.");
+    }
+    // Expiry is only a UI timeout. The API validates the signed token and role.
+    try {
+      const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const { exp } = JSON.parse(atob(part));
+      const delay = exp * 1000 - Date.now();
+      if (Number.isFinite(delay) && delay < 2147483647) expiry = window.setTimeout(expire, Math.max(0, delay));
+    } catch { /* leave authentication decisions to the backend */ }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === TOKEN_KEY || e.key === null) {
+        active = false;
+        controller.abort();
+        setCheckout(null);
+        setState({ loading: false, error: "Account changed. Reload to continue." });
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    setState(previous => ({ loading: true, updated: previous.updated }));
+    // StrictMode cleans up the first effect before any network request starts.
+    const start = window.setTimeout(async () => {
+      if (!active) return;
+      timeout = window.setTimeout(() => controller.abort(), 20000);
+      try {
+        const ledger = await loadCustomerBilling(id, controller.signal);
+        if (active) setState({ loading: false, ledger, updated: new Date() });
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) return expire();
+        const error = controller.signal.aborted ? "Payment request timed out."
+          : err instanceof ApiError && err.status === 403 ? "Payment access denied for this account."
+          : err instanceof TypeError ? "Could not connect to billing. Check the network, CORS or API tunnel."
+          : err instanceof Error ? err.message : "Could not retrieve payments.";
+        setState(previous => ({ loading: false, updated: previous.updated, error }));
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(start);
+      window.clearTimeout(timeout);
+      window.clearTimeout(expiry);
+      controller.abort();
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [id, revision, logout, toast]);
+
+  return <Billing.Provider value={{ ...state, refresh, checkout, setCheckout }}>{children}</Billing.Provider>;
+}
+
+export function useCustomerPayments() {
+  const state = useContext(Billing);
+  if (!state) throw new Error("Customer billing provider missing.");
+  return useMemo(() => {
+    const { ledger } = state;
+    const rows = ledger?.payments ?? [];
+    const complete = Boolean(ledger?.complete);
+    const classified = complete && rows.every(p => p.status);
+    const paid = rows.filter(isPaid);
+    const pending = rows.filter(p => p.status === "Pending");
+    const sum = (subset: CustomerPayment[]) => classified ? total(subset) : null;
+    const bookingPayments = (id: string) => rows.filter(p => p.bookingId === id);
+    return {
+      ...state, rows, complete, classified, paid, pending, sum, bookingPayments,
+      paidAmount: sum(paid), pendingAmount: sum(pending),
+      bookingPaid: (id: string) => sum(bookingPayments(id).filter(isPaid)),
+    };
+  }, [state]);
+}

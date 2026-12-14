@@ -1,3 +1,6 @@
+import { CustomerDriversProvider } from "./context/CustomerDrivers";
+import { PaymentCheckout } from "./pages/customer/PaymentCheckout";
+import { CustomerBillingProvider } from "./context/CustomerPaymentsContext";
 import React from "react";
 import { HashRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Bike, Home, RefreshCcw, ShieldCheck } from "lucide-react";
@@ -12,7 +15,7 @@ import BikeDetailPage from "./pages/public/BikeDetail";
 import PricingPage from "./pages/public/Pricing";
 import HubsPage from "./pages/public/Hubs";
 import DeliveryPartnersPage from "./pages/public/DeliveryPartners";
-import { LoginPage, RegisterPage } from "./pages/auth/AuthPages";
+import { DeliveryRegisterPage, LoginPage, RegisterPage } from "./pages/auth/AuthPages";
 
 import CustomerOverview from "./pages/customer/CustomerOverview";
 import { BrowseBikesDashboard, CustomerActiveRental, CustomerBookings, CustomerHistory, CustomerHubs, CustomerTracking } from "./pages/customer/CustomerRentals";
@@ -88,9 +91,12 @@ export default function App() {
               <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/register/delivery" element={<DeliveryRegisterPage />} />
             <Route path="/register" element={<RegisterPage />} />
 
-            <Route path="/customer" element={<ProtectedRoute role="customer"><DashboardLayout role="customer" /></ProtectedRoute>}>
+            <Route path="/customer" element={<ProtectedRoute role="customer"><CustomerBillingProvider>
+              <CustomerDriversProvider><DashboardLayout role="customer" /><PaymentCheckout /></CustomerDriversProvider>
+            </CustomerBillingProvider></ProtectedRoute>}>
               <Route index element={<CustomerOverview />} />
               <Route path="browse" element={<BrowseBikesDashboard />} />
               <Route path="bookings" element={<CustomerBookings />} />

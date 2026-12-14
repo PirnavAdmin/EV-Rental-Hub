@@ -1,3 +1,5 @@
+import { DriverBooking } from "./DriverBooking";
+import { useDrivers } from "../context/CustomerDrivers";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -122,6 +124,8 @@ const promoDiscount = (code: string, subtotal: number) => {
 
 export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolean; onClose: () => void }) {
   const { db, session, createBooking, toast } = useApp();
+  const drivers = useDrivers();
+  const [driverMode, setDriverMode] = useState(false);
   const navigate = useNavigate();
   const [plan, setPlan] = useState<Booking["plan"]>("Daily");
   const [quantity, setQuantity] = useState(1);
@@ -138,6 +142,7 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
 
   useEffect(() => {
     if (!open) return;
+    setDriverMode(false);
     setPlan("Daily"); setQuantity(1); setStart(defaultStart()); setFulfilment("Hub pickup"); setHubId(bike.hubId);
     setAddress(""); setPromo(""); setApplied(""); setError(""); setResult(null); setConsent(true); setLoading(false);
   }, [open, bike.hubId]);
@@ -169,7 +174,7 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
       setLoading(false);
       if (!res.ok) { setError(res.error || "Booking could not be created."); return; }
       setResult({ id: res.id || "BK-NEW", otp: res.otp || "4821" });
-      toast("success", "Booking confirmed", `${bike.name} · ${currency(payable)} simulated payment captured.`);
+      toast("success", "Booking confirmed", `${bike.name} · No payment was taken.`);
     }, 900);
   };
 
@@ -186,22 +191,22 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={result ? "Booking confirmed" : `Book ${bike.name}`} subtitle={result ? undefined : "Complete your simulated reservation in three quick steps."} size="lg" icon={result ? CheckCircle2 : Sparkles}>
+    <Modal open={open} onClose={() => { if (!loading) onClose(); }} title={driverMode ? "Book with a driver" : result ? "Booking confirmed" : `Book ${bike.name}`} subtitle={result ? undefined : driverMode ? "Review the server estimate before confirming." : "Choose your rental and handover details."} size="lg" icon={result ? CheckCircle2 : Sparkles}>
       {result ? (
         <div className="booking-success">
           <span className="success-badge"><CheckCircle2 size={30} /></span>
           <h3>You're ready to ride</h3>
-          <p>Your demo reservation <b>{result.id}</b> is confirmed. Payment, KYC and handover OTP are simulated.</p>
+          <p>Your demo reservation <b>{result.id}</b> is confirmed. No payment was taken.</p>
           <div className="otp-ticket">
             <span><ShieldCheck size={18} /> Handover OTP</span>
             <div>{result.otp.split("").map((d, i) => <b key={i}>{d}</b>)}</div>
-            <small>Share only with your assigned delivery partner.</small>
+            <small>Demo code only. No driver was assigned.</small>
           </div>
           <div className="booking-summary-mini">
             <span><CalendarDays size={15} /> {formatDate(start)}</span>
             <span><BikeIcon size={15} /> {plan} · {quantity} {unitLabel}</span>
             <span><MapPin size={15} /> {fulfilment}</span>
-            <span><Tag size={15} /> {currency(payable)} paid (simulated)</span>
+            <span><Tag size={15} /> {currency(payable)} estimated</span>
           </div>
           <div className="modal-actions-center">
             <button className="btn btn-primary" onClick={() => { onClose(); navigate("/customer/bookings"); }}>View my bookings <ArrowRight size={16} /></button>
@@ -215,6 +220,10 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
           <p>You're signed in as {session.role}. Use the customer demo login to create bookings, or switch dashboards.</p>
           <button className="btn btn-primary" onClick={() => { onClose(); navigate("/login", { state: { role: "customer" } }); }}>Switch account</button>
         </div>
+      ) : driverMode && drivers ? (
+        <DriverBooking bikeId={bike.id} pickupDate={start} fulfilment={fulfilment} location={fulfilment === "Hub pickup" ? hubId : address}
+          days={quantity * (plan === "Monthly" ? 30 : plan === "Weekly" ? 7 : 1)} promoCode={applied || undefined}
+          setBusy={setLoading} back={() => setDriverMode(false)} close={onClose} />
       ) : (
         <form onSubmit={submit} className="booking-form">
           <div className="modal-steps"><span className="active"><i>1</i> Plan</span><span><i>2</i> Handover</span><span><i>3</i> Confirm</span></div>
@@ -246,7 +255,7 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
                   <span className="choice-icon"><House size={18} /></span><div><b>Hub pickup</b><small>Collect from your nearest hub</small></div>{fulfilment === "Hub pickup" && <Check size={16} />}
                 </button>
                 <button type="button" className={fulfilment === "Doorstep delivery" ? "active" : ""} onClick={() => setFulfilment("Doorstep delivery")}>
-                  <span className="choice-icon"><Truck size={18} /></span><div><b>Doorstep delivery</b><small>{currency(db.settings.deliveryFee)} · assigned rider</small></div>{fulfilment === "Doorstep delivery" && <Check size={16} />}
+                  <span className="choice-icon"><Truck size={18} /></span><div><b>Doorstep delivery</b><small>{currency(db.settings.deliveryFee)}</small></div>{fulfilment === "Doorstep delivery" && <Check size={16} />}
                 </button>
               </div>
               <Field label={fulfilment === "Hub pickup" ? "Pickup hub" : "Delivery address"} required>
@@ -258,6 +267,20 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
                   <textarea rows={2} placeholder="Flat / building, street, area, Hyderabad" value={address} onChange={(e) => setAddress(e.target.value)} required />
                 )}
               </Field>
+              {drivers ? <>
+                <button type="button" className="btn btn-secondary btn-block" disabled={loading || plan === "Hourly"}
+                  onClick={e => {
+                    if (!e.currentTarget.form?.reportValidity()) return;
+                    if (fulfilment === "Doorstep delivery" && address.trim().length < 10) {
+                      setError("Enter a complete delivery address."); return;
+                    }
+                    setError("");
+                    setDriverMode(true);
+                  }}>
+                  <Truck size={14} /> {drivers.selected ? "Review driver · " + drivers.selected.name : "Choose a driver"}
+                </button>
+                <p className="field-hint">{plan === "Hourly" ? "Driver bookings require a daily or longer rental." : "Driver rentals use the server’s daily rates. Review the estimate before confirming."}</p>
+              </> : <Link to="/customer/browse" className="link-btn" onClick={onClose}>Book with a driver from your dashboard</Link>}
               <div className="promo-row">
                 <div className="input-icon"><Tag size={16} /><input placeholder="Offer code (try RIDEFIRST)" value={promo} onChange={(e) => setPromo(e.target.value.toUpperCase())} /></div>
                 <button type="button" className="btn btn-secondary" onClick={applyPromo}>Apply</button>
@@ -265,7 +288,7 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
               {applied && <div className="applied-code"><CheckCircle2 size={14} /> {applied} applied · −{currency(discount)}</div>}
               <label className="consent-row">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                <span>I understand this is a simulated reservation. OTP, payment, KYC and GPS are demonstrations only.</span>
+                <span>Demo reservation only. No driver will be assigned or payment taken.</span>
               </label>
               {error && <div className="form-error boxed">{error}</div>}
             </div>
@@ -282,9 +305,9 @@ export function BookingModal({ bike, open, onClose }: { bike: Bike; open: boolea
                 <div><span>Refundable deposit</span><b>{currency(bike.deposit)}</b></div>
                 <div className="total"><span>Total payable</span><b>{currency(payable)}</b></div>
               </div>
-              <div className="payment-demo"><LockKeyhole size={14} /><span>Simulated UPI payment · no real charge</span></div>
+              <div className="payment-demo"><LockKeyhole size={14} /><span>Reservation only · payment unavailable</span></div>
               <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
-                {loading ? <><Loader2 size={16} className="spin" /> Confirming…</> : <>Confirm & pay {currency(payable)}</>}
+                {loading ? <><Loader2 size={16} className="spin" /> Confirming…</> : <>Confirm demo reservation</>}
               </button>
               <button className="btn btn-ghost btn-block" type="button" onClick={onClose}>Maybe later</button>
             </aside>

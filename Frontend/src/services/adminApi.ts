@@ -3,8 +3,14 @@ import type {
   Notice, Offer, Part, Payment, Repair, Rider, Role, Session, Settings, SupportRequest, Task,
 } from "../data/seed";
 
-const TOKEN_KEY = "evhub_token";
+export const TOKEN_KEY = "evhub_token";
 const API_BASE = ((import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+
+const env = (import.meta as ImportMeta & { env: { DEV: boolean; VITE_API_BASE_URL: string; VITE_API_URL?: string } }).env;
+export const customerConnection = {
+  base: env.DEV ? "/api" : (env.VITE_API_BASE_URL || "").replace(/\/$/, "") + "/api",
+};
+const customerAuth = env.VITE_API_URL ? undefined : customerConnection;
 
 export const getAuthToken = (): string | null => {
   try {
@@ -38,9 +44,15 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getAuthToken();
+export async function apiFetch<T>(
+  path: string, init: RequestInit = {}, connection?: { base: string; token?: string },
+): Promise<T> {
+  const token = connection ? connection.token : getAuthToken();
   const headers = new Headers(init.headers);
+  if (connection) {
+    headers.set("Accept", "text/plain");
+    headers.set("ngrok-skip-browser-warning", "true");
+  }
   if (!headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
   }
@@ -48,7 +60,7 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const res = await fetch(`${connection?.base ?? API_BASE}${path}`, { ...init, headers });
   const text = await res.text();
   let payload: any = null;
   if (text) {
@@ -59,7 +71,27 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
   }
 
+  const tunnelError = res.headers.get("ngrok-error-code") || text.match(/ERR_NGROK_\d+/)?.[0];
+  if (connection && tunnelError) {
+    const reason = tunnelError === "ERR_NGROK_3200" ? "The API tunnel is offline" : "API tunnel error";
+    throw new ApiError(res.status, `${reason} (${tunnelError}). Please try again later.`);
+  }
+  if (connection && /^\s*</.test(text)) {
+    throw new ApiError(res.status, "Unexpected gateway response. Check the ngrok tunnel and API URL.");
+  }
   if (!res.ok) {
+    if (connection) {
+      const validation = Object.values(payload?.errors ?? {}).flat().find(v => typeof v === "string");
+      const detail = [validation, payload?.error, payload?.message, payload?.detail, payload?.title, payload]
+        .find(value => typeof value === "string" && value.trim());
+      const fallback: Record<number, string> = {
+        400: "Check the submitted details.", 401: token ? "Session expired. Sign in again." : "Invalid email, phone or password.",
+        403: "Access denied. Check account permissions.", 404: "API resource not found.",
+        409: "A conflicting record exists. Check payment history.", 422: "Check the submitted details.",
+        429: "Too many requests. Try again later.", 500: "Server error. Try again later.", 503: "API service unavailable.",
+      };
+      throw new ApiError(res.status, detail || fallback[res.status] || `Request failed (${res.status})`);
+    }
     const msg = payload?.error || payload?.message || payload?.title || `Request failed (${res.status})`;
     if (res.status === 401) {
       clearAuthToken();
@@ -67,6 +99,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(res.status, msg);
   }
 
+  if (connection && (res.status === 206 || res.headers.has("Content-Range") || /rel="?next/i.test(res.headers.get("Link") ?? ""))) {
+    throw new Error("The API returned an incomplete response.");
+  }
   return payload as T;
 }
 
@@ -82,13 +117,13 @@ export const adminApi = {
     apiFetch<AuthApiResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ role, phone, password, name }),
-    }),
+    }, role === "customer" ? customerAuth : undefined),
 
   register: (input: { name: string; phone: string; email: string; area: string }) =>
     apiFetch<AuthApiResponse>("/auth/register", {
       method: "POST",
       body: JSON.stringify(input),
-    }),
+    }, customerAuth),
 
   getBootstrap: () => apiFetch<DB>("/admin/bootstrap"),
   getOverview: () => apiFetch<any>("/admin/dashboard/overview"),

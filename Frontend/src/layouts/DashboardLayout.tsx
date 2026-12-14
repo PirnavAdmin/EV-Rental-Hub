@@ -10,16 +10,19 @@ import { Logo, Modal, ThemeToggle } from "../components/ui";
 import { findNavLabel, navForRole, roleMeta } from "./nav";
 
 export function ProtectedRoute({ role, children }: { role: Role; children: React.ReactNode }) {
-  const { session } = useApp();
+  const { session, delivery } = useApp();
   if (!session) return <Navigate to="/login" replace state={{ role }} />;
   if (session.role !== role) return <Navigate to={`/${session.role}`} replace />;
+  if (role === "delivery" && (!delivery || delivery.profile.id !== session.userId || delivery.expiresAt <= Date.now())) {
+    return <Navigate to="/login" replace state={{ role }} />;
+  }
   return <>{children}</>;
 }
 
 const rolePath: Record<Role, string> = { customer: "/customer", delivery: "/delivery", admin: "/admin" };
 
 export default function DashboardLayout({ role }: { role: Role }) {
-  const { db, session, logout, online, toast, resetDemo, markNotification } = useApp();
+  const { db, delivery, session, logout, online, toast, resetDemo, markNotification } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -60,8 +63,8 @@ export default function DashboardLayout({ role }: { role: Role }) {
       return null;
     }
     if (role === "delivery") {
-      if (to === "/delivery/tasks") { const n = db.tasks.filter((t) => t.riderId === session?.userId && t.status !== "Completed").length; return n ? { n } : null; }
-      if (to === "/delivery/battery") { const n = db.tasks.filter((t) => t.riderId === session?.userId && t.type === "Swap" && t.status !== "Completed").length; return n ? { n, alert: true } : null; }
+      if (to === "/delivery/tasks") { const n = delivery?.dashboard.activeRequests.length; return n ? { n } : null; }
+      if (to === "/delivery/battery") { const n = delivery?.dashboard.activeRequests.filter(t => t.type === "Swap").length; return n ? { n, alert: true } : null; }
       return null;
     }
     if (to === "/customer/bookings") { const n = db.bookings.filter((b) => b.customerId === session?.userId && ["Active", "Upcoming"].includes(b.status)).length; return n ? { n } : null; }
@@ -128,7 +131,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
           {role === "delivery" && (
             <div className="sidebar-promo">
               <strong><Wallet size={12} style={{ verticalAlign: "-1px" }} /> Today's earnings</strong>
-              <p>₹{db.riders.find((r) => r.id === session?.userId)?.earningsToday.toLocaleString("en-IN") || "1,450"} · {db.riders.find((r) => r.id === session?.userId)?.deliveriesToday || 7} deliveries</p>
+              <p>₹{delivery?.profile.earningsToday.toLocaleString("en-IN")} · {delivery?.profile.deliveriesToday} deliveries</p>
               <Link to="/delivery/collections">Rent collection <ArrowRight size={10} /></Link>
             </div>
           )}

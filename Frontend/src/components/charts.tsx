@@ -122,7 +122,26 @@ export function ChartCard({ title, subtitle, children, action, tall = false }: {
 const grid = { stroke: "var(--border)", strokeDasharray: "4 4", vertical: false } as const;
 const axis = { stroke: "var(--muted)", fontSize: 11, tickLine: false, axisLine: false } as const;
 
-export function RevenueChart({ compact = false, data = revenueData }: { compact?: boolean; data?: typeof revenueData }) {
+export function PaymentCategoryChart({ data }: {
+  data: { type: string; paid: number | null; pending: number | null; refunded: number | null }[];
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
+        <CartesianGrid {...grid} />
+        <XAxis dataKey="type" {...axis} />
+        <YAxis {...axis} />
+        <Tooltip content={<ChartTip prefix="₹" />} />
+        <Legend />
+        <Bar name="Paid" dataKey="paid" fill={chartColors.green} />
+        <Bar name="Pending" dataKey="pending" fill={chartColors.yellow} />
+        <Bar name="Refunded" dataKey="refunded" fill="#a66ee8" />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+export function RevenueChart({ compact = false, data = revenueData, label = "Revenue" }: { compact?: boolean; data?: { month: string; revenue: number; target?: number; bookings?: number }[]; label?: string }) {
   return (
     <ResponsiveContainer width="100%" height={compact ? 190 : 270}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
@@ -140,7 +159,7 @@ export function RevenueChart({ compact = false, data = revenueData }: { compact?
         <XAxis dataKey="month" {...axis} />
         <YAxis {...axis} tickFormatter={(v) => `${v / 1000}k`} />
         <Tooltip content={<ChartTip prefix="₹" />} />
-        <Area type="monotone" dataKey="revenue" name="Revenue" stroke={chartColors.yellowDark} strokeWidth={2.5} fill="url(#revFill)" animationDuration={1100} />
+        <Area type="monotone" dataKey="revenue" name={label} stroke={chartColors.yellowDark} strokeWidth={2.5} fill="url(#revFill)" animationDuration={1100} />
         {!compact && <Area type="monotone" dataKey="target" name="Target" stroke={chartColors.green} strokeWidth={1.8} strokeDasharray="5 5" fill="url(#bookFill)" />}
       </AreaChart>
     </ResponsiveContainer>

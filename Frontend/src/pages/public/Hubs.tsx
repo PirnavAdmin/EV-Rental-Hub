@@ -9,7 +9,7 @@ import { DemoNotice, EmptyState, SearchInput, StatusBadge } from "../../componen
 import { PageHero } from "../../layouts/PublicLayout";
 
 export default function Hubs() {
-  const { db, session, requestSwap, toast } = useApp();
+  const { db, session } = useApp();
   const [type, setType] = useState<"hubs" | "bikes" | "all">("all");
   const [area, setArea] = useState("All");
   const [search, setSearch] = useState("");
@@ -38,11 +38,6 @@ export default function Hubs() {
     return list;
   }, [db.bikes, filteredHubs, type]);
 
-  const submitSwap = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session) { toast("info", "Sign in to request a swap", "Use the customer demo account to raise a doorstep battery swap."); return; }
-    requestSwap(swapBike, session.name);
-  };
 
   return (
     <div>
@@ -133,18 +128,18 @@ export default function Hubs() {
             </div>
             <div className="grid-2" style={{ marginTop: 16 }}>
               <div className="card">
-                <div className="card-head"><div><h3>Request a doorstep battery swap</h3><p>Simulated rider dispatch · no real booking</p></div><BatteryCharging size={17} style={{ color: "var(--green)" }} /></div>
+                <div className="card-head"><div><h3>Request a doorstep battery swap</h3><p>Doorstep dispatch unavailable</p></div><BatteryCharging size={17} style={{ color: "var(--green)" }} /></div>
                 <div className="card-body">
-                  <form onSubmit={submitSwap}>
+                  <div>
                     <label className="field"><span className="field-label">Select your bike</span>
                       <select value={swapBike} onChange={(e) => setSwapBike(e.target.value)}>{db.bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo} · {b.battery}%</option>)}</select>
                     </label>
                     <label className="field"><span className="field-label">Preferred hub</span>
                       <select value={swapHub} onChange={(e) => setSwapHub(e.target.value)}>{db.hubs.map((h) => <option key={h.id} value={h.id}>{h.name} · {h.swapAvailable} ready</option>)}</select>
                     </label>
-                    <div className="info-strip" style={{ marginBottom: 11 }}><Truck size={15} /><span>Swap fee {currency(99)} · estimated arrival 30–45 min in a live deployment.</span></div>
-                    <button className="btn btn-primary btn-block" type="submit">{session ? "Request swap" : "Sign in to request swap"} <ArrowRight size={15} /></button>
-                  </form>
+                    <div className="info-strip" style={{ marginBottom: 11 }}><Truck size={15} /><span>Drivers can be selected only for new rentals.</span></div>
+                    <Link to="/customer/tracking" className="btn btn-primary btn-block">{session ? "View drivers" : "Sign in to view drivers"} <ArrowRight size={15} /></Link>
+                  </div>
                 </div>
               </div>
               <div className="card">

@@ -1,3 +1,7 @@
+import { PaymentCategoryChart } from "../../components/charts";
+import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
+import { PaymentTrend, dateBounds, downloadSummary } from "./paymentSummary";
+import type { CustomerPayment } from "../../services/customerApi";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -6,8 +10,8 @@ import {
   Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, Tag, Truck, Gauge, UploadCloud, User, Wallet, Zap,
 } from "lucide-react";
 import { currency, formatDate, useApp } from "../../context/AppContext";
-import { ConfirmModal, DataTable, DemoNotice, EmptyState, Field, Modal, NotificationList, PageHeader, StatusBadge, Tabs, Toggle } from "../../components/ui";
-import type { Complaint, Payment, SupportRequest } from "../../data/seed";
+import { ConfirmModal, DataTable, SearchInput, DemoNotice, EmptyState, Field, Modal, NotificationList, PageHeader, StatusBadge, Tabs, Toggle } from "../../components/ui";
+import type { Complaint, SupportRequest } from "../../data/seed";
 
 function useCustomer() {
   const { db, session } = useApp();
@@ -15,60 +19,155 @@ function useCustomer() {
 }
 
 export function CustomerPayments() {
-  const { db, payBooking, toast } = useApp();
-  const customer = useCustomer();
-  const payments = db.payments.filter((p) => p.customer === customer.name);
-  const paid = payments.filter((p) => p.status === "Paid").reduce((n, p) => n + p.amount, 0);
-  const pending = payments.filter((p) => p.status === "Pending").reduce((n, p) => n + p.amount, 0);
-  const [tab, setTab] = useState("all");
-  const [receipt, setReceipt] = useState<Payment | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [method, setMethod] = useState("UPI");
-  const [methodValue, setMethodValue] = useState("");
-  const [methods, setMethods] = useState([{ type: "UPI", value: "rohan@demo-bank", primary: true }, { type: "Card", value: "•••• 4242", primary: false }]);
-  const filtered = tab === "all" ? payments : payments.filter((p) => p.status.toLowerCase() === tab);
-
+  const billing = useCustomerPayments();
+  const { rows, loading, error, updated, complete, ledger, paid, pending, classified, sum } = billing;
+  const [tab, setTab] = useState("");
+  const [query, setQuery] = useState("");
+  const [method, setMethod] = useState("");
+  const [category, setCategory] = useState("");
+  const [range, setRange] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [selected, setSelected] = useState("");
+  const receipt = rows.find(p => p.id === selected);
+  const booking = receipt && ledger?.bookings.get(receipt.bookingId);
+  const methods = [...new Set(rows.flatMap(p => p.method ? [p.method] : []))];
+  const types = [...new Set(rows.flatMap(p => p.type ? [p.type] : []))];
+  const statuses = [...new Set(rows.flatMap(p => p.status ? [p.status] : []))];
+  const [start, end] = dateBounds(range, from, to);
+  const invalidRange = Boolean(start && end && start > end);
+  const search = query.trim().toLowerCase();
+  const filtered = !complete ? rows : rows.filter(p =>
+    (!tab || p.status === tab) && (!method || p.method === method) && (!category || p.type === category) &&
+    (!start || (p.date && p.date >= start)) && (!end || (p.date && p.date <= end)) &&
+    [p.id, p.bookingId].some(id => id.toLowerCase().includes(search)));
+  const refunds = rows.filter(p => p.status === "Refunded");
+  const breakdown = classified && rows.every(p => p.type && p.amount != null) ? types.map(type => ({
+    type, paid: sum(paid.filter(p => p.type === type)), pending: sum(pending.filter(p => p.type === type)),
+    refunded: sum(refunds.filter(p => p.type === type)),
+  })).filter(item => item.paid != null || item.pending != null || item.refunded != null) : [];
+  const failed = rows.filter(p => p.status === "Failed");
+  const last = classified && paid.every(p => p.date) && paid[0]?.date !== paid[1]?.date ? paid[0] : undefined;
+  const count = (list: typeof rows, label: string) => classified ? list.length + " " + label : "Unavailable";
+  const cards = [
+    { label: "Total paid", amount: billing.paidAmount, hint: count(paid, "successful"), icon: CheckCircle2, accent: "accent-green" },
+    { label: "Pending amount", amount: billing.pendingAmount, hint: count(pending, "pending"), icon: AlertTriangle, accent: "accent-red" },
+    { label: "Refunded", amount: sum(refunds), hint: count(refunds, "refunded"), icon: Wallet, accent: "" },
+    { label: "Last paid", amount: last?.amount, hint: last?.date ? formatDate(last.date) : "Unavailable", icon: CreditCard, accent: "accent-blue" },
+  ];
+  const refresh = () => {
+    setSelected(""); setTab(""); setQuery(""); setMethod(""); setCategory(""); setRange("");
+    billing.refresh();
+  };
   return (
     <>
-      <PageHeader eyebrow="Billing" title="Payments & invoices" subtitle="All rental charges, deposits and memberships. Every payment in this prototype is simulated." actions={<button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}><Plus size={14} /> Add payment method</button>} />
-      <div className="stat-grid">
-        <div className="stat-card accent-green"><span className="stat-icon"><CheckCircle2 size={16} /></span><div className="stat-copy"><span className="stat-label">Total paid</span><b className="stat-value">{currency(paid)}</b><span className="stat-foot"><span>{payments.filter((p) => p.status === "Paid").length} payments</span></span></div></div>
-        <div className="stat-card accent-red"><span className="stat-icon"><AlertTriangle size={16} /></span><div className="stat-copy"><span className="stat-label">Outstanding</span><b className="stat-value">{currency(pending)}</b><span className="stat-foot"><span>{payments.filter((p) => p.status === "Pending").length} pending</span></span></div></div>
-        <div className="stat-card"><span className="stat-icon"><Wallet size={16} /></span><div className="stat-copy"><span className="stat-label">Security deposits</span><b className="stat-value">{currency(customer.membership === "None" ? 1500 : 3000)}</b><span className="stat-foot"><span>Refundable</span></span></div></div>
-        <div className="stat-card accent-blue"><span className="stat-icon"><CreditCard size={16} /></span><div className="stat-copy"><span className="stat-label">Saved methods</span><b className="stat-value">{methods.length}</b><span className="stat-foot"><span>Demo only</span></span></div></div>
+      <PageHeader eyebrow="Billing" title="Payments & invoices"
+        subtitle={updated ? "Last updated " + updated.toLocaleString("en-IN") : "Your payment history and booking charges"}
+        actions={<>
+          <button className="btn btn-primary btn-sm" disabled={loading || !ledger} onClick={() => billing.setCheckout("")}>
+            <CreditCard size={14} /> Pay now
+          </button>
+          <button className="btn btn-ghost btn-sm" disabled={loading} onClick={refresh}>
+          <RefreshCcw size={14} className={loading ? "spin" : ""} /> {error ? "Retry" : "Refresh payments"}
+          </button></>} />
+      {error && <div className="form-error boxed" role="alert">{error} <Link to="/login" state={{ role: "customer" }}>Sign in</Link></div>}
+      {ledger && !complete && <div className="info-strip" role="alert">Some records could not be verified. Only verified bookings are shown. Totals, filtering and export are unavailable.</div>}
+      <div className="stat-grid" aria-busy={loading}>
+        {cards.map(card => <div key={card.label} className={"stat-card " + card.accent}>
+          <span className="stat-icon"><card.icon size={16} /></span>
+          <div className="stat-copy"><span className="stat-label">{card.label}</span>
+            {loading ? <span className="img-skeleton" style={{ position: "relative", display: "block", width: 84, height: 24 }} /> :
+              <><b className="stat-value">{money(card.amount)}</b><span className="stat-foot">{card.hint}</span></>}
+          </div>
+        </div>)}
       </div>
-      <div className="grid-side-main">
-        <div>
-          <div className="toolbar"><Tabs active={tab} onChange={setTab} tabs={[{ id: "all", label: "All", count: payments.length }, { id: "paid", label: "Paid", count: payments.filter((p) => p.status === "Paid").length }, { id: "pending", label: "Pending", count: payments.filter((p) => p.status === "Pending").length }, { id: "refunded", label: "Refunded", count: payments.filter((p) => p.status === "Refunded").length }]} /><button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Statement downloaded", "A demo payment statement has been prepared.")}><Download size={13} /> Statement</button></div>
-          <DataTable<Payment> rows={filtered} empty={<EmptyState title="No payments here" message="Your invoices will appear after your first booking." icon={Wallet} />}
-            columns={[
-              { key: "id", label: "Payment", render: (p) => <div><strong style={{ fontSize: 10.5 }}>{p.id}</strong><small className="muted tiny" style={{ display: "block" }}>{p.bookingId}</small></div> },
-              { key: "type", label: "Type", render: (p) => <span className="mini-tag">{p.type}</span> },
-              { key: "amount", label: "Amount", render: (p) => <b>{currency(p.amount)}</b> },
-              { key: "method", label: "Method", render: (p) => p.method },
-              { key: "date", label: "Date", render: (p) => formatDate(p.date) },
-              { key: "status", label: "Status", render: (p) => <StatusBadge status={p.status} /> },
-              { key: "action", label: "", render: (p) => <div className="table-actions">{p.status === "Pending" && <button className="btn btn-primary" onClick={() => payBooking(p.bookingId)}>Pay now</button>}<button className="icon-btn" onClick={() => setReceipt(p)} aria-label="View receipt"><FileText size={13} /></button></div> },
-            ]} />
+      <div className="grid-main-side">
+        <div style={{ minWidth: 0 }}>
+          {complete && rows.length > 0 && <>
+            <div className="toolbar">
+              <Tabs active={tab} onChange={setTab} tabs={[{ id: "", label: "All", count: rows.length },
+                ...statuses.map(status => ({ id: status, label: status, count: rows.filter(p => p.status === status).length }))]} />
+              <button className="btn btn-ghost btn-sm" disabled={!filtered.length} onClick={() => downloadSummary(filtered)} title="Export filtered payment history as a personal CSV summary"><Download size={13} /> Statement</button>
+            </div>
+            <div className="toolbar">
+              <SearchInput value={query} onChange={setQuery} placeholder="Payment or booking ID" />
+              <select aria-label="Payment method" value={method} onChange={e => setMethod(e.target.value)}>
+                <option value="">All methods</option>{methods.map(m => <option key={m}>{m}</option>)}
+              </select>
+              <select aria-label="Payment category" value={category} onChange={e => setCategory(e.target.value)}>
+                <option value="">All categories</option>{types.map(t => <option key={t}>{t}</option>)}
+              </select>
+              <select aria-label="Payment date" value={range} onChange={e => setRange(e.target.value)}>
+                <option value="">All dates</option><option value="1">Today</option><option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option><option value="month">This month</option>
+                <option value="3m">Last 3 months</option><option value="6m">Last 6 months</option><option value="custom">Custom range</option>
+              </select>
+              {range === "custom" && <>
+                <label>From <input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+                <label>To <input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+              </>}
+            </div>
+          </>}
+          {invalidRange && <p role="alert">End date must be on or after the start date.</p>}
+          {loading ? <div role="status" className="card card-pad">Loading payments…</div> : ledger &&
+            <DataTable<CustomerPayment> key={JSON.stringify([tab, query, method, category, range, from, to])} rows={filtered}
+              empty={<EmptyState title={rows.length ? "No matching payments" : complete ? "No payments yet" : "No verified payments"} message={rows.length ? "Try different filters." : "Payment records will appear here when available."} icon={Wallet} />}
+              columns={[
+                { key: "id", label: "Payment", render: p => <div><strong>{p.id}</strong><small className="muted tiny" style={{ display: "block" }}>{p.bookingId}</small></div> },
+                { key: "type", label: "Type", render: p => <span className="mini-tag">{p.type ?? "—"}</span> },
+                { key: "amount", label: "Amount", render: p => <b>{money(p.amount)}</b> },
+                { key: "method", label: "Method", render: p => p.method ?? "—" },
+                { key: "date", label: "Date", render: p => p.date ? formatDate(p.date) : "—" },
+                { key: "status", label: "Status", render: p => p.status ? <StatusBadge status={p.status} /> : "—" },
+                { key: "action", label: "Actions", render: p => <div className="table-actions">
+                  {(p.status === "Pending" || p.status === "Failed") && p.type === "Rental" &&
+                    <button className="btn btn-primary" onClick={() => billing.setCheckout(p.bookingId)}>Pay now</button>}
+                  <button className="icon-btn" onClick={() => setSelected(p.id)} aria-label={"View details " + p.id} title="View details"><FileText size={13} /></button>
+                </div> },
+              ]} />}
+          {ledger && <div className="card" style={{ marginTop: 14 }}>
+            <div className="card-head"><h3>Paid by month</h3></div>
+            <div className="card-body"><PaymentTrend /></div>
+            {breakdown.length > 0 && <>
+              <div className="card-head"><h3>Payments by category</h3></div>
+              <div className="card-body"><PaymentCategoryChart data={breakdown} /></div>
+            </>}
+          </div>}
         </div>
         <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>Payment methods</h3><p>Simulated · no real details stored</p></div><LockKeyhole size={15} className="muted" /></div><div className="card-body">
-            {methods.map((m) => <div className="task-card" key={m.type + m.value} style={{ marginBottom: 7 }}><div className="task-top"><span className="task-type-icon"><CreditCard size={14} /></span><div><strong>{m.type}</strong><small>{m.value}</small></div>{m.primary && <span className="mini-tag">Primary</span>}</div></div>)}
-            <button className="btn btn-ghost btn-block btn-sm" onClick={() => setAddOpen(true)}><Plus size={13} /> Add method</button>
-          </div></div>
-          <div className="card"><div className="card-head"><div><h3>Billing summary</h3><p>This billing cycle</p></div><Wallet size={15} className="muted" /></div><div className="card-body"><div className="detail-list"><div><span>Rental charges</span><b>{currency(9480)}</b></div><div><span>Membership</span><b>{currency(customer.membership === "None" ? 0 : 599)}</b></div><div><span>Deposits held</span><b>{currency(1500)}</b></div><div><span>GST included</span><b>18%</b></div><div><span>Outstanding</span><b className="red-text">{currency(pending)}</b></div></div><div className="demo-notice compact" style={{ marginTop: 9 }}><ShieldCheck size={13} /><span>This is a demo ledger. No banking data is stored or transmitted.</span></div></div></div>
-          <div className="info-strip"><RefreshCcw size={15} /><span>Need a GST invoice for your company? Raise a request from the support page.</span></div>
+          <div className="card"><div className="card-head"><div><h3>Payment methods</h3><p>Used in payment history</p></div><LockKeyhole size={15} className="muted" /></div>
+            <div className="card-body">
+              {methods.map(m => <div className="task-card" key={m} style={{ marginBottom: 7 }}><div className="task-top"><span className="task-type-icon"><CreditCard size={14} /></span><strong>{m}</strong></div></div>)}
+              <button className="btn btn-ghost btn-block btn-sm" disabled><Plus size={13} /> Add method unavailable</button>
+            </div>
+          </div>
+          <div className="card"><div className="card-head"><h3>Billing summary</h3><Wallet size={15} className="muted" /></div>
+            <div className="card-body"><div className="detail-list">
+              <div><span>Failed payments</span><b>{classified ? failed.length : "—"}</b></div>
+              {types.map(type => <div key={type}><span>{type} · paid</span><b>{money(rows.every(p => p.type) ? sum(paid.filter(p => p.type === type)) : null)}</b></div>)}
+              <div><span>Outstanding balance</span><b>Unavailable</b></div>
+              <div><span>Upcoming payment</span><b>Unavailable</b></div>
+              <div><span>Next due date</span><b>Unavailable</b></div>
+              <div><span>Deposits held</span><b>Unavailable</b></div>
+            </div></div>
+          </div>
+          <div className="info-strip"><ShieldCheck size={15} /><span>Requests are recorded without transferring funds. Official invoices are unavailable. Statements are personal summaries.</span></div>
         </aside>
       </div>
-      <Modal open={Boolean(receipt)} onClose={() => setReceipt(null)} title={`Receipt · ${receipt?.id}`} subtitle="Demo payment receipt" size="sm" icon={FileText} footer={<><button className="btn btn-ghost" onClick={() => setReceipt(null)}>Close</button><button className="btn btn-primary" onClick={() => { toast("success", "Receipt downloaded", `${receipt?.id} prepared as a demo PDF.`); setReceipt(null); }}><Download size={14} /> Download</button></>}>
-        <div className="bs-lines">{receipt && <><div><span>Booking reference</span><b>{receipt.bookingId}</b></div><div><span>Payment type</span><b>{receipt.type}</b></div><div><span>Method</span><b>{receipt.method}</b></div><div><span>Date</span><b>{formatDate(receipt.date)}</b></div><div className="total"><span>Amount</span><b>{currency(receipt.amount)}</b></div></>}</div>
-        <div className="demo-hint"><ShieldCheck size={13} /> Simulation only. No actual funds moved.</div>
-      </Modal>
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add a demo payment method" subtitle="Do not enter real banking details" size="sm" icon={CreditCard}
-        footer={<><button className="btn btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button><button className="btn btn-primary" onClick={() => { if (methodValue.trim().length < 4) { toast("error", "Add demo details", "Use any placeholder value such as demo@upi."); return; } setMethods([...methods, { type: method, value: method === "Card" ? `•••• ${methodValue.slice(-4)}` : methodValue, primary: false }]); setMethodValue(""); setAddOpen(false); toast("success", "Demo method added", "Use only fictional details — nothing is charged."); }}>Save method</button></>}>
-        <label className="field"><span className="field-label">Method type</span><select value={method} onChange={(e) => setMethod(e.target.value)}><option>UPI</option><option>Card</option><option>Net banking</option></select></label>
-        <label className="field"><span className="field-label">Demo details</span><input value={methodValue} onChange={(e) => setMethodValue(e.target.value)} placeholder={method === "UPI" ? "demo@upi" : "Last 4 digits only"} /></label>
-        <div className="demo-hint"><ShieldCheck size={13} /> Never enter real card numbers in this prototype.</div>
+      <Modal open={Boolean(receipt)} onClose={() => setSelected("")} title="Payment details" subtitle="Personal summary · not an official receipt" size="sm" icon={FileText}
+        footer={<><button className="btn btn-ghost" onClick={() => setSelected("")}>Close</button>
+          <button className="btn btn-primary" disabled={!complete} onClick={() => receipt && downloadSummary([receipt])}><Download size={14} /> Download summary</button></>}>
+        {receipt && booking && <div className="bs-lines">
+          {Object.entries({
+            "Payment ID": receipt.id, "Customer ID": booking.customerId, "Booking ID": receipt.bookingId,
+            "Bike ID": booking.bikeId, Model: booking.bikeName, Plan: booking.plan,
+            "Rental start": booking.start, "Rental end": booking.end, Category: receipt.type,
+            "Booking amount": money(booking.amount), "Booking deposit": money(booking.deposit),
+            Method: receipt.method, Date: receipt.date, Status: receipt.status,
+          }).map(([label, value]) => <div key={label}><span>{label}</span><b>{value ?? "—"}</b></div>)}
+          <div className="total"><span>Payment amount</span><b>{money(receipt.amount)}</b></div>
+          <p className="muted tiny">Transaction reference, tax breakdown, due date and invoice number unavailable.</p>
+        </div>}
       </Modal>
     </>
   );
@@ -79,7 +178,8 @@ export function CustomerMembership() {
   const customer = useCustomer();
   const [selected, setSelected] = useState<string | null>(null);
   const current = db.membershipPlans.find((m) => m.name === customer.membership);
-  const chosen = db.membershipPlans.find((m) => m.name === selected);
+  const { paid, sum, rows } = useCustomerPayments();
+  const membershipPaid = rows.every(p => p.type) ? sum(paid.filter(p => p.type === "Membership")) : null;
   return (
     <>
       <PageHeader eyebrow="Membership" title="Ride more, pay less" subtitle="Membership discounts are applied automatically at checkout. Activation is simulated in this prototype." actions={<span className="chip chip-yellow"><Sparkles size={12} /> {current ? `${current.name} active` : "No active plan"}</span>} />
@@ -99,14 +199,14 @@ export function CustomerMembership() {
       </div>
       <div className="grid-2" style={{ marginTop: 16 }}>
         <div className="card"><div className="card-head"><div><h3>How membership savings work</h3><p>Demo calculation</p></div><Wallet size={16} className="muted" /></div><div className="card-body">
-          <div className="detail-list"><div><span>Current plan</span><b>{customer.membership}</b></div><div><span>Average monthly rentals</span><b>{customer.trips} trips</b></div><div><span>Estimated monthly saving</span><b className="green-text">{currency(customer.membership === "None" ? 0 : 1280)}</b></div><div><span>Membership fee</span><b>{current ? currency(current.price) : "—"}</b></div><div><span>Net value</span><b className="green-text">{currency(customer.membership === "None" ? 0 : 681)}</b></div></div>
+          <div className="detail-list"><div><span>Current plan</span><b>{customer.membership}</b></div><div><span>Membership payments</span><b>{money(membershipPaid)}</b></div><div><span>Average monthly rentals</span><b>{customer.trips} trips</b></div><div><span>Estimated monthly saving</span><b className="green-text">{currency(customer.membership === "None" ? 0 : 1280)}</b></div><div><span>Membership fee</span><b>{current ? currency(current.price) : "—"}</b></div><div><span>Net value</span><b className="green-text">{currency(customer.membership === "None" ? 0 : 681)}</b></div></div>
           <div className="demo-notice compact" style={{ marginTop: 10 }}><ShieldCheck size={13} /><span>Plan activation, renewal and cancellation are simulated and persist locally.</span></div>
         </div></div>
         <div className="card"><div className="card-head"><div><h3>Member perks</h3><p>Available across the network</p></div><Gift size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body">
           {[{ icon: BatteryCharging, title: "Priority battery swaps", text: "Reserved packs at every hub." }, { icon: Truck, title: "Free doorstep delivery", text: "Included on eligible plans." }, { icon: Headphones, title: "Dedicated support", text: "Faster demo response times." }, { icon: ShieldCheck, title: "Free health checks", text: "Monthly inspection included." }].map((p) => <div className="activity-item" key={p.title}><span className="activity-icon yellow"><p.icon size={13} /></span><div className="activity-copy"><strong>{p.title}</strong><p>{p.text}</p></div><CheckCircle2 size={14} style={{ color: "var(--green)" }} /></div>)}
         </div></div>
       </div>
-      <ConfirmModal open={Boolean(selected)} onClose={() => setSelected(null)} onConfirm={() => { if (selected) setMembership(selected); setSelected(null); }} title={`Activate ${selected}?`} message={`A simulated payment of ${currency(chosen?.price || 0)} will be recorded. You can cancel the membership at any time in this demo.`} confirmLabel="Activate plan" tone="primary" />
+      <ConfirmModal open={Boolean(selected)} onClose={() => setSelected(null)} onConfirm={() => { if (selected) setMembership(selected); setSelected(null); }} title={`Activate ${selected}?`} message="This changes your local demo plan only. No payment will be taken." confirmLabel="Activate plan" tone="primary" />
       <DemoNotice />
     </>
   );
@@ -235,6 +335,7 @@ export function CustomerRequests() {
   const [detail, setDetail] = useState("");
   return (
     <>
+      <Link to="/customer/tracking" className="link-btn"><Truck size={14} /> View rental drivers</Link>
       <PageHeader eyebrow="Support" title="Customer requests" subtitle="Ask for rental extensions, hub changes, doorstep swaps or invoice copies. Operations review is simulated." actions={<button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}><Plus size={14} /> New request</button>} />
       <div className="grid-3" style={{ marginBottom: 14 }}>
         {[{ icon: RefreshCcw, title: "Extend or pause", text: "Change your return date or pause a monthly plan." }, { icon: BikeIcon, title: "Switch a bike", text: "Request a different model or hub, subject to availability." }, { icon: FileText, title: "Invoices & refunds", text: "GST invoices, deposit refunds and payment queries." }].map((c) => <div className="card card-pad" key={c.title}><span className="feature-icon" style={{ width: 33, height: 33 }}><c.icon size={16} /></span><strong style={{ fontSize: 11.5 }}>{c.title}</strong><p className="muted tiny" style={{ marginTop: 2, lineHeight: 1.5 }}>{c.text}</p></div>)}
@@ -307,7 +408,7 @@ export function CustomerSupport() {
   const faqs = [
     { q: "How do I extend my rental?", a: "Open Active Rental and choose Extend rental. Extra days are billed at your bike's daily rate in the demo." },
     { q: "Where is the nearest battery hub?", a: "Battery hubs shows all seven Hyderabad locations on a map with live demo battery stock." },
-    { q: "Can I cancel a booking?", a: "Upcoming bookings can be cancelled from My bookings. Refunds are simulated based on the demo payment record." },
+    { q: "Can I cancel a booking?", a: "Upcoming bookings can be cancelled from My bookings. Check Payments for confirmed refunds." },
     { q: "How long does KYC take?", a: "An admin reviews the pending queue in the demo workflow. Approvals update your KYC status locally." },
   ];
   const send = (e: React.FormEvent) => {
@@ -350,11 +451,13 @@ export function CustomerSupport() {
 }
 
 export function CustomerNotifications() {
+  const { pending, pendingAmount, classified } = useCustomerPayments();
   const { db, markAllRead } = useApp();
   const unread = db.notifications.filter((n) => !n.read && (n.audience === "all" || n.audience === "customer")).length;
   return (
     <>
       <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Rental updates, offers and payment reminders. Open a notification to mark it as read." actions={<button className="btn btn-ghost btn-sm" onClick={markAllRead}><Check size={13} /> Mark all read</button>} />
+      {classified && pending.length > 0 && <Link className="info-strip" to="/customer/payments"><Wallet size={15} />{pending.length} pending payment(s) · {money(pendingAmount)}</Link>}
       <div className="grid-side-main">
         <div className="card"><div className="card-head"><div><h3>Your notification feed</h3><p>{unread} unread updates</p></div><Bell size={16} className="muted" /></div><div className="card-body" style={{ padding: 0 }}><NotificationList /></div></div>
         <aside className="stack">
@@ -415,6 +518,7 @@ export function CustomerFeedback() {
 }
 
 export function CustomerProfile() {
+  const { paidAmount } = useCustomerPayments();
   const { session, theme, toggleTheme, updateCustomer, resetDemo, logout, toast, canInstall, installApp } = useApp();
   const customer = useCustomer();
   const [form, setForm] = useState({ name: customer.name, email: customer.email, phone: customer.phone, area: customer.area });
@@ -451,7 +555,7 @@ export function CustomerProfile() {
           </div></div>
         </div>
         <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>Account summary</h3><p>Rider snapshot</p></div></div><div className="card-body"><div className="detail-list"><div><span>Membership</span><b>{customer.membership}</b></div><div><span>Total rides</span><b>{customer.trips}</b></div><div><span>Lifetime spend</span><b>{currency(customer.spend)}</b></div><div><span>KYC</span><StatusBadge status={customer.kycStatus} /></div><div><span>Reward points</span><b>{(customer.trips * 120 + 250).toLocaleString("en-IN")}</b></div></div><Link to="/customer/kyc" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 10 }}>Manage documents <ArrowRight size={12} /></Link></div></div>
+          <div className="card"><div className="card-head"><div><h3>Account summary</h3><p>Rider snapshot</p></div></div><div className="card-body"><div className="detail-list"><div><span>Membership</span><b>{customer.membership}</b></div><div><span>Total rides</span><b>{customer.trips}</b></div><div><span>Total paid</span><b>{money(paidAmount)}</b></div><div><span>KYC</span><StatusBadge status={customer.kycStatus} /></div><div><span>Reward points</span><b>{(customer.trips * 120 + 250).toLocaleString("en-IN")}</b></div></div><Link to="/customer/kyc" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 10 }}>Manage documents <ArrowRight size={12} /></Link></div></div>
           <div className="card card-pad"><div className="between"><strong style={{ fontSize: 12 }}><Zap size={13} style={{ verticalAlign: "-2px", color: "var(--yellow-dark)" }} /> Demo controls</strong><span className="mini-tag">Local data</span></div><p className="muted tiny" style={{ margin: "5px 0 9px", lineHeight: 1.5 }}>Reset every booking, payment, KYC status and setting to the seeded demonstration state.</p><div className="reset-card"><strong><RefreshCcw size={13} /> Reset the demo</strong><p>This signs you out and restores the original fleet dataset. Your theme preference is also reset.</p><button className="btn btn-danger btn-sm btn-block" onClick={() => setResetOpen(true)}>Reset demo data</button></div></div>
           <div className="card"><div className="card-head"><div><h3>Emergency contact</h3><p>Used only in a future live SOS flow</p></div><Phone size={15} className="muted" /></div><div className="card-body"><p className="muted small">Madhapur residence · +91 98490 00000</p><div className="sos-card" style={{ marginTop: 8 }}><strong><LifeBuoy size={14} /> SOS simulation</strong><p>Emergency controls never contact real services in this prototype.</p></div></div></div>
           <div className="info-strip"><ShieldCheck size={15} /><span>Profile data is stored only in this browser under your `evhub_` local storage keys.</span></div>

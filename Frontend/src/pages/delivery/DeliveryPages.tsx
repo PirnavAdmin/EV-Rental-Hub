@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { DeliveryRequest } from "../../services/deliveryApi";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarCheck, Check, CheckCircle2, ClipboardCheck, ClipboardList,
@@ -11,17 +12,38 @@ import { BatteryChart, ChartCard, EarningChart, PerformanceChart } from "../../c
 import { TaskActionButtons, useRider } from "./DeliveryOverview";
 import type { Complaint, Task } from "../../data/seed";
 
-function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { title: string; subtitle: string; types?: Task["type"][]; eyebrow?: string }) {
-  const { db, updateTask } = useApp();
+function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { title: string; subtitle: string; types?: string[]; eyebrow?: string }) {
+  const { loadDeliveryTasks } = useApp();
   const rider = useRider();
   const [tab, setTab] = useState("open");
   const [search, setSearch] = useState("");
-  const [otpTask, setOtpTask] = useState<Task | null>(null);
-  const tasks = db.tasks.filter((t) => t.riderId === rider.id && (!types || types.includes(t.type)));
+  const [rows, setRows] = useState<DeliveryRequest[] | null>(null);
+  const [error, setError] = useState("");
+  const history = tab === "history";
+
+  useEffect(() => {
+    let active = true;
+    setRows(null);
+    setError("");
+    // Cancel the first StrictMode effect before starting a network request.
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await loadDeliveryTasks(history);
+        if (active) setRows(result);
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "Unable to load requests.");
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [loadDeliveryTasks, history]);
+
+  const tasks = (rows ?? []).filter(t => !types || types.includes(t.type));
   const shown = tasks.filter((t) => {
-    if (search && !`${t.id} ${t.customer} ${t.bikeName} ${t.address}`.toLowerCase().includes(search.toLowerCase())) return false;
-    if (tab === "open") return t.status !== "Completed";
-    if (tab === "completed") return t.status === "Completed";
+    if (search && !`${t.taskId} ${t.customer} ${t.bikeName} ${t.address}`.toLowerCase().includes(search.toLowerCase())) return false;
+    if (tab === "open") return !["Completed", "Delivered", "Cancelled"].includes(t.status);
     return true;
   });
   return (
@@ -29,30 +51,27 @@ function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { ti
       <PageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} actions={<span className="chip"><span className="status-beacon" /> {rider.status}</span>} />
       <div className="toolbar">
         <div className="toolbar-left">
-          <Tabs active={tab} onChange={setTab} tabs={[{ id: "open", label: "Open", count: tasks.filter((t) => t.status !== "Completed").length }, { id: "completed", label: "Completed", count: tasks.filter((t) => t.status === "Completed").length }, { id: "all", label: "All", count: tasks.length }]} />
+          <Tabs active={tab} onChange={setTab} tabs={[{ id: "open", label: "Open" }, { id: "history", label: "History" }, { id: "all", label: "All" }]} />
           <SearchInput value={search} onChange={setSearch} placeholder="Search task, customer…" />
         </div>
-        <span className="muted tiny">{shown.length} tasks · OTP handover enforced</span>
+        <span className="muted tiny">{shown.length} tasks</span>
       </div>
-      {shown.length ? <div className="grid-2">{shown.map((t) => (
-        <div className="task-card" key={t.id}>
-          <div className="task-top"><span className={`task-type-icon ${t.type === "Swap" ? "swap" : t.type === "Return" ? "return" : ""}`}>{t.type === "Swap" ? <BatteryCharging size={15} /> : t.type === "Delivery" ? <Truck size={15} /> : <Package size={15} />}</span><div><strong>{t.type} · {t.bikeName}</strong><small>{t.id} · {t.customer}</small></div><StatusBadge status={t.status} /></div>
+      {error ? <div className="form-error boxed" role="alert">{error}</div> : !rows ? <p role="status">Loading requests…</p> : shown.length ? <div className="grid-2">{shown.map((t) => (
+        <div className="task-card" key={t.taskId}>
+          <div className="task-top"><span className={`task-type-icon ${t.type === "Swap" ? "swap" : t.type === "Return" ? "return" : ""}`}>{t.type === "Swap" ? <BatteryCharging size={15} /> : t.type === "Delivery" ? <Truck size={15} /> : <Package size={15} />}</span><div><strong>{t.type} · {t.bikeName}</strong><small>{t.taskId} · {t.customer}</small></div><StatusBadge status={t.status} /></div>
           <div className="task-meta"><span><MapPin size={11} /> {t.address}</span><span><Clock3 size={11} /> {t.time}</span><span><Wallet size={11} /> {currency(t.amount)}</span></div>
           {t.notes && <p className="muted tiny" style={{ marginBottom: 8 }}>{t.notes}</p>}
           <div className="task-foot">
-            <span className="muted tiny">{t.status === "Completed" ? <><Check size={11} /> Handover complete</> : <>OTP: <b>{t.otp}</b> · demo only</>}</span>
-            <div className="row"><a href={`tel:${t.phone}`} className="btn btn-ghost" onClick={(e) => e.preventDefault()}><Phone size={11} /> Contact</a><TaskActionButtons task={t} onOtp={setOtpTask} /></div>
+            <a href={`tel:${t.phone}`} className="btn btn-ghost"><Phone size={11} /> Contact</a>
           </div>
         </div>
-      ))}</div> : <div className="card"><EmptyState title="No tasks in this view" message="New assignments from the demo dispatch desk will appear here." icon={ClipboardCheck} action={<button className="btn btn-ghost btn-sm" onClick={() => setTab("all")}>Show all tasks</button>} /></div>}
-      <div className="insight-strip" style={{ marginTop: 14 }}><ShieldCheck size={15} /><span>Task acceptance, routing and OTP-based completion are simulated and update local demo data. Contact the dispatch desk for real-world escalation.</span></div>
-      <OtpModal open={Boolean(otpTask)} onClose={() => setOtpTask(null)} code={otpTask?.otp || "0000"} title="Complete with OTP" subtitle={`Ask ${otpTask?.customer || "the customer"} for the handover code.`} onVerify={() => otpTask && updateTask(otpTask.id, "Completed")} />
+      ))}</div> : <div className="card"><EmptyState title="No tasks in this view" message="New assignments from the dispatch desk will appear here." icon={ClipboardCheck} action={<button className="btn btn-ghost btn-sm" onClick={() => setTab("all")}>Show all tasks</button>} /></div>}
     </>
   );
 }
 
 export function DeliveryTasks() {
-  return <TaskWorkspace title="Assigned tasks" subtitle="Accept, route and complete pickups, deliveries, returns and battery swaps." />;
+  return <TaskWorkspace title="Assigned tasks" subtitle="View assigned requests and delivery history." />;
 }
 export function DeliveryHandovers() {
   return <TaskWorkspace eyebrow="Pickups & delivery" title="Handover tasks" subtitle="Doorstep deliveries and hub pickups assigned to you, verified by OTP." types={["Delivery", "Pickup"]} />;
@@ -412,33 +431,34 @@ export function DeliveryAttendance() {
 export function DeliveryProfile() {
   const { toast, theme, toggleTheme, logout } = useApp();
   const rider = useRider();
-  const [form, setForm] = useState({ name: rider.name, phone: rider.phone, zone: rider.zone, vehicle: rider.vehicle });
   const [notifications, setNotifications] = useState({ tasks: true, payouts: true, safety: false });
   return (
     <>
-      <PageHeader eyebrow="My work" title="Rider profile" subtitle="Your field identity, vehicle, contact and preferences. Updates are demonstration only." actions={<span className="chip"><Star size={12} fill="currentColor" style={{ color: "var(--yellow-dark)" }} /> {rider.rating} rating</span>} />
+      <PageHeader eyebrow="My work" title="Rider profile" subtitle="Your field identity, vehicle, contact and preferences." actions={<span className="chip"><Star size={12} fill="currentColor" style={{ color: "var(--yellow-dark)" }} /> {rider.rating} rating</span>} />
       <div className="grid-side-main">
         <div>
           <div className="card"><div className="card-head"><div><h3>Rider details</h3><p>ID {rider.id} · joined {formatDate(rider.joined)}</p></div><User size={16} className="muted" /></div><div className="card-body">
             <div className="profile-block"><span className="avatar lg">{rider.name.split(" ").map((n) => n[0]).join("")}</span><div><h3>{rider.name}</h3><p>{rider.zone} · delivery partner</p><div className="row"><StatusBadge status={rider.status} /><span className="mini-tag">{rider.tasksDone} tasks</span><span className="mini-tag">{rider.deliveriesToday} today</span></div></div></div>
-            <form onSubmit={(e) => { e.preventDefault(); toast("success", "Profile updated", "Your demo rider profile has been updated locally."); }}>
-              <div className="form-row"><label className="field"><span className="field-label">Full name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label><label className="field"><span className="field-label">Phone</span><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d\s]/g, "").slice(0, 12) })} /></label></div>
-              <div className="form-row"><label className="field"><span className="field-label">Zone</span><select value={form.zone} onChange={(e) => setForm({ ...form, zone: e.target.value })}>{["West Hyderabad", "Central Hyderabad", "Hitech City", "Secunderabad"].map((z) => <option key={z}>{z}</option>)}</select></label><label className="field"><span className="field-label">Assigned vehicle</span><input value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })} /></label></div>
-              <button className="btn btn-primary" type="submit"><Check size={14} /> Save rider profile</button>
-            </form>
+            <div className="form-row">
+              <label className="field"><span className="field-label">Full name</span><input value={rider.name} readOnly /></label>
+              <label className="field"><span className="field-label">Phone</span><input value={rider.phone} readOnly /></label>
+            </div>
+            <div className="form-row">
+              <label className="field"><span className="field-label">Zone</span><input value={rider.zone} readOnly /></label>
+              <label className="field"><span className="field-label">Assigned vehicle</span><input value={rider.vehicle} readOnly /></label>
+            </div>
           </div></div>
-          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Shift performance</h3><p>Demo operational summary</p></div><Gauge size={16} className="muted" /></div><div className="card-body"><div className="grid-3">
-            {[{ label: "On-time rate", value: "96%" }, { label: "Customer rating", value: `${rider.rating}/5` }, { label: "Tasks completed", value: rider.tasksDone }].map((s) => <div key={s.label}><div className="split-label"><span>{s.label}</span><b>{s.value}</b></div><div className="data-bar green"><i style={{ width: "92%" }} /></div></div>)}
-          </div><div className="detail-list" style={{ marginTop: 12 }}><div><span>Today's earnings</span><b>{currency(rider.earningsToday)}</b></div><div><span>Deliveries today</span><b>{rider.deliveriesToday}</b></div><div><span>Assigned zone</span><b>{form.zone}</b></div><div><span>Vehicle</span><b style={{ fontSize: 10 }}>{form.vehicle}</b></div></div></div></div>
+          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Shift performance</h3><p>Operational summary</p></div><Gauge size={16} className="muted" /></div><div className="card-body"><div className="grid-3">
+            {[{ label: "Status", value: rider.status }, { label: "Customer rating", value: `${rider.rating}/5` }, { label: "Tasks completed", value: rider.tasksDone }].map((s) => <div key={s.label}><div className="split-label"><span>{s.label}</span><b>{s.value}</b></div></div>)}
+          </div><div className="detail-list" style={{ marginTop: 12 }}><div><span>Today's earnings</span><b>{currency(rider.earningsToday)}</b></div><div><span>Deliveries today</span><b>{rider.deliveriesToday}</b></div><div><span>Assigned zone</span><b>{rider.zone}</b></div><div><span>Vehicle</span><b style={{ fontSize: 10 }}>{rider.vehicle}</b></div></div></div></div>
         </div>
         <aside className="stack">
           <div className="card"><div className="card-head"><div><h3>Preferences</h3><p>Field-app settings</p></div><ShieldCheck size={15} className="muted" /></div><div className="card-body">
             <div className="pref-row"><div><strong>Dark theme</strong><small>Workspace appearance</small></div><button className="btn btn-ghost btn-sm" onClick={toggleTheme}>{theme === "dark" ? "Light" : "Dark"}</button></div>
             {[{ key: "tasks" as const, label: "New task alerts", desc: "Assignments and urgent deliveries" }, { key: "payouts" as const, label: "Payout updates", desc: "Daily earnings summaries" }, { key: "safety" as const, label: "Safety bulletins", desc: "Weather and route advisories" }].map((p) => <div className="pref-row" key={p.key}><div><strong>{p.label}</strong><small>{p.desc}</small></div><label className="toggle-row"><input type="checkbox" checked={notifications[p.key]} onChange={(e) => setNotifications({ ...notifications, [p.key]: e.target.checked })} /><span className="toggle-track"><span /></span></label></div>)}
           </div></div>
-          <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 8 }}>Compliance</h3><div className="detail-list"><div><span>Driving licence</span><StatusBadge status="Verified" /></div><div><span>Background check</span><StatusBadge status="Verified" /></div><div><span>Training module</span><StatusBadge status="Passed" /></div><div><span>Insurance</span><StatusBadge status="Active" /></div></div><div className="info-strip" style={{ marginTop: 10 }}><ShieldCheck size={14} /><span>Field documents are demonstration records.</span></div></div>
           <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 7 }}>Dispatch support</h3><p className="muted tiny" style={{ lineHeight: 1.6 }}>Call the demo dispatch desk for handover issues, route changes or safety concerns.</p><button className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }} onClick={() => toast("info", "Dispatch call simulated", "No phone call was placed in this prototype.")}><Phone size={13} /> Contact dispatch</button><button className="btn btn-danger btn-block btn-sm" style={{ marginTop: 6 }} onClick={logout}><ArrowRight size={13} /> Sign out</button></div>
-          <div className="demo-notice compact"><ShieldCheck size={13} /><span>Rider profile preferences are local to this prototype. No real workforce records exist.</span></div>
+          <div className="demo-notice compact"><ShieldCheck size={13} /><span>Notification preferences apply only to this page.</span></div>
         </aside>
       </div>
     </>
