@@ -55,14 +55,6 @@ export const batteryHealthData = [
   { range: "Below 60%", bikes: 4 },
 ];
 
-export const customerGrowthData = [
-  { month: "Oct", newUsers: 68, returning: 94 },
-  { month: "Nov", newUsers: 82, returning: 112 },
-  { month: "Dec", newUsers: 96, returning: 128 },
-  { month: "Jan", newUsers: 112, returning: 147 },
-  { month: "Feb", newUsers: 128, returning: 169 },
-  { month: "Mar", newUsers: 146, returning: 188 },
-];
 
 export const deliveryPerformance = [
   { day: "Mon", onTime: 96, rating: 4.8 },
@@ -166,6 +158,23 @@ export function RevenueChart({ compact = false, data = revenueData, label = "Rev
   );
 }
 
+export function MonthlyBookingChart({ data, height = 200 }: {
+  data: { month: string; value: number }[];
+  height?: number;
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
+        <CartesianGrid {...grid} />
+        <XAxis dataKey="month" {...axis} />
+        <YAxis {...axis} allowDecimals={false} />
+        <Tooltip content={<ChartTip />} />
+        <Bar dataKey="value" name="Bookings" fill={chartColors.yellow} radius={[5, 5, 0, 0]} maxBarSize={26} animationDuration={900} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
 export function BookingsBar({ data = weeklyBookings, height = 240 }: { data?: typeof weeklyBookings; height?: number }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -210,7 +219,15 @@ export function BatteryChart({ data = batteryHealthData, height = 220 }: { data?
   );
 }
 
-export function GrowthChart() {
+export function GrowthChart({ customers }: { customers?: { joined: string }[] }) {
+  if (!customers || customers.some(c => !c.joined)) return <p>Registration dates unavailable.</p>;
+  if (!customers.length) return <p>No customers found.</p>;
+  const totals = new Map<string, number>();
+  for (const { joined } of customers) {
+    const month = joined.slice(0, 7);
+    totals.set(month, (totals.get(month) ?? 0) + 1);
+  }
+  const customerGrowthData = [...totals.keys()].sort().map(month => ({ month, newUsers: totals.get(month) }));
   return (
     <ResponsiveContainer width="100%" height={240}>
       <LineChart data={customerGrowthData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
@@ -220,7 +237,6 @@ export function GrowthChart() {
         <Tooltip content={<ChartTip />} />
         <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
         <Line type="monotone" dataKey="newUsers" name="New riders" stroke={chartColors.yellowDark} strokeWidth={2.5} dot={{ r: 3 }} />
-        <Line type="monotone" dataKey="returning" name="Returning" stroke={chartColors.green} strokeWidth={2.5} dot={{ r: 3 }} />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -240,15 +256,16 @@ export function ComplaintsPie() {
   );
 }
 
-export function PerformanceChart() {
+export function PerformanceChart({ series, label }: { series?: { day: string; value: number }[]; label?: string }) {
+  if (series && !series.length) return <p className="muted">No performance data available.</p>;
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={deliveryPerformance} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+      <BarChart data={series ?? deliveryPerformance.map(({day,onTime}) => ({day,value:onTime}))} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
         <CartesianGrid {...grid} />
         <XAxis dataKey="day" {...axis} />
-        <YAxis domain={[80, 100]} {...axis} />
+        <YAxis domain={series ? [0, "auto"] : [80, 100]} {...axis} />
         <Tooltip content={<ChartTip />} />
-        <Bar dataKey="onTime" name="On-time %" fill={chartColors.green} radius={[5, 5, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="value" name={label ?? "On-time %"} fill={chartColors.green} radius={[5, 5, 0, 0]} maxBarSize={28} />
       </BarChart>
     </ResponsiveContainer>
   );

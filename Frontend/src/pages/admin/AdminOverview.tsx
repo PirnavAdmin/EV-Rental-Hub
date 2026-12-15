@@ -9,7 +9,11 @@ import { StatusBadge, ProgressBar } from "../../components/ui";
 import { BatteryChart, BookingsBar, ChartCard, ComplaintsPie, FleetDonut, GrowthChart, MaintenanceChart, RevenueChart } from "../../components/charts";
 
 export default function AdminOverview() {
-  const { db, toast, exportAdminData } = useApp();
+  const { db, toast, exportAdminData, adminCustomers, adminRiders, adminTasks, adminAttendance } = useApp();
+  const ready = !adminCustomers.loading && !adminCustomers.error;
+  const total = ready ? db.customers.length : "-";
+  const month = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0,7);
+  const newCustomers = ready && db.customers.every(c => c.joined) ? db.customers.filter(c => c.joined.startsWith(month)).length : "-";
   const navigate = useNavigate();
   const available = db.bikes.filter((b) => b.status === "Available").length;
   const rented = db.bikes.filter((b) => b.status === "Rented").length;
@@ -17,7 +21,8 @@ export default function AdminOverview() {
   const maintenance = db.bikes.filter((b) => b.status === "Maintenance").length;
   const revenue = db.payments.filter((p) => p.status === "Paid").reduce((n, p) => n + p.amount, 0);
   const outstanding = db.payments.filter((p) => p.status === "Pending").reduce((n, p) => n + p.amount, 0);
-  const pendingKyc = db.customers.filter((c) => c.kycStatus === "Pending");
+  const kycReady = ready && db.customers.every(c => c.kycStatus);
+  const pendingKyc = kycReady ? db.customers.filter(c => c.kycStatus === "Pending") : [];
   const openComplaints = db.complaints.filter((c) => c.status !== "Resolved");
   const pendingRepairs = db.repairs.filter((r) => r.status !== "Resolved");
   const lowStock = db.parts.filter((p) => p.stock < p.reorder);
@@ -27,7 +32,6 @@ export default function AdminOverview() {
     ...db.hubs.map((h) => ({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.area} · ${h.swapAvailable} swaps ready`, type: "hub" as const })),
     ...db.bikes.filter((b) => b.status === "Available").slice(0, 5).map((b) => ({ id: b.id, lat: b.lat, lng: b.lng, title: b.name, subtitle: `${b.regNo} · ${b.area}`, type: "available" as const, href: "#/bikes/" + b.id })),
     ...db.bikes.filter((b) => b.status === "Rented").slice(0, 3).map((b) => ({ id: b.id, lat: b.lat + 0.003, lng: b.lng - 0.002, title: b.name, subtitle: `On rent · ${b.area}`, type: "rented" as const })),
-    { id: "rider1", lat: 17.441, lng: 78.383, title: "Arjun Kumar", subtitle: "Delivery partner · on task", type: "rider" as const },
   ];
 
   return (
@@ -36,7 +40,7 @@ export default function AdminOverview() {
         <div>
           <div className="eyebrow">Operations command centre · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div>
           <h1>Fleet overview, <span>at a glance</span></h1>
-          <p>Hyderabad network performance across {db.bikes.length} bikes, {db.hubs.length} hubs and {db.customers.length} riders.</p>
+          <p>Hyderabad network performance across {db.bikes.length} bikes, {db.hubs.length} hubs and {total} customers.</p>
         </div>
         <div className="greeting-actions">
           <button className="btn btn-ghost btn-sm" onClick={async () => {
@@ -58,7 +62,7 @@ export default function AdminOverview() {
       <div className="stat-grid">
         <div className="stat-card accent-yellow"><span className="stat-icon"><Wallet size={16} /></span><div className="stat-copy"><span className="stat-label">Monthly revenue</span><b className="stat-value">{currency(revenue)}</b><span className="stat-foot"><em>+12.4%</em><span>simulated</span></span></div></div>
         <div className="stat-card accent-green"><span className="stat-icon"><CalendarCheck size={16} /></span><div className="stat-copy"><span className="stat-label">Active bookings</span><b className="stat-value">{activeBookings.length}</b><span className="stat-foot"><span>{db.bookings.length} total</span></span></div></div>
-        <div className="stat-card accent-blue"><span className="stat-icon"><Users size={16} /></span><div className="stat-copy"><span className="stat-label">Customers</span><b className="stat-value">{db.customers.length}</b><span className="stat-foot"><em>+8</em><span>new this month</span></span></div></div>
+        <div className="stat-card accent-blue"><span className="stat-icon"><Users size={16} /></span><div className="stat-copy"><span className="stat-label">Customers</span><b className="stat-value">{total}</b><span className="stat-foot"><em>{newCustomers}</em><span>new this month</span></span></div></div>
         <div className="stat-card accent-red"><span className="stat-icon"><AlertTriangle size={16} /></span><div className="stat-copy"><span className="stat-label">Outstanding</span><b className="stat-value">{currency(outstanding)}</b><span className="stat-foot"><span>2 accounts</span></span></div></div>
       </div>
       <div className="grid-main-side">
@@ -83,8 +87,12 @@ export default function AdminOverview() {
         <div className="stack">
           <div className="card"><div className="card-head"><div><h3>Needs attention</h3><p>Approvals and operational alerts</p></div><AlertTriangle size={16} style={{ color: "var(--red)" }} /></div><div className="card-body">
             {[
-              { icon: FileCheck2, label: "KYC awaiting review", value: pendingKyc.length, to: "/admin/kyc", tone: "yellow" },
+              { icon: FileCheck2, label: "KYC awaiting review", value: kycReady ? pendingKyc.length : "-", to: "/admin/kyc", tone: "yellow" },
               { icon: AlertTriangle, label: "Open complaints", value: openComplaints.length, to: "/admin/complaints", tone: "red" },
+              { icon: ClipboardCheck, label: "Late check-ins today (UTC)", to:"/admin/attendance", tone:"yellow",
+                value: adminAttendance.loading || adminAttendance.error || adminAttendance.rows.some(a=>!a.date) ? "-"
+                  : adminAttendance.rows.filter(a=>a.date===new Date().toISOString().slice(0,10) && a.status==="Late").length },
+              { icon: ClipboardCheck, label: "Pending field tasks", value: !adminTasks.loading && !adminTasks.error && adminTasks.rows.every(t=>t.status) ? adminTasks.rows.filter(t=>t.status==="Pending").length : "-", to:"/admin/delivery", tone:"yellow" },
               { icon: ClipboardCheck, label: "Pending customer requests", value: db.requests.filter((r) => r.status === "Pending").length, to: "/admin/requests", tone: "yellow" },
               { icon: Wrench, label: "Repairs in progress", value: pendingRepairs.length, to: "/admin/repairs", tone: "red" },
               { icon: Package, label: "Low stock parts", value: lowStock.length, to: "/admin/inventory", tone: "yellow" },
@@ -97,14 +105,14 @@ export default function AdminOverview() {
               </button>
             ))}
           </div></div>
-          <div className="card"><div className="card-head"><div><h3>KYC review queue</h3><p>{pendingKyc.length} applications pending</p></div><Link to="/admin/kyc" className="link-btn">Review</Link></div><div className="card-body">
+          <div className="card"><div className="card-head"><div><h3>KYC review queue</h3><p>{kycReady ? pendingKyc.length : "-"} applications pending</p></div><Link to="/admin/kyc" className="link-btn">Review</Link></div><div className="card-body">
             {pendingKyc.slice(0, 3).map((c) => (
               <div className="upcoming-item" key={c.id}><span className="avatar">{c.name.split(" ").map((n) => n[0]).join("")}</span><div><strong>{c.name}</strong><small>{c.id} · {c.area} · {c.documents.length} doc(s)</small></div><StatusBadge status="Pending" /></div>
             ))}
-            {!pendingKyc.length && <div className="info-strip green"><CheckCircle2 size={15} /><span>All demo KYC applications are reviewed.</span></div>}
+            {kycReady && !pendingKyc.length && <div className="info-strip green"><CheckCircle2 size={15} /><span>No pending applications.</span></div>}
           </div></div>
-          <div className="card"><div className="card-head"><div><h3>Delivery team</h3><p>{db.riders.filter((r) => r.status !== "Offline").length} online now</p></div><Link to="/admin/delivery" className="link-btn">Manage</Link></div><div className="card-body">
-            {db.riders.map((r) => <div className="upcoming-item" key={r.id}><span className={`avatar ${r.status === "Offline" ? "" : "green"}`}>{r.name.split(" ").map((n) => n[0]).join("")}</span><div><strong>{r.name}</strong><small>{r.zone} · {r.deliveriesToday} deliveries today</small></div><StatusBadge status={r.status} /></div>)}
+          <div className="card"><div className="card-head"><div><h3>Delivery team</h3><p>{adminRiders.loading ? "Loading riders..." : adminRiders.error || (adminRiders.rows.every(r => ["Online","On task","Offline"].includes(r.status)) ? adminRiders.rows.filter(r => r.status !== "Offline").length + " online now" : "Duty status incomplete")}</p></div><Link to="/admin/delivery" className="link-btn">Manage</Link></div><div className="card-body">
+            {adminRiders.rows.map((r) => <div className="upcoming-item" key={r.id}><span className={`avatar ${r.status === "Offline" ? "" : "green"}`}>{r.name.split(" ").map((n) => n[0]).join("")}</span><div><strong>{r.name}</strong><small>{r.zone} · {r.deliveriesToday ?? "-"} deliveries today</small></div><StatusBadge status={r.status || "-"} /></div>)}
           </div></div>
           <div className="membership-spotlight">
             <div className="eyebrow">Fleet utilisation</div><h3>78% of the demo fleet is earning</h3><p>Keep the momentum by approving pending KYC and rebalancing battery stock at Kukatpally.</p>
@@ -118,7 +126,7 @@ export default function AdminOverview() {
         </div>
       </div>
       <div className="grid-3" style={{ marginTop: 14 }}>
-        <ChartCard title="Customer growth" subtitle="New and returning riders"><GrowthChart /></ChartCard>
+        <ChartCard title="Customer growth" subtitle="Registrations by month"><GrowthChart customers={ready ? db.customers : undefined} /></ChartCard>
         <ChartCard title="Complaint mix" subtitle="By category this month"><ComplaintsPie /></ChartCard>
         <ChartCard title="Maintenance spend" subtitle="Workshop costs · demo data"><MaintenanceChart /></ChartCard>
       </div>

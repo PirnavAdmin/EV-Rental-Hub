@@ -1,11 +1,14 @@
+import { useMatch, useLocation } from "react-router-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, getAuthToken, TOKEN_KEY } from "../services/adminApi";
-import { loadCustomerBilling, type CustomerPayment } from "../services/customerApi";
+import { verifiedCustomerProfile, type CustomerProfile, loadCustomerBilling, type BillingBooking, type CustomerPayment } from "../services/customerApi";
 import { useApp } from "./AppContext";
 
 type Ledger = Awaited<ReturnType<typeof loadCustomerBilling>>;
 type State = {
   ledger?: Ledger;
+  profile?: CustomerProfile;
+  bookings?: BillingBooking[];
   loading: boolean;
   error?: string;
   updated?: Date;
@@ -15,7 +18,7 @@ const formatter = new Intl.NumberFormat("en-IN", { style: "currency", currency: 
 export const money = (amount?: number | null) => amount == null ? "—" : formatter.format(amount);
 export const isPaid = (row: CustomerPayment) => row.status === "Paid" || row.status === "Successful";
 
-export function total(rows: CustomerPayment[]) {
+export function total(rows: ReadonlyArray<{ amount: number | null }>) {
   if (!rows.length || rows.some(row => row.amount == null)) return null;
   const paise = rows.reduce((sum, row) => sum + Math.round(row.amount! * 100), 0);
   return Number.isSafeInteger(paise) ? paise / 100 : null;
@@ -29,15 +32,22 @@ export function CustomerBillingProvider({ children }: { children: ReactNode }) {
 
 function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
   const { logout, toast } = useApp();
-  const [state, setState] = useState<State>({ loading: true });
+  const history = !!useMatch("/customer/history");
+  // Never render the all-bookings snapshot while the history request is in flight, or vice versa.
+  const [state, setState] = useState<State & { history: boolean }>({ loading: true, history });
   const [checkout, setCheckout] = useState<string | null>(null);
+  const { pathname } = useLocation();
+  const needsBilling = !!checkout || /^\/customer\/(bookings|active|history|payments|membership|notifications|profile)\/?$/.test(pathname);
   const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision(n => n + 1), []);
+  const [profile, setProfile] = useState<CustomerProfile>();
+  const [requested, setRequested] = useState("");
+  const refresh = useCallback(() => { setRequested(pathname); setRevision(n => n + 1); }, [pathname]);
+  const includeLedger = needsBilling || requested === pathname;
 
   useEffect(() => {
     const token = getAuthToken();
     if (!token) {
-      setState({ loading: false, error: "Sign in with a backend customer account to see payments." });
+      setState({ history, loading: false, error: "Sign in with a backend customer account to see bookings and payments." });
       return;
     }
     const controller = new AbortController();
@@ -49,7 +59,7 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
       active = false;
       controller.abort();
       logout();
-      toast("warning", "Session expired", "Sign in again to view payments.");
+      toast("warning", "Session expired", "Sign in again to view bookings and payments.");
     }
     // Expiry is only a UI timeout. The API validates the signed token and role.
     try {
@@ -63,27 +73,34 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
       if (e.key === TOKEN_KEY || e.key === null) {
         active = false;
         controller.abort();
-        setCheckout(null);
-        setState({ loading: false, error: "Account changed. Reload to continue." });
+        window.location.reload();
       }
     };
     window.addEventListener("storage", onStorage);
-    setState(previous => ({ loading: true, updated: previous.updated }));
+    setState(previous => ({ history, loading: true, updated: previous.updated }));
     // StrictMode cleans up the first effect before any network request starts.
     const start = window.setTimeout(async () => {
       if (!active) return;
       timeout = window.setTimeout(() => controller.abort(), 20000);
       try {
-        const ledger = await loadCustomerBilling(id, controller.signal);
-        if (active) setState({ loading: false, ledger, updated: new Date() });
+        if (!includeLedger) {
+          const profile = await verifiedCustomerProfile(id, controller.signal);
+          if (active) { setProfile(profile); setState({ history, loading: false }); }
+          return;
+        }
+        const ledger = await loadCustomerBilling(id, controller.signal, bookings => {
+          if (active) setState({ history, loading: true, bookings });
+        }, history, profile => { if (active) setProfile(profile); });
+        if (active) setState({ history, loading: false, ledger, bookings: [...ledger.bookings.values()], updated: new Date() });
       } catch (err) {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) return expire();
-        const error = controller.signal.aborted ? "Payment request timed out."
-          : err instanceof ApiError && err.status === 403 ? "Payment access denied for this account."
-          : err instanceof TypeError ? "Could not connect to billing. Check the network, CORS or API tunnel."
+        const error = controller.signal.aborted ? "Customer data request timed out."
+          : err instanceof ApiError && err.status === 403 ? "Access denied for this account."
+          : err instanceof TypeError ? "Could not connect to the API. Check the network, CORS or API tunnel."
           : err instanceof Error ? err.message : "Could not retrieve payments.";
-        setState(previous => ({ loading: false, updated: previous.updated, error }));
+        if (!includeLedger) toast("warning", "Profile unavailable", error);
+        setState(previous => ({ history, loading: false, bookings: previous.bookings, updated: previous.updated, error }));
       } finally {
         window.clearTimeout(timeout);
       }
@@ -96,10 +113,13 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
       controller.abort();
       window.removeEventListener("storage", onStorage);
     };
-  }, [id, revision, logout, toast]);
+  }, [id, revision, logout, toast, history, includeLedger]);
 
-  return <Billing.Provider value={{ ...state, refresh, checkout, setCheckout }}>{children}</Billing.Provider>;
+  const current = state.history === history ? state : { loading: true };
+  return <Billing.Provider value={{ ...current, profile, refresh, checkout, setCheckout }}>{children}</Billing.Provider>;
 }
+
+export const useBookingBilling = () => useContext(Billing);
 
 export function useCustomerPayments() {
   const state = useContext(Billing);

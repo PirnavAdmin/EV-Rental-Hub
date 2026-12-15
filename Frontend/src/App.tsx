@@ -1,4 +1,5 @@
 import { CustomerDriversProvider } from "./context/CustomerDrivers";
+import { CustomerDashboardProvider } from "./context/CustomerDashboard";
 import { PaymentCheckout } from "./pages/customer/PaymentCheckout";
 import { CustomerBillingProvider } from "./context/CustomerPaymentsContext";
 import React from "react";
@@ -95,7 +96,7 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
 
             <Route path="/customer" element={<ProtectedRoute role="customer"><CustomerBillingProvider>
-              <CustomerDriversProvider><DashboardLayout role="customer" /><PaymentCheckout /></CustomerDriversProvider>
+              <CustomerDriversProvider><CustomerDashboardProvider><DashboardLayout role="customer" /><PaymentCheckout /></CustomerDashboardProvider></CustomerDriversProvider>
             </CustomerBillingProvider></ProtectedRoute>}>
               <Route index element={<CustomerOverview />} />
               <Route path="browse" element={<BrowseBikesDashboard />} />

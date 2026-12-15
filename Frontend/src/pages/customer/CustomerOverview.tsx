@@ -1,49 +1,157 @@
+import { useState } from "react";
 import { DriverSelection } from "../../components/DriverSelection";
-import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
-import { PaymentTrend } from "./paymentSummary";
+import { money } from "../../context/CustomerPaymentsContext";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, CreditCard, Gauge, Gift, Headphones,
-  KeyRound, Leaf, MapPin, Navigation, Route, ShieldCheck, Sparkles, Star, Wallet,
+  AlertTriangle, ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, CreditCard,
+  Gauge, Headphones, MapPin, Navigation, RefreshCcw, ShieldCheck, Sparkles, Truck, Wallet,
 } from "lucide-react";
-import { currency, formatDate, useApp, shortDate } from "../../context/AppContext";
-import { BatteryRing, ProgressBar, StatCard, StatusBadge } from "../../components/ui";
-import { BikeImage } from "../../components/bikes";
-import { ChartCard, BookingsBar } from "../../components/charts";
+import { formatDate, shortDate, useApp } from "../../context/AppContext";
+import { useCustomerDashboard } from "../../context/CustomerDashboard";
+import { paidForBooking } from "../../utils/dashboardDataMapper";
+import { StatCard, StatusBadge } from "../../components/ui";
+import { BikeImage, useRentalFleet } from "../../components/bikes";
+import { ChartCard, MonthlyBookingChart, RevenueChart } from "../../components/charts";
+
+const countHint = (value: number | null, singular: string, plural = singular + "s") =>
+  value == null ? "Not provided by the API" : `${value} ${value === 1 ? singular : plural}`;
 
 export default function CustomerOverview() {
-  const { db, session } = useApp();
+  const { session } = useApp();
+  const [showDrivers, setShowDrivers] = useState(false);
   const navigate = useNavigate();
-  const customer = db.customers.find((c) => c.id === session?.userId) || db.customers[0];
-  const bookings = db.bookings.filter((b) => b.customerId === customer.id);
-  const active = bookings.find((b) => b.status === "Active");
-  const activeBike = db.bikes.find((b) => b.id === active?.bikeId);
-  const upcoming = bookings.filter((b) => b.status === "Upcoming");
-  const { pending, pendingAmount, classified, bookingPaid } = useCustomerPayments();
-  const hub = db.hubs.find((h) => h.id === active?.hubId);
-  const notifications = db.notifications.filter((n) => n.audience === "all" || n.audience === "customer").slice(0, 4);
-  const recent = [...bookings].slice(0, 4);
-  const member = db.membershipPlans.find((m) => m.name === customer.membership);
-  const points = customer.trips * 120 + 250;
+  const { dashboard, loading, refreshing, error, stale, updated, refresh } = useCustomerDashboard();
+  const { bikes } = useRentalFleet(!!dashboard?.activeRental?.bikeId);
+  const activeBike = bikes.find(b => b.id === dashboard?.activeRental?.bikeId);
+  const firstName = (dashboard?.profile.name || session?.name || "rider").split(" ")[0];
+
+  const header = (
+    <div className="hero-greeting">
+      <div>
+        <div className="eyebrow">Rider dashboard · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div>
+        <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, <span>{firstName}</span></h1>
+        {dashboard ? (
+          <p>
+            {dashboard.profile.id}
+            {dashboard.profile.phone ? ` · ${dashboard.profile.phone}` : ""}
+            {dashboard.profile.email ? ` · ${dashboard.profile.email}` : ""}
+            {dashboard.profile.area ? ` · ${dashboard.profile.area}` : ""}
+            {dashboard.profile.kycStatus ? ` · KYC ${dashboard.profile.kycStatus}` : ""}
+            {dashboard.profile.status ? ` · Account ${dashboard.profile.status}` : ""}
+            {dashboard.profile.membership ? ` · Membership ${dashboard.profile.membership}` : ""}
+          </p>
+        ) : (
+          <p>Here's your electric journey at a glance. Battery, bookings and payments — all in one place.</p>
+        )}
+      </div>
+      <div className="greeting-actions">
+        <button className="btn btn-ghost btn-sm" onClick={refresh} disabled={refreshing || loading}>
+          <RefreshCcw size={14} className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing" : "Refresh Dashboard"}
+        </button>
+        <Link to="/customer/browse" className="btn btn-primary btn-sm"><BikeIcon size={14} /> Browse bikes</Link>
+        <button className="btn btn-ghost btn-sm" onClick={() => navigate("/customer/support")}><Headphones size={14} /> Support</button>
+      </div>
+    </div>
+  );
+
+  if (!dashboard) {
+    return (
+      <>
+        {header}
+        {loading ? (
+          <>
+            <p className="muted tiny" role="status">Loading your dashboard from the EV Rental Hub API…</p>
+            <div className="stat-grid" aria-hidden="true">
+              {[0, 1, 2, 3].map(card => (
+                <div className="stat-card" key={card}>
+                  <span className="stat-icon"><span className="img-skeleton" /></span>
+                  <span className="stat-copy">
+                    <span className="img-skeleton" style={{ display: "block", width: 78, height: 10 }} />
+                    <span className="img-skeleton" style={{ display: "block", width: 110, height: 22, marginTop: 6 }} />
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="card card-pad" style={{ marginTop: 14 }} aria-hidden="true">
+              <span className="img-skeleton" style={{ display: "block", width: 150, height: 12 }} />
+              <span className="img-skeleton" style={{ display: "block", width: "70%", height: 18, marginTop: 10 }} />
+              <span className="img-skeleton" style={{ display: "block", width: "100%", height: 92, marginTop: 12 }} />
+            </div>
+          </>
+        ) : (
+          <div className="card card-pad" role="alert">
+            <div className="row" style={{ marginBottom: 6 }}>
+              <span className="feature-icon" style={{ margin: 0, width: 32, height: 32 }}><AlertTriangle size={16} /></span>
+              <strong style={{ fontSize: 12 }}>Dashboard unavailable</strong>
+            </div>
+            <p className="muted small" style={{ lineHeight: 1.6 }}>
+              {error || "Your dashboard could not be loaded."} No figures are shown until the backend responds.
+            </p>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn btn-primary btn-sm" onClick={refresh}><RefreshCcw size={14} /> Retry</button>
+              <Link to="/customer/profile" className="btn btn-ghost btn-sm">My profile</Link>
+              <Link to="/customer/support" className="btn btn-ghost btn-sm"><Headphones size={14} /> Support</Link>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const { profile, activeRental: active, upcoming, recent, counts, payments, paymentTotals, membership, charts, alerts, available } = dashboard;
+  const paidOnActive = active ? paidForBooking(payments, active.id) : null;
 
   return (
     <>
-      <div className="hero-greeting">
-        <div>
-          <div className="eyebrow">Rider dashboard · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div>
-          <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, <span>{customer.name.split(" ")[0]}</span></h1>
-          <p>Here's your electric journey at a glance. Battery, bookings and payments — all in one place.</p>
-        </div>
-        <div className="greeting-actions">
-          <Link to="/customer/browse" className="btn btn-primary btn-sm"><BikeIcon size={14} /> Browse bikes</Link>
-          <button className="btn btn-ghost btn-sm" onClick={() => navigate("/customer/support")}><Headphones size={14} /> Support</button>
-        </div>
+      {header}
+      <div className="between" style={{ marginBottom: 8 }}>
+        <span className="muted tiny">{updated ? `Last updated ${updated.toLocaleString("en-IN")}` : "Dashboard connected"}</span>
+        {stale && <span className="status status-warning"><i /> Showing the last successful snapshot</span>}
       </div>
+      {error && (
+        <div className="form-error boxed" role="alert" style={{ marginBottom: 12 }}>
+          {stale ? "Refresh failed. " : ""}{error}{" "}
+          <button className="link-btn" onClick={refresh}>Retry</button>
+        </div>
+      )}
+
       <div className="stat-grid">
-        <StatCard label="Active rentals" value={active ? active.bikeName : "No active rental"} icon={BikeIcon} accent="yellow" hint={active ? `Until ${shortDate(active.end)}` : "Book a bike to start"} onClick={() => navigate("/customer/active")} />
-        <StatCard label="Battery health" value={activeBike ? `${activeBike.battery}%` : "—"} icon={BatteryCharging} accent="green" delta={activeBike ? "+2.4%" : undefined} hint={activeBike ? `${activeBike.range} km range` : "No bike assigned"} />
-        <StatCard label="Pending payments" value={money(pendingAmount)} icon={CreditCard} accent={pending.length ? "red" : "dark"} hint={classified ? pending.length + " pending" : "See payment history"} onClick={() => navigate("/customer/payments")} />
-        <StatCard label="Reward points" value={points.toLocaleString("en-IN")} icon={Gift} accent="blue" delta="+250" hint="This month" onClick={() => navigate("/customer/rewards")} />
+        <StatCard
+          label="Active rentals"
+          value={counts.active ?? "—"}
+          icon={BikeIcon}
+          accent="yellow"
+          hint={counts.active == null ? "Not provided by the API"
+            : active ? `${active.bikeName ?? active.bikeId ?? "Rental"}${active.end ? ` · until ${shortDate(active.end)}` : ""}`
+            : "No active rental"}
+          onClick={() => navigate("/customer/active")}
+        />
+        <StatCard
+          label="Upcoming bookings"
+          value={counts.upcoming ?? "—"}
+          icon={CalendarDays}
+          accent="blue"
+          hint={counts.upcoming == null ? "Not provided by the API"
+            : upcoming[0]?.start ? `Next pickup ${shortDate(upcoming[0].start)}`
+            : "Nothing scheduled"}
+          onClick={() => navigate("/customer/bookings")}
+        />
+        <StatCard
+          label="Pending payments"
+          value={paymentTotals.pendingAmount == null ? "—" : money(paymentTotals.pendingAmount)}
+          icon={CreditCard}
+          accent={paymentTotals.pendingCount ? "red" : "dark"}
+          hint={countHint(paymentTotals.pendingCount, "pending payment")}
+          onClick={() => navigate("/customer/payments")}
+        />
+        <StatCard
+          label="Total paid"
+          value={paymentTotals.totalPaid == null ? "—" : money(paymentTotals.totalPaid)}
+          icon={Wallet}
+          accent="green"
+          hint={countHint(paymentTotals.paidCount, "successful payment")}
+          onClick={() => navigate("/customer/payments")}
+        />
       </div>
 
       <div className="grid-main-side">
@@ -52,153 +160,255 @@ export default function CustomerOverview() {
             <div className="active-rental-card">
               <div className="between" style={{ position: "relative", zIndex: 1 }}>
                 <div className="eyebrow">Active rental · {active.id}</div>
-                <StatusBadge status={active.status} />
+                <StatusBadge status={active.status ?? "Active"} />
               </div>
               <div className="rental-main">
                 <div>
-                  <h3>{active.bikeName}</h3>
+                  <h3>{active.bikeName ?? active.bikeId ?? "Active rental"}</h3>
                   <div className="rental-meta">
-                    <span>{activeBike?.regNo}</span>
-                    <span><MapPin size={10} /> {activeBike?.area}</span>
-                    <span><CalendarDays size={10} /> Return {formatDate(active.end)}</span>
+                    {active.bikeId && <span>{active.bikeId}</span>}
+                    {active.hubId && <span><MapPin size={10} /> Hub {active.hubId}</span>}
+                    {active.end && <span><CalendarDays size={10} /> Return {formatDate(active.end)}</span>}
+                    {active.plan && <span>{active.plan} plan</span>}
                   </div>
                   <div className="rental-stats">
-                    <div><small>Battery</small><b style={{ color: activeBike && activeBike.battery > 50 ? "#4ade80" : "#facc15" }}>{activeBike?.battery || 0}%</b></div>
-                    <div><small>Range left</small><b>{activeBike?.range || 0} km</b></div>
-                    <div><small>Plan</small><b>{active.plan}</b></div>
-                    <div><small>Paid</small><b>{money(bookingPaid(active.id))}</b></div>
+                    <div><small>Plan</small><b>{active.plan ?? "—"}</b></div>
+                    <div><small>Days left</small><b>{active.daysLeft == null ? "—" : `${active.daysLeft}`}</b></div>
+                    <div><small>Rental amount</small><b>{money(active.amount)}</b></div>
+                    <div><small>Paid</small><b>{money(paidOnActive)}</b></div>
                   </div>
                   <div className="rental-actions">
                     <Link to="/customer/active" className="btn btn-primary"><Gauge size={14} /> Manage rental</Link>
+                    {active.outstanding != null && active.outstanding > 0 && (
+                      <Link to="/customer/payments" className="btn btn-ghost"><CreditCard size={14} /> Pay rent</Link>
+                    )}
                     <Link to="/customer/tracking" className="btn btn-ghost"><Navigation size={14} /> Available drivers</Link>
                     <Link to="/customer/support" className="btn btn-ghost"><Headphones size={14} /> Report issue</Link>
                   </div>
                 </div>
                 <div className="rental-visual">
-                  <BikeImage src={active.bikeImage} alt={active.bikeName} />
-                  <BatteryRing value={activeBike?.battery || 0} size={76} label="Battery" />
+                  {activeBike?.image || active.bikeImage ? (
+                    <BikeImage src={activeBike?.image || active.bikeImage || ""} alt={active.bikeName ?? "Bike"} />
+                  ) : (
+                    <div className="bike-image-fallback" role="img" aria-label="Bike image unavailable">
+                      <BikeIcon size={54} strokeWidth={1.2} />
+                      <span>{active.bikeName ?? "Bike"}</span>
+                      <small>Image unavailable</small>
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="otp-banner" style={{ background: "rgba(255,255,255,.05)", borderColor: "rgba(250,204,21,.4)", marginTop: 12 }}>
-                <div><small style={{ color: "#a1a1aa" }}>Handover OTP for return</small><b style={{ color: "#fff" }}>{active.otp}</b></div>
-                <div className="row"><span className="text-link" style={{ color: "#facc15" }}><KeyRound size={11} /> Demo handover code</span><Link to="/customer/tracking" className="btn btn-ghost"><Route size={12} /> Driver details</Link></div>
+                <div>
+                  <small style={{ color: "#a1a1aa" }}>{active.driverName ? "Assigned delivery partner" : "Handover OTP"}</small>
+                  <b style={{ color: "#fff" }}>{active.driverName ?? active.otp ?? "Not assigned"}</b>
+                </div>
+                <div className="row">
+                  <Link to="/customer/tracking" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Driver details</Link>
+                  <Link to="/customer/active" className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
+                </div>
               </div>
+              <p className="muted tiny" style={{ marginTop: 8 }}>
+                {activeBike && [activeBike.regNo, activeBike.area, activeBike.hubId,
+                  activeBike.battery != null && activeBike.battery + "% battery",
+                  activeBike.range != null && activeBike.range + " km estimated range"].filter(Boolean).join(" | ")}
+              </p>
             </div>
           ) : (
             <div className="card"><div className="empty-state">
-              <span className="empty-icon"><BikeIcon size={25} /></span><h3>No active rental right now</h3><p>Pick a bike from the fleet and your ride details will appear here.</p><Link to="/customer/browse" className="btn btn-primary btn-sm">Browse available bikes <ArrowRight size={13} /></Link>
+              <span className="empty-icon"><BikeIcon size={25} /></span>
+              <h3>{available.bookings ? "No active rental right now" : "Active rentals unavailable"}</h3>
+              <p>{available.bookings ? "Pick a bike from the fleet and your ride details will appear here." : "The dashboard response did not include rental bookings."}</p>
+              <Link to="/customer/browse" className="btn btn-primary btn-sm">Browse available bikes <ArrowRight size={13} /></Link>
             </div></div>
           )}
+
           <div className="card" style={{ marginTop: 14 }}>
             <div className="card-head"><div><h3>Quick actions</h3><p>Everything you need for today's ride</p></div></div>
             <div className="card-body">
               <div className="quick-actions">
                 {[
                   { icon: BikeIcon, title: "Rent a bike", sub: "Browse the fleet", to: "/customer/browse" },
-                  { icon: BatteryCharging, title: "Swap battery", sub: "Find a nearby hub", to: "/customer/hubs" },
-                  { icon: Wallet, title: "Pending payments", sub: money(pendingAmount), to: "/customer/payments" },
-                  { icon: CalendarDays, title: "Schedule return", sub: active ? `Due ${shortDate(active.end)}` : "No active ride", to: "/customer/active" },
-                  { icon: KeyRound, title: "KYC documents", sub: customer.kycStatus, to: "/customer/kyc" },
-                  { icon: Sparkles, title: "Membership", sub: member ? `${member.name} active` : "No plan yet", to: "/customer/membership" },
+                  { icon: CalendarDays, title: "My bookings", sub: countHint(counts.total, "booking"), to: "/customer/bookings" },
+                  { icon: Gauge, title: "Active rental", sub: active ? (active.end ? `Due ${shortDate(active.end)}` : active.plan ?? "In progress") : "No active ride", to: "/customer/active" },
+                  { icon: Wallet, title: "Make a payment", sub: paymentTotals.pendingAmount == null ? "Payment history" : money(paymentTotals.pendingAmount), to: "/customer/payments" },
+                  { icon: BatteryCharging, title: "Battery swap", sub: "Find a nearby hub", to: "/customer/hubs" },
+                  { icon: Sparkles, title: "Membership", sub: membership.plan ?? "No plan yet", to: "/customer/membership" },
                   { icon: Headphones, title: "Raise a request", sub: "Swap, extend, invoice", to: "/customer/requests" },
-                  { icon: Gift, title: "Rewards", sub: `${points} points`, to: "/customer/rewards" },
+                  { icon: ShieldCheck, title: "KYC documents", sub: profile.kycStatus ?? "Status unavailable", to: "/customer/kyc" },
                 ].map((a) => (
                   <button className="quick-action" key={a.title} onClick={() => navigate(a.to)}><span><a.icon size={15} /></span><div><b>{a.title}</b><small>{a.sub}</small></div></button>
                 ))}
               </div>
             </div>
           </div>
+
           <div className="card" style={{ marginTop: 14 }}>
-            <div className="card-head"><div><h3>Recent bookings</h3><p>Your last {recent.length} rentals</p></div><Link to="/customer/bookings" className="link-btn">View all <ArrowRight size={11} /></Link></div>
+            <div className="card-head">
+              <div>
+                <h3>Recent bookings</h3>
+                <p>
+                  {counts.total == null ? "Bookings not provided by the API"
+                    : `Completed ${counts.completed ?? "—"} · Cancelled ${counts.cancelled ?? "—"} · Total ${counts.total}`}
+                </p>
+              </div>
+              <Link to="/customer/bookings" className="link-btn">View all <ArrowRight size={11} /></Link>
+            </div>
             <div className="card-body" style={{ padding: "4px 14px 10px" }}>
-              {recent.length ? recent.map((b) => (
+              {!available.bookings ? (
+                <p className="muted small" style={{ padding: "10px 0" }}>The dashboard response did not include bookings.</p>
+              ) : recent.length ? recent.map((b) => (
                 <div className="rental-item" key={b.id}>
-                  <BikeImage src={b.bikeImage} alt={b.bikeName} />
-                  <div><strong>{b.bikeName}</strong><small>{b.id} · {shortDate(b.start)} – {shortDate(b.end)}</small></div>
-                  <div style={{ textAlign: "right" }}><b>{currency(b.amount)}</b><br /><StatusBadge status={b.status} /></div>
+                  {b.bikeImage
+                    ? <BikeImage src={b.bikeImage} alt={b.bikeName ?? "Bike"} />
+                    : <span className="bike-image-fallback" aria-label="Bike image unavailable"><BikeIcon size={18} /></span>}
+                  <div><strong>{b.bikeName ?? b.bikeId ?? "Bike"}</strong><small>{b.id} · {b.start ? shortDate(b.start) : "—"} – {b.end ? shortDate(b.end) : "—"}</small></div>
+                  <div style={{ textAlign: "right" }}><b>{money(b.amount)}</b><br /><StatusBadge status={b.status ?? "—"} /></div>
                 </div>
-              )) : <p className="muted small" style={{ padding: "10px 0" }}>No bookings yet.</p>}
+              )) : <p className="muted small" style={{ padding: "10px 0" }}>No bookings on this account yet.</p>}
             </div>
           </div>
         </div>
+
         <div className="stack">
-          {member ? (
+          {membership.active ? (
             <div className="membership-spotlight">
               <div className="eyebrow">Your membership</div>
-              <h3>{member.name} · active</h3>
-              <p>{member.discount}. {member.perks[0]} is applied automatically at checkout.</p>
-              <div className="between"><span className="mini-tag" style={{ background: "rgba(17,17,17,.1)", color: "#3f3200" }}>Renews monthly</span><Link to="/customer/membership" className="btn btn-secondary btn-sm">Manage</Link></div>
+              <h3>{membership.plan}</h3>
+              <p>Your plan is active. Renewal date, benefits and renewal amount are managed by the EV Rental Hub team.</p>
+              <div className="between"><span className="mini-tag" style={{ background: "rgba(17,17,17,.1)", color: "#3f3200" }}>Active</span><Link to="/customer/membership" className="btn btn-secondary btn-sm">Manage</Link></div>
             </div>
           ) : (
             <div className="membership-spotlight">
-              <div className="eyebrow">Membership</div><h3>Make every ride cost less</h3><p>Join Ride+ and save 10% on rentals with priority battery swaps.</p>
+              <div className="eyebrow">Membership</div><h3>Make every ride cost less</h3><p>Join Ride+ and save on rentals with priority battery swaps.</p>
               <Link to="/customer/membership" className="btn btn-secondary btn-sm">View plans <ArrowRight size={12} /></Link>
             </div>
           )}
+
           <div className="card">
             <div className="card-head"><div><h3>Upcoming</h3><p>Returns & delivery slots</p></div><Clock3 size={15} className="muted" /></div>
             <div className="card-body">
-              {active && (
+              {active?.end && (
                 <div className="upcoming-item">
-                  <div className="date-block"><b>{new Date(active.end).getDate()}</b><small>{new Date(active.end).toLocaleDateString("en-IN", { month: "short" })}</small></div>
-                  <div><strong>Return {active.bikeName}</strong><small>{active.fulfilment} · {hub?.name}</small></div>
+                  <div className="date-block"><b>{new Date(active.end + "T00:00:00").getDate()}</b><small>{new Date(active.end + "T00:00:00").toLocaleDateString("en-IN", { month: "short" })}</small></div>
+                  <div><strong>Return {active.bikeName ?? active.bikeId ?? "bike"}</strong><small>{active.fulfilment ?? "Handover"}{active.hubId ? ` · Hub ${active.hubId}` : ""}</small></div>
                   <StatusBadge status="Upcoming" />
                 </div>
               )}
               {upcoming.map((b) => (
-                <div className="upcoming-item" key={b.id}><div className="date-block"><b>{new Date(b.start).getDate()}</b><small>{new Date(b.start).toLocaleDateString("en-IN", { month: "short" })}</small></div><div><strong>Pickup {b.bikeName}</strong><small>{b.fulfilment} · {b.id}</small></div><StatusBadge status="Upcoming" /></div>
+                <div className="upcoming-item" key={b.id}>
+                  <div className="date-block">
+                    <b>{b.start ? new Date(b.start + "T00:00:00").getDate() : "—"}</b>
+                    <small>{b.start ? new Date(b.start + "T00:00:00").toLocaleDateString("en-IN", { month: "short" }) : ""}</small>
+                  </div>
+                  <div><strong>Pickup {b.bikeName ?? b.bikeId ?? "bike"}</strong><small>{b.fulfilment ?? "Booking"} · {b.id}</small></div>
+                  <StatusBadge status={b.status ?? "Upcoming"} />
+                </div>
               ))}
-              {!active && !upcoming.length && <p className="muted small">Nothing scheduled. Your next booking will appear here.</p>}
+              {!active && !upcoming.length && (
+                <p className="muted small">
+                  {available.bookings ? "Nothing scheduled. Your next booking will appear here." : "Upcoming rentals are not included in the dashboard response."}
+                </p>
+              )}
               <Link to="/customer/tracking" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> View available drivers</Link>
             </div>
           </div>
+
           <div className="card">
-            <div className="card-head"><div><h3>Ride activity</h3><p>Notifications & updates</p></div><Link to="/customer/notifications" className="link-btn">All</Link></div>
+            <div className="card-head"><div><h3>Account updates</h3><p>Derived from your rental and payment records</p></div><Link to="/customer/notifications" className="link-btn">All</Link></div>
             <div className="card-body">
-              {notifications.map((n) => (
-                <div className="activity-item" key={n.id}>
-                  <span className={`activity-icon ${n.type === "Rental" ? "yellow" : "green"}`}><CheckCircle2 size={13} /></span>
-                  <div className="activity-copy"><strong>{n.title}</strong><p>{n.body}</p><small>{n.time}</small></div>
+              {alerts.length ? alerts.map((alert) => (
+                <div className="activity-item" key={alert.id}>
+                  <span className={`activity-icon ${alert.kind === "payment" || alert.kind === "warning" ? "yellow" : "green"}`}><CheckCircle2 size={13} /></span>
+                  <div className="activity-copy"><strong>{alert.title}</strong><p>{alert.body}</p>{alert.date && <small>{formatDate(alert.date)}</small>}</div>
                 </div>
-              ))}
+              )) : <p className="muted small">No account updates right now.</p>}
             </div>
           </div>
+
           <div className="card card-pad">
-            <div className="between" style={{ marginBottom: 7 }}><strong style={{ fontSize: 11.5 }}>Monthly riding</strong><span className="chip">{bookings.length} trips</span></div>
-            <ProgressBar value={Math.min(100, bookings.length * 14)} tone="yellow" label={`${bookings.length * 14}% of goal`} />
-            <div className="info-strip" style={{ marginTop: 11 }}><LeafIcon /><span>You've avoided an estimated <b>18.4 kg of CO₂</b> with electric rides this month.</span></div>
+            <div className="between" style={{ marginBottom: 7 }}>
+              <strong style={{ fontSize: 11.5 }}>Payment summary</strong>
+              <Link className="link-btn" to="/customer/payments">Details <ArrowRight size={11} /></Link>
+            </div>
+            <div className="detail-list">
+              <div><span>Total paid</span><b>{money(paymentTotals.totalPaid)}</b></div>
+              <div><span>Pending</span><b>{money(paymentTotals.pendingAmount)}</b></div>
+              <div><span>Refunded</span><b>{money(paymentTotals.refundedAmount)}</b></div>
+              <div><span>Security deposit</span><b>{money(paymentTotals.depositHeld)}</b></div>
+              <div><span>Next due date</span><b>Unavailable</b></div>
+            </div>
+            {!available.payments && <p className="muted tiny" style={{ marginTop: 6 }}>Payments were not included in the dashboard response.</p>}
+            {available.payments && (
+              <>
+                <h4>Recent transactions</h4>
+                {!payments.length && <p className="muted small">No transactions yet.</p>}
+                {payments.slice().sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).slice(0, 4).map(payment => (
+                  <div className="between" key={payment.id}>
+                    <span className="small">{payment.date ? formatDate(payment.date) : payment.id} · {payment.status ?? "—"}</span>
+                    <b className="small">{money(payment.amount)}</b>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
       </div>
-      <DriverSelection compact />
+
+      {showDrivers ? <DriverSelection compact /> : (
+        <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 14 }} onClick={() => setShowDrivers(true)}>
+          <Truck size={15} /> Show available drivers
+        </button>
+      )}
+
       <div className="grid-2" style={{ marginTop: 14 }}>
-        <ChartCard title="Weekly ride activity" subtitle="All customer bookings · demo dataset"><BookingsBar height={200} /></ChartCard>
-        <ChartCard title="Payment trend" subtitle="Paid by month"><PaymentTrend /></ChartCard>
+        <ChartCard title="Monthly booking activity" subtitle="Your bookings by start month">
+          {charts.bookingActivity.length
+            ? <MonthlyBookingChart data={charts.bookingActivity} />
+            : <p className="muted small" style={{ padding: "12px 0" }}>{available.bookings ? "No dated bookings to chart yet." : "Bookings were not included in the dashboard response."}</p>}
+        </ChartCard>
+        <ChartCard title="Payment history" subtitle="Confirmed payments by month">
+          {charts.paymentHistory.length
+            ? <RevenueChart compact data={charts.paymentHistory.map((point) => ({ month: point.month, revenue: point.value }))} label="Paid" />
+            : <p className="muted small" style={{ padding: "12px 0" }}>{available.payments ? "No confirmed payments to chart yet." : "Payments were not included in the dashboard response."}</p>}
+        </ChartCard>
       </div>
+
       <div className="grid-3" style={{ marginTop: 14 }}>
         {[
-          { icon: ShieldCheck, title: "KYC status", text: customer.kycStatus === "Verified" ? "Verified — you're ready to ride." : "Complete KYC to unlock all rentals.", to: "/customer/kyc", action: customer.kycStatus },
-          { icon: Headphones, title: "Need help?", text: "Raise a request or chat with our demo support desk.", to: "/customer/support", action: "24h response" },
-          { icon: Star, title: "Rate your ride", text: "Tell us how the last rental felt and earn 50 points.", to: "/customer/feedback", action: "+50 points" },
-        ].map((c) => (
-          <button className="card card-pad" key={c.title} style={{ textAlign: "left" }} onClick={() => navigate(c.to)}>
-            <div className="row" style={{ marginBottom: 7 }}><span className="feature-icon" style={{ margin: 0, width: 31, height: 31 }}><c.icon size={15} /></span><strong style={{ fontSize: 11.5 }}>{c.title}</strong><StatusBadge status={String(c.action)} /></div>
-            <p className="muted tiny" style={{ lineHeight: 1.5 }}>{c.text}</p>
+          {
+            icon: ShieldCheck, title: "KYC status",
+            text: profile.kycStatus === "Verified" ? "Verified — you're ready to ride." : "Complete KYC to unlock all rentals.",
+            to: "/customer/kyc", action: profile.kycStatus ?? "Unavailable",
+          },
+          {
+            icon: Sparkles, title: "Membership",
+            text: membership.active ? `${membership.plan} is active on your account.` : "Choose a plan to save on every rental.",
+            to: "/customer/membership", action: membership.plan ?? "No plan",
+          },
+          {
+            icon: Headphones, title: "Need help?",
+            text: "Raise a request or contact the support desk.",
+            to: "/customer/support", action: "Support",
+          },
+        ].map((card) => (
+          <button className="card card-pad" key={card.title} style={{ textAlign: "left" }} onClick={() => navigate(card.to)}>
+            <div className="row" style={{ marginBottom: 7 }}>
+              <span className="feature-icon" style={{ margin: 0, width: 31, height: 31 }}><card.icon size={15} /></span>
+              <strong style={{ fontSize: 11.5 }}>{card.title}</strong>
+              <StatusBadge status={String(card.action)} />
+            </div>
+            <p className="muted tiny" style={{ lineHeight: 1.5 }}>{card.text}</p>
           </button>
         ))}
       </div>
-      <div style={{ marginTop: 14 }}><DemoFooter /></div>
+
+      <div className="info-strip" style={{ marginTop: 14 }}>
+        <ShieldCheck size={14} />
+        <span>
+          Live account data{updated ? ` · synced ${updated.toLocaleString("en-IN")}` : ""}. Battery and range are shown when supplied by the bike catalogue.
+        </span>
+      </div>
     </>
   );
 }
-
-function LeafIcon() {
-  return <Leaf size={15} style={{ color: "var(--green)" }} />;
-}
-function DemoFooter() {
-  return (
-    <div className="demo-notice compact"><ShieldCheck size={13} /><span>Rider demonstration data · OTP, GPS and KYC are simulated. Your demo state is stored locally in this browser.</span></div>
-  );
-}
-
-

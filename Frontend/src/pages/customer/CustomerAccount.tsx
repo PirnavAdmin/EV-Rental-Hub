@@ -1,3 +1,4 @@
+import { useRentalFleet } from "../../components/bikes";
 import { PaymentCategoryChart } from "../../components/charts";
 import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
 import { PaymentTrend, dateBounds, downloadSummary } from "./paymentSummary";
@@ -15,7 +16,14 @@ import type { Complaint, SupportRequest } from "../../data/seed";
 
 function useCustomer() {
   const { db, session } = useApp();
-  return db.customers.find((c) => c.id === session?.userId) || db.customers[0];
+  const { profile } = useCustomerPayments();
+  return {
+    id: session?.userId ?? "", name: profile?.name ?? session?.name ?? "",
+    phone: profile?.phone ?? session?.phone ?? "", email: profile?.email ?? session?.email ?? "",
+    area: profile?.area ?? "", membership: profile?.membership ?? "", trips: profile?.trips ?? 0,
+    joined: profile?.joined ?? "", kycStatus: profile?.kycStatus ?? "",
+    documents: db.customers.find(c => c.id === session?.userId)?.documents ?? [],
+  };
 }
 
 export function CustomerPayments() {
@@ -359,6 +367,7 @@ export function CustomerRequests() {
 }
 
 export function CustomerComplaints() {
+  const { bikes, notice } = useRentalFleet();
   const { db, addComplaint } = useApp();
   const customer = useCustomer();
   const complaints = db.complaints.filter((c) => c.customer === customer.name);
@@ -388,7 +397,7 @@ export function CustomerComplaints() {
           <label className="field"><span className="field-label">Priority</span><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option>Low</option><option>Medium</option><option>High</option></select></label>
         </div>
         <label className="field"><span className="field-label">Subject</span><input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Short summary of the issue" /></label>
-        <label className="field"><span className="field-label">Related bike (optional)</span><select value={form.bikeName} onChange={(e) => setForm({ ...form, bikeName: e.target.value })}><option value="">Not bike-specific</option>{db.bikes.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}</select></label>
+        <label className="field"><span className="field-label">Related bike (optional)</span>{notice}<select value={form.bikeName} onChange={(e) => setForm({ ...form, bikeName: e.target.value })}><option value="">Not bike-specific</option>{bikes.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}</select></label>
         <label className="field"><span className="field-label">Describe the issue</span><textarea rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What happened, when and where? Include your booking ID if possible." /></label>
         <div className="demo-hint"><ShieldCheck size={13} /> Issues are stored locally in the demo and routed to the admin complaint queue.</div>
       </Modal>
@@ -475,10 +484,11 @@ function PrefToggle({ initial }: { initial: boolean }) {
 }
 
 export function CustomerFeedback() {
-  const { db, addRequest, toast } = useApp();
+  const { bikes, notice } = useRentalFleet();
+  const { addRequest, toast } = useApp();
   const customer = useCustomer();
   const [rating, setRating] = useState(0);
-  const [bikeId, setBikeId] = useState(db.bikes[0].id);
+  const [bikeId, setBikeId] = useState("");
   const [comments, setComments] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const feedbacks = [
@@ -488,7 +498,7 @@ export function CustomerFeedback() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!rating) { toast("error", "Add a rating", "Select at least one star before submitting."); return; }
-    addRequest({ type: "Feedback", detail: `${rating}/5 for ${db.bikes.find((b) => b.id === bikeId)?.name} — ${comments || "No written comment."}` });
+    addRequest({ type: "Feedback", detail: `${rating}/5 for ${bikes.find((b) => b.id === bikeId)?.name} — ${comments || "No written comment."}` });
     setSubmitted(true); setComments(""); setRating(0);
   };
   return (
@@ -498,7 +508,7 @@ export function CustomerFeedback() {
         <div className="card"><div className="card-head"><div><h3>Rate your latest ride</h3><p>{customer.name}'s feedback demo</p></div><Star size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body">
           {submitted ? <div className="booking-success"><span className="success-badge"><CheckCircle2 size={28} /></span><h3>Thank you for the feedback</h3><p>Your rating has been added to the demo request queue and will be reviewed by operations.</p><button className="btn btn-ghost btn-sm" onClick={() => setSubmitted(false)}>Rate another ride</button></div> : (
             <form onSubmit={submit}>
-              <label className="field"><span className="field-label">Select bike</span><select value={bikeId} onChange={(e) => setBikeId(e.target.value)}>{db.bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo}</option>)}</select></label>
+              <label className="field"><span className="field-label">Select bike</span>{notice}<select required value={bikeId} onChange={(e) => setBikeId(e.target.value)}><option value="">Choose a bike</option>{bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo}</option>)}</select></label>
               <div className="form-section-label">Overall rating</div>
               <div className="row" style={{ marginBottom: 12 }}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} onClick={() => setRating(n)} style={{ border: 0, background: "none", padding: 2, color: n <= rating ? "var(--yellow-dark)" : "var(--border)" }} aria-label={`${n} star rating`}><Star size={29} fill={n <= rating ? "currentColor" : "none"} /></button>)}<span className="muted small">{rating ? `${rating}/5` : "Tap to rate"}</span></div>
               <label className="field"><span className="field-label">What went well? What could improve?</span><textarea rows={4} value={comments} onChange={(e) => setComments(e.target.value)} placeholder="Battery, comfort, delivery, support…" /></label>
@@ -518,6 +528,13 @@ export function CustomerFeedback() {
 }
 
 export function CustomerProfile() {
+  const { profile, loading, error, refresh } = useCustomerPayments();
+  if (!profile) return <div className="card card-body">{loading ? "Loading profile..." : error || "Profile unavailable."}
+    {!loading && <button className="btn btn-ghost" onClick={refresh}>Retry</button>}</div>;
+  return <ProfileSettings />;
+}
+
+function ProfileSettings() {
   const { paidAmount } = useCustomerPayments();
   const { session, theme, toggleTheme, updateCustomer, resetDemo, logout, toast, canInstall, installApp } = useApp();
   const customer = useCustomer();
@@ -551,7 +568,7 @@ export function CustomerProfile() {
           </div></div>
           <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Security & access</h3><p>Demo authentication controls</p></div><LockKeyhole size={16} className="muted" /></div><div className="card-body">
             <div className="detail-list"><div><span>Authentication</span><b>Simulated OTP · {session?.phone}</b></div><div><span>Role</span><b style={{ textTransform: "capitalize" }}>{session?.role}</b></div><div><span>Session storage</span><b>Local browser only</b></div><div><span>Last login</span><b>Today (demo)</b></div></div>
-            <div className="row" style={{ marginTop: 10 }}><button className="btn btn-ghost btn-sm" onClick={() => toast("info", "Password reset simulated", "No OTP or SMS was sent.")}><LockKeyhole size={13} /> Reset password</button><button className="btn btn-ghost btn-sm" onClick={() => setLogoutOpen(true)}>Sign out</button></div>
+            <div className="row" style={{ marginTop: 10 }}><button className="btn btn-ghost btn-sm" onClick={() => toast("info", "Reset password", "Self-service password reset is unavailable. Contact customer support.")}><LockKeyhole size={13} /> Reset password</button><button className="btn btn-ghost btn-sm" onClick={() => setLogoutOpen(true)}>Sign out</button></div>
           </div></div>
         </div>
         <aside className="stack">
