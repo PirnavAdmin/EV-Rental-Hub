@@ -28,7 +28,6 @@ export interface BookingCounts {
 export interface PaymentTotals {
   totalPaid: number | null;
   pendingAmount: number | null;
-  refundedAmount: number | null;
   depositHeld: number | null;
   paidCount: number | null;
   pendingCount: number | null;
@@ -276,7 +275,6 @@ export function mapCustomerDashboard(dto: CustomerDashboard): CustomerDashboardV
     paymentTotals: {
       totalPaid: paymentsAvailable ? sumAmounts(paid) : null,
       pendingAmount: paymentsAvailable ? sumAmounts(pending) : null,
-      refundedAmount: paymentsAvailable ? sumAmounts(refunded) : null,
       depositHeld: !activeList.length ? null
         : activeDeposits.length !== activeList.length ? null
         : sumAmounts(activeDeposits.map(deposit => ({ amount: deposit }))),
@@ -303,4 +301,17 @@ export function inr(amount: number | null | undefined): string {
   return amount == null
     ? "—"
     : new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
+}
+
+export function repairCosts(rows: readonly { date: string; cost: number }[]) {
+  const monthly = new Map<string, number>();
+  let totalPaise = 0;
+  for (const row of rows) {
+    const paise = Math.round(row.cost * 100);
+    totalPaise += paise;
+    const month = row.date.slice(0, 7);
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) monthly.set(month, (monthly.get(month) ?? 0) + paise);
+  }
+  const spend = [...monthly].sort(([a], [b]) => a.localeCompare(b)).map(([month, paise]) => ({ month, cost: paise / 100 }));
+  return { totalPaise, spend };
 }

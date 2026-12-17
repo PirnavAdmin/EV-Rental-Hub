@@ -234,7 +234,7 @@ export default function CustomerOverview() {
                   { icon: Wallet, title: "Make a payment", sub: paymentTotals.pendingAmount == null ? "Payment history" : money(paymentTotals.pendingAmount), to: "/customer/payments" },
                   { icon: BatteryCharging, title: "Battery swap", sub: "Find a nearby hub", to: "/customer/hubs" },
                   { icon: Sparkles, title: "Membership", sub: membership.plan ?? "No plan yet", to: "/customer/membership" },
-                  { icon: Headphones, title: "Raise a request", sub: "Swap, extend, invoice", to: "/customer/requests" },
+                  { icon: Headphones, title: "Prepare a request", sub: "Swap, extend, invoice", to: "/customer/requests" },
                   { icon: ShieldCheck, title: "KYC documents", sub: profile.kycStatus ?? "Status unavailable", to: "/customer/kyc" },
                 ].map((a) => (
                   <button className="quick-action" key={a.title} onClick={() => navigate(a.to)}><span><a.icon size={15} /></span><div><b>{a.title}</b><small>{a.sub}</small></div></button>
@@ -334,7 +334,7 @@ export default function CustomerOverview() {
             <div className="detail-list">
               <div><span>Total paid</span><b>{money(paymentTotals.totalPaid)}</b></div>
               <div><span>Pending</span><b>{money(paymentTotals.pendingAmount)}</b></div>
-              <div><span>Refunded</span><b>{money(paymentTotals.refundedAmount)}</b></div>
+              <div><span>Payments marked refunded</span><b>{paymentTotals.refundedCount ?? "-"}</b></div>
               <div><span>Security deposit</span><b>{money(paymentTotals.depositHeld)}</b></div>
               <div><span>Next due date</span><b>Unavailable</b></div>
             </div>

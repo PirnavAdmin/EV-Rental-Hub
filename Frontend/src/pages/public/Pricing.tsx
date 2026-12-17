@@ -1,8 +1,8 @@
 import { useRentalFleet } from "../../components/bikes";
 import { DriverBooking } from "../../components/DriverBooking";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, BatteryCharging, Bike as BikeIcon, Check, Clock3, Copy, Gift, Info, ShieldCheck, Sparkles, Star, Tag, Truck, Users, Wallet } from "lucide-react";
+import { ArrowRight, BatteryCharging, Bike as BikeIcon, Check, Clock3, Info, ShieldCheck, Star, Tag, Truck, Wallet } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
 import { canRentBike } from "../../services/customerApi";
 import { money } from "../../context/CustomerPaymentsContext";
@@ -18,19 +18,12 @@ const plans: { id: Booking["plan"]; label: string; blurb: string; save: string; 
 ];
 
 export default function Pricing() {
-  const { db, toast, session } = useApp();
+  const { db, session } = useApp();
   const [plan, setPlan] = useState<Booking["plan"]>("Daily");
   const { bikes, notice } = useRentalFleet();
   const [bikeId, setBikeId] = useState("");
   const bike = bikes.find(b => b.id === bikeId) ?? bikes.find(canRentBike) ?? bikes[0];
-  const offers = useMemo(() => db.offers, [db.offers]);
-
-  const copy = (value: string) => {
-    navigator.clipboard?.writeText(value);
-    toast("success", "Copied to clipboard", `${value} — apply at the booking step.`);
-  };
-
-  if (notice || !bike) return notice;
+  if (!bike || notice) return <div className="container section">{notice || "No bikes available."}</div>;
   return (
     <div>
       <PageHero eyebrow="Pricing & offers" title="Pricing that fits the way you ride" subtitle="Transparent rates, no fuel bills and no surprises. Every plan includes a charged battery, insurance and access to our battery swapping network." meta={<>
@@ -69,23 +62,7 @@ export default function Pricing() {
 
       <section className="section alt">
         <div className="container">
-          <SectionHead eyebrow="Offers & coupons" title="Stack a little more value" subtitle="Only discounts accepted by the estimate service apply." action={<span className="chip">{offers.filter((o) => o.active).length} listed codes</span>} />
-          <div className="grid-4">
-            {offers.map((o) => (
-              <article className={`offer-card ${o.color === "green" ? "green" : ""}`} key={o.id}>
-                <div className="eyebrow">{o.active ? o.discount : "Expired"}</div>
-                <h3>{o.title}</h3>
-                <p>{o.detail}</p>
-                <div className="offer-code"><code>{o.code}</code><button onClick={() => copy(o.code)}><Copy size={11} /> Copy code</button></div>
-                <div className="offer-toggle"><span>{o.active ? "Active demo offer" : "Not currently available"}</span><span className={`status ${o.active ? "status-success" : "status-neutral"}`}><i />{o.active ? "Active" : "Inactive"}</span></div>
-              </article>
-            ))}
-          </div>
-          <div className="grid-3" style={{ marginTop: 16 }}>
-            {[{ icon: Gift, title: "First-time rider", text: "Apply an offer code to check your discount." }, { icon: Users, title: "Referral reward", text: "Check eligibility with support before booking." }, { icon: Sparkles, title: "Members save more", text: "Review your estimate for confirmed discounts." }].map((x) => (
-              <div className="card card-pad" key={x.title}><div className="row"><span className="feature-icon" style={{ margin: 0, width: 36, height: 36 }}><x.icon size={17} /></span><div><strong style={{ fontSize: 12 }}>{x.title}</strong><p className="muted tiny" style={{ lineHeight: 1.5 }}>{x.text}</p></div></div></div>
-            ))}
-          </div>
+          <SectionHead eyebrow="Offers & coupons" title="Check your promo code at booking" subtitle="Enter your code when you select a bike. Review the confirmed discount in the booking estimate before paying." />
         </div>
       </section>
 
@@ -127,7 +104,7 @@ export default function Pricing() {
               <div className="detail-list">
                 <div><span>Traffic violation fines</span><b>Charged at cost</b></div>
                 <div><span>Damage beyond fair wear</span><b>Assessed at return</b></div>
-                <div><span>Late return</span><b>{currency(db.settings.lateFee)} / day</b></div>
+                <div><span>Late return</span><b>Check your rental terms</b></div>
                 <div><span>Extra helmet</span><b>{currency(150)}</b></div>
                 <div><span>Portable charger (lost)</span><b>{currency(3200)}</b></div>
               </div>

@@ -6,13 +6,12 @@ import type { CustomerPayment } from "../../services/customerApi";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, BatteryCharging, Bell, Bike as BikeIcon, Check, CheckCircle2, ChevronDown, CreditCard, Crown,
+  AlertTriangle, ArrowRight, BatteryCharging, Bell, Check, CheckCircle2, ChevronDown, CreditCard, Crown,
   Download, FileCheck2, FileText, Gift, Headphones, Info, LifeBuoy, LockKeyhole, Mail, MapPin, MessageSquare, Phone,
-  Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, Tag, Truck, Gauge, UploadCloud, User, Wallet, Zap,
+  Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, Truck, Gauge, UploadCloud, User, Wallet, Zap,
 } from "lucide-react";
 import { currency, formatDate, useApp } from "../../context/AppContext";
-import { ConfirmModal, DataTable, SearchInput, DemoNotice, EmptyState, Field, Modal, NotificationList, PageHeader, StatusBadge, Tabs, Toggle } from "../../components/ui";
-import type { Complaint, SupportRequest } from "../../data/seed";
+import { ConfirmModal, DataTable, SearchInput, DemoNotice, EmptyState, Field, Modal, PageHeader, StatusBadge, Tabs, Toggle } from "../../components/ui";
 
 function useCustomer() {
   const { db, session } = useApp();
@@ -60,7 +59,7 @@ export function CustomerPayments() {
   const cards = [
     { label: "Total paid", amount: billing.paidAmount, hint: count(paid, "successful"), icon: CheckCircle2, accent: "accent-green" },
     { label: "Pending amount", amount: billing.pendingAmount, hint: count(pending, "pending"), icon: AlertTriangle, accent: "accent-red" },
-    { label: "Refunded", amount: sum(refunds), hint: count(refunds, "refunded"), icon: Wallet, accent: "" },
+    { label: "Payments marked refunded", amount: null, display: classified ? String(refunds.length) : "-", hint: "Payment records", icon: Wallet, accent: "" },
     { label: "Last paid", amount: last?.amount, hint: last?.date ? formatDate(last.date) : "Unavailable", icon: CreditCard, accent: "accent-blue" },
   ];
   const refresh = () => {
@@ -85,7 +84,7 @@ export function CustomerPayments() {
           <span className="stat-icon"><card.icon size={16} /></span>
           <div className="stat-copy"><span className="stat-label">{card.label}</span>
             {loading ? <span className="img-skeleton" style={{ position: "relative", display: "block", width: 84, height: 24 }} /> :
-              <><b className="stat-value">{money(card.amount)}</b><span className="stat-foot">{card.hint}</span></>}
+              <><b className="stat-value">{card.display ?? money(card.amount)}</b><span className="stat-foot">{card.hint}</span></>}
           </div>
         </div>)}
       </div>
@@ -221,27 +220,14 @@ export function CustomerMembership() {
 }
 
 export function CustomerOffers() {
-  const { db, toast } = useApp();
-  const [filter, setFilter] = useState("all");
-  const offers = db.offers.filter((o) => filter === "all" ? true : filter === "active" ? o.active : !o.active);
-  return (
-    <>
-      <PageHeader eyebrow="Savings" title="Offers & coupons" subtitle="Copy a code and apply it at checkout. Demo codes are validated against your local offer catalogue." actions={<span className="chip"><Tag size={12} /> {db.offers.filter((o) => o.active).length} active offers</span>} />
-      <div className="toolbar"><Tabs active={filter} onChange={setFilter} tabs={[{ id: "all", label: "All offers", count: db.offers.length }, { id: "active", label: "Active", count: db.offers.filter((o) => o.active).length }, { id: "expired", label: "Inactive", count: db.offers.filter((o) => !o.active).length }]} /><Link to="/pricing" className="btn btn-ghost btn-sm">See all pricing <ArrowRight size={13} /></Link></div>
-      <div className="grid-2">{offers.map((o) => (
-        <article className={`offer-card ${o.color === "green" ? "green" : ""}`} key={o.id}>
-          <div className="between"><div className="eyebrow">{o.active ? o.discount : "Inactive offer"}</div><StatusBadge status={o.active ? "Active" : "Cancelled"} /></div>
-          <h3>{o.title}</h3><p>{o.detail}</p>
-          <div className="offer-code"><code>{o.code}</code><button onClick={() => { navigator.clipboard?.writeText(o.code); toast("success", "Code copied", `${o.code} is ready to use at checkout.`); }}><Tag size={11} /> Copy code</button></div>
-          <div className="offer-toggle"><span>Valid on rentals in Hyderabad</span><button className="link-btn" onClick={() => toast("info", "Offer terms", `${o.code} applies once per rider in this demo. Not combinable with other rentals.`)}>Terms</button></div>
-        </article>
-      ))}</div>
-      <div className="grid-3" style={{ marginTop: 16 }}>
-        {[{ icon: Gift, title: "Referral credit", text: "Share your referral code and both riders receive ₹250 demo credit." }, { icon: Sparkles, title: "Member discounts", text: "Plan discounts stack with selected offers in the demo calculator." }, { icon: Headphones, title: "Offer not working?", text: "Raise a support request with the code and we'll review it." }].map((c) => <div className="card card-pad" key={c.title}><span className="feature-icon" style={{ width: 34, height: 34 }}><c.icon size={16} /></span><strong style={{ fontSize: 12 }}>{c.title}</strong><p className="muted tiny" style={{ marginTop: 3, lineHeight: 1.5 }}>{c.text}</p></div>)}
-      </div>
-      <div style={{ marginTop: 14 }}><DemoNotice /></div>
-    </>
-  );
+  return <>
+    <PageHeader eyebrow="Savings" title="Offers & coupons" subtitle="Enter a promo code during booking to check eligibility." />
+    <div className="card card-pad">
+      <h3>Check a promo code</h3>
+      <p className="muted">Choose a bike and rental dates, then apply your code. Review the discount in your booking estimate before paying.</p>
+      <Link to="/pricing" className="btn btn-primary">View rental plans <ArrowRight size={14} /></Link>
+    </div>
+  </>;
 }
 
 export function CustomerRewards() {
@@ -335,77 +321,33 @@ export function CustomerKyc() {
 }
 
 export function CustomerRequests() {
-  const { db, session, addRequest, toast } = useApp();
-  const customer = useCustomer();
-  const requests = db.requests.filter((r) => r.customer === customer.name || r.customer === session?.name);
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState("Extend rental");
-  const [detail, setDetail] = useState("");
-  return (
-    <>
-      <Link to="/customer/tracking" className="link-btn"><Truck size={14} /> View rental drivers</Link>
-      <PageHeader eyebrow="Support" title="Customer requests" subtitle="Ask for rental extensions, hub changes, doorstep swaps or invoice copies. Operations review is simulated." actions={<button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}><Plus size={14} /> New request</button>} />
-      <div className="grid-3" style={{ marginBottom: 14 }}>
-        {[{ icon: RefreshCcw, title: "Extend or pause", text: "Change your return date or pause a monthly plan." }, { icon: BikeIcon, title: "Switch a bike", text: "Request a different model or hub, subject to availability." }, { icon: FileText, title: "Invoices & refunds", text: "GST invoices, deposit refunds and payment queries." }].map((c) => <div className="card card-pad" key={c.title}><span className="feature-icon" style={{ width: 33, height: 33 }}><c.icon size={16} /></span><strong style={{ fontSize: 11.5 }}>{c.title}</strong><p className="muted tiny" style={{ marginTop: 2, lineHeight: 1.5 }}>{c.text}</p></div>)}
-      </div>
-      <DataTable<SupportRequest> rows={requests} empty={<EmptyState title="No requests yet" message="Raise a request and operations will review it in the demo workflow." icon={MessageSquare} action={<button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>New request</button>} />}
-        columns={[
-          { key: "id", label: "Request", render: (r) => <div><strong style={{ fontSize: 10.5 }}>{r.id}</strong><small className="muted tiny" style={{ display: "block" }}>{formatDate(r.date)}</small></div> },
-          { key: "type", label: "Type", render: (r) => <span className="mini-tag">{r.type}</span> },
-          { key: "detail", label: "Details", render: (r) => <span style={{ maxWidth: 360, display: "block" }}>{r.detail}</span> },
-          { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
-          { key: "action", label: "", render: (r) => <button className="btn btn-ghost" onClick={() => toast("info", `Request ${r.id}`, `${r.detail} · Status: ${r.status}. An admin updates this from the requests queue.`)}>View</button> },
-        ]} />
-      <Modal open={open} onClose={() => setOpen(false)} title="Raise a new request" subtitle="Operations will review this simulated request" size="md" icon={MessageSquare}
-        footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={detail.trim().length < 8} onClick={() => { addRequest({ type, detail }); setDetail(""); setOpen(false); }}>Submit request</button></>}>
-        <label className="field"><span className="field-label">Request type</span><select value={type} onChange={(e) => setType(e.target.value)}>{["Extend rental", "Schedule return", "Doorstep battery swap", "Hub change", "Invoice copy", "Refund status", "Other"].map((t) => <option key={t}>{t}</option>)}</select></label>
-        <label className="field"><span className="field-label">Tell us what you need</span><textarea rows={4} value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="Include booking ID, bike and preferred dates." /><span className="field-hint">Minimum 8 characters. Do not include sensitive information.</span></label>
-        <div className="demo-hint"><ShieldCheck size={13} /> This creates a local demo request only.</div>
-      </Modal>
-    </>
-  );
+  return <SupportDraft title="Service requests" topic="request" />;
 }
 
 export function CustomerComplaints() {
-  const { bikes, notice } = useRentalFleet();
-  const { db, addComplaint } = useApp();
-  const customer = useCustomer();
-  const complaints = db.complaints.filter((c) => c.customer === customer.name);
-  const [open, setOpen] = useState(false);
-  const [view, setView] = useState<Complaint | null>(null);
-  const [form, setForm] = useState({ subject: "", category: "Battery", priority: "Medium", description: "", bikeName: "" });
-  return (
-    <>
-      <PageHeader eyebrow="Support" title="Complaints" subtitle="Report a vehicle, battery, payment or delivery issue. Our demo support team tracks every complaint." actions={<button className="btn btn-primary btn-sm" onClick={() => setOpen(true)}><Plus size={14} /> New complaint</button>} />
-      <div className="stat-grid">
-        {[{ label: "Total complaints", value: complaints.length, icon: MessageSquare }, { label: "Open", value: complaints.filter((c) => c.status === "Open").length, icon: AlertTriangle, accent: "red" }, { label: "In review", value: complaints.filter((c) => c.status === "In review").length, icon: RefreshCcw, accent: "blue" }, { label: "Resolved", value: complaints.filter((c) => c.status === "Resolved").length, icon: CheckCircle2, accent: "green" }].map((s) => (
-          <div className={`stat-card ${s.accent ? `accent-${s.accent}` : ""}`} key={s.label}><span className="stat-icon"><s.icon size={16} /></span><div className="stat-copy"><span className="stat-label">{s.label}</span><b className="stat-value">{s.value}</b><span className="stat-foot"><span>Demo records</span></span></div></div>
-        ))}
+  return <SupportDraft title="Complaints" topic="complaint" />;
+}
+
+function SupportDraft({title, topic}: {title: string; topic: string}) {
+  const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState("");
+  return <>
+    <PageHeader eyebrow="Support" title={title} subtitle={"Online " + topic + " submission and history are currently unavailable."} />
+    <div className="card card-pad">
+      <Field label="Prepare a message for support" hint="This draft stays on this page. Leave out passwords, OTPs and payment details.">
+        <textarea rows={5} value={draft} onChange={e => { setDraft(e.target.value); setNotice(""); }} />
+      </Field>
+      <div className="row">
+        <button className="btn btn-primary" disabled={!draft.trim()} onClick={async () => {
+          try { await navigator.clipboard.writeText(draft); setNotice("Copied. Send this message to support for follow-up."); }
+          catch { setNotice("Select and copy your message manually."); }
+        }}>Copy draft</button>
+        <Link to="/customer/support" className="btn btn-ghost">Help &amp; support</Link>
+        {topic === "request" && <Link to="/customer/tracking" className="link-btn">View rental drivers</Link>}
       </div>
-      <div className="grid-2">{complaints.map((c) => (
-        <div className="card" key={c.id}><div className="card-body">
-          <div className="between" style={{ marginBottom: 5 }}><span className="mini-tag">{c.category}</span><StatusBadge status={c.status} /></div>
-          <strong style={{ fontSize: 12 }}>{c.subject}</strong>
-          <p className="muted tiny" style={{ margin: "4px 0 8px", lineHeight: 1.5 }}>{c.description.slice(0, 130)}{c.description.length > 130 ? "…" : ""}</p>
-          <div className="between"><span className="muted tiny">{c.id} · {c.bikeName || "General"} · {formatDate(c.date)}</span><button className="link-btn" onClick={() => setView(c)}>View details <ArrowRight size={11} /></button></div>
-        </div></div>
-      ))}</div>
-      <Modal open={open} onClose={() => setOpen(false)} title="Report an issue" subtitle="Complaint reference and updates are simulated" size="md" icon={AlertTriangle}
-        footer={<><button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn btn-primary" disabled={form.subject.length < 5 || form.description.length < 10} onClick={() => { addComplaint(form); setOpen(false); setForm({ subject: "", category: "Battery", priority: "Medium", description: "", bikeName: "" }); }}>Submit complaint</button></>}>
-        <div className="form-row">
-          <label className="field"><span className="field-label">Category</span><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{["Battery", "Vehicle condition", "Delivery", "Payment", "App issue", "Accessories"].map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label className="field"><span className="field-label">Priority</span><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option>Low</option><option>Medium</option><option>High</option></select></label>
-        </div>
-        <label className="field"><span className="field-label">Subject</span><input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Short summary of the issue" /></label>
-        <label className="field"><span className="field-label">Related bike (optional)</span>{notice}<select value={form.bikeName} onChange={(e) => setForm({ ...form, bikeName: e.target.value })}><option value="">Not bike-specific</option>{bikes.map((b) => <option key={b.id} value={b.name}>{b.name}</option>)}</select></label>
-        <label className="field"><span className="field-label">Describe the issue</span><textarea rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What happened, when and where? Include your booking ID if possible." /></label>
-        <div className="demo-hint"><ShieldCheck size={13} /> Issues are stored locally in the demo and routed to the admin complaint queue.</div>
-      </Modal>
-      <Modal open={Boolean(view)} onClose={() => setView(null)} title={view?.subject || "Complaint"} subtitle={`${view?.id || ""} · ${view?.category || ""}`} size="md" icon={MessageSquare} footer={<button className="btn btn-primary" onClick={() => setView(null)}>Close</button>}>
-        {view && <><div className="between" style={{ marginBottom: 10 }}><StatusBadge status={view.status} /><span className="mini-tag">Priority: {view.priority}</span></div><p className="overview-text">{view.description}</p><div className="detail-list" style={{ marginTop: 10 }}><div><span>Date raised</span><b>{formatDate(view.date)}</b></div><div><span>Bike</span><b>{view.bikeName || "Not specified"}</b></div><div><span>Customer</span><b>{view.customer}</b></div><div><span>Next step</span><b>{view.status === "Open" ? "Awaiting admin triage" : view.status === "In review" ? "Operations investigating" : "Closed — feedback recorded"}</b></div></div><div className="demo-notice compact" style={{ marginTop: 10 }}><ShieldCheck size={13} /><span>Demo support only. In production this ticket would be synced with a real support system.</span></div></>}
-      </Modal>
-    </>
-  );
+      <p role="status">{notice}</p>
+    </div>
+  </>;
 }
 
 export function CustomerSupport() {
@@ -433,10 +375,10 @@ export function CustomerSupport() {
       <PageHeader eyebrow="Help centre" title="Support & help" subtitle="Find answers, raise a request or talk to our demo support team. Support workflows and chats are simulated." actions={<span className="chip"><span className="status-beacon" /> Support online</span>} />
       <div className="toolbar"><Tabs active={tab} onChange={setTab} tabs={[{ id: "help", label: "Help centre" }, { id: "chat", label: "Live chat (demo)" }, { id: "contact", label: "Contact" }]} /></div>
       {tab === "help" && <>
-        <div className="grid-3" style={{ marginBottom: 14 }}>{[{ icon: MessageSquare, title: "Raise a complaint", text: "Vehicle, battery, payment or delivery issues.", to: "/customer/complaints" }, { icon: FileText, title: "Raise a request", text: "Extensions, invoices, hub changes and swaps.", to: "/customer/requests" }, { icon: BatteryCharging, title: "Battery assistance", text: "Swap points, range and doorstep swaps.", to: "/customer/hubs" }].map((c) => <Link to={c.to} className="card card-pad" key={c.title}><span className="feature-icon" style={{ width: 34, height: 34 }}><c.icon size={16} /></span><strong style={{ fontSize: 12 }}>{c.title}</strong><p className="muted tiny" style={{ marginTop: 3 }}>{c.text}</p><span className="text-link" style={{ marginTop: 7, display: "inline-flex" }}>Open <ArrowRight size={11} /></span></Link>)}</div>
+        <div className="grid-3" style={{ marginBottom: 14 }}>{[{ icon: MessageSquare, title: "Prepare a complaint", text: "Vehicle, battery, payment or delivery issues.", to: "/customer/complaints" }, { icon: FileText, title: "Prepare a request", text: "Extensions, invoices, hub changes and swaps.", to: "/customer/requests" }, { icon: BatteryCharging, title: "Battery assistance", text: "Swap points, range and doorstep swaps.", to: "/customer/hubs" }].map((c) => <Link to={c.to} className="card card-pad" key={c.title}><span className="feature-icon" style={{ width: 34, height: 34 }}><c.icon size={16} /></span><strong style={{ fontSize: 12 }}>{c.title}</strong><p className="muted tiny" style={{ marginTop: 3 }}>{c.text}</p><span className="text-link" style={{ marginTop: 7, display: "inline-flex" }}>Open <ArrowRight size={11} /></span></Link>)}</div>
         <div className="grid-2">
           <div className="card"><div className="card-head"><div><h3>Frequently asked</h3><p>Rental, KYC, battery and returns</p></div><Headphones size={16} className="muted" /></div><div className="card-body">{faqs.map((f, i) => <div className={`faq-item ${faq === i ? "open" : ""}`} key={f.q}><button className="faq-q" onClick={() => setFaq(faq === i ? null : i)}>{f.q}<ChevronDown size={15} /></button>{faq === i && <div className="faq-a">{f.a}</div>}</div>)}</div></div>
-          <div className="card"><div className="card-head"><div><h3>Contact the team</h3><p>Demo contact channels</p></div><Phone size={16} className="muted" /></div><div className="card-body"><div className="detail-list"><div><span><Phone size={12} /> Support line</span><b>+91 40 4850 1100</b></div><div><span><Mail size={12} /> Email</span><b>support@evrentalhub.in</b></div><div><span><MapPin size={12} /> Head office</span><b>Madhapur, Hyderabad</b></div><div><span><Headphones size={12} /> Hours</span><b>7 AM – 10 PM daily</b></div></div><div className="row" style={{ marginTop: 10 }}><button className="btn btn-primary btn-sm" onClick={() => toast("info", "Call simulation", "No call placed. This is a frontend prototype.")}><Phone size={13} /> Call support</button><Link to="/customer/complaints" className="btn btn-ghost btn-sm"><MessageSquare size={13} /> Open a ticket</Link></div><div className="sos-card" style={{ marginTop: 10 }}><strong><LifeBuoy size={14} /> Roadside emergency?</strong><p>Use the SOS control in the corner. It is a demonstration only and contacts no emergency services.</p></div></div></div>
+          <div className="card"><div className="card-head"><div><h3>Contact the team</h3><p>Demo contact channels</p></div><Phone size={16} className="muted" /></div><div className="card-body"><div className="detail-list"><div><span><Phone size={12} /> Support line</span><b>+91 40 4850 1100</b></div><div><span><Mail size={12} /> Email</span><b>support@evrentalhub.in</b></div><div><span><MapPin size={12} /> Head office</span><b>Madhapur, Hyderabad</b></div><div><span><Headphones size={12} /> Hours</span><b>7 AM – 10 PM daily</b></div></div><div className="row" style={{ marginTop: 10 }}><button className="btn btn-primary btn-sm" onClick={() => toast("info", "Call simulation", "No call placed. This is a frontend prototype.")}><Phone size={13} /> Call support</button><Link to="/customer/complaints" className="btn btn-ghost btn-sm"><MessageSquare size={13} /> Prepare a complaint</Link></div><div className="sos-card" style={{ marginTop: 10 }}><strong><LifeBuoy size={14} /> Roadside emergency?</strong><p>Use the SOS control in the corner. It is a demonstration only and contacts no emergency services.</p></div></div></div>
         </div>
       </>}
       {tab === "chat" && (
@@ -461,14 +403,12 @@ export function CustomerSupport() {
 
 export function CustomerNotifications() {
   const { pending, pendingAmount, classified } = useCustomerPayments();
-  const { db, markAllRead } = useApp();
-  const unread = db.notifications.filter((n) => !n.read && (n.audience === "all" || n.audience === "customer")).length;
   return (
     <>
-      <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Rental updates, offers and payment reminders. Open a notification to mark it as read." actions={<button className="btn btn-ghost btn-sm" onClick={markAllRead}><Check size={13} /> Mark all read</button>} />
+      <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Review updates from your account." />
       {classified && pending.length > 0 && <Link className="info-strip" to="/customer/payments"><Wallet size={15} />{pending.length} pending payment(s) · {money(pendingAmount)}</Link>}
       <div className="grid-side-main">
-        <div className="card"><div className="card-head"><div><h3>Your notification feed</h3><p>{unread} unread updates</p></div><Bell size={16} className="muted" /></div><div className="card-body" style={{ padding: 0 }}><NotificationList /></div></div>
+        <div className="card card-pad"><Link to="/customer" className="link-btn">View account updates</Link></div>
         <aside className="stack">
           <div className="card"><div className="card-head"><div><h3>Preferences</h3><p>Demo reminder channels</p></div><Bell size={15} className="muted" /></div><div className="card-body">{[{ label: "Rental reminders", checked: true }, { label: "Payment alerts", checked: true }, { label: "Offers & rewards", checked: true }, { label: "SMS notifications", checked: false }].map((p) => <div className="pref-row" key={p.label}><div><strong>{p.label}</strong><small>Simulated preference</small></div><PrefToggle initial={p.checked} /></div>)}</div></div>
           <div className="info-strip"><ShieldCheck size={15} /><span>No real push notifications or SMS messages are sent in this prototype.</span></div>
@@ -485,7 +425,7 @@ function PrefToggle({ initial }: { initial: boolean }) {
 
 export function CustomerFeedback() {
   const { bikes, notice } = useRentalFleet();
-  const { addRequest, toast } = useApp();
+  const { toast } = useApp();
   const customer = useCustomer();
   const [rating, setRating] = useState(0);
   const [bikeId, setBikeId] = useState("");
@@ -495,25 +435,30 @@ export function CustomerFeedback() {
     { name: "Rohan Mehta", bike: "Astrid Glide", rating: 5, text: "Battery still had 38% after a full day of meetings. Doorstep handover was effortless." },
     { name: "Rohan Mehta", bike: "AMO Jaunty", rating: 4, text: "Lovely light bike for Madhapur traffic. Would prefer a slightly softer seat." },
   ];
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rating) { toast("error", "Add a rating", "Select at least one star before submitting."); return; }
-    addRequest({ type: "Feedback", detail: `${rating}/5 for ${bikes.find((b) => b.id === bikeId)?.name} — ${comments || "No written comment."}` });
+    try {
+      await navigator.clipboard.writeText(rating + "/5 for " + (bikes.find(b => b.id === bikeId)?.name || "my ride") + " - " + comments);
+    } catch {
+      toast("warning", "Copy unavailable", "Select and copy your feedback manually.");
+      return;
+    }
     setSubmitted(true); setComments(""); setRating(0);
   };
   return (
     <>
-      <PageHeader eyebrow="Your voice" title="Feedback" subtitle="Rate your rentals and help us improve the fleet. Feedback is saved as a demo request for the operations team." />
+      <PageHeader eyebrow="Your voice" title="Feedback" subtitle="Rate your rentals and help us improve the fleet. Copy your feedback to share with support." />
       <div className="grid-main-side">
         <div className="card"><div className="card-head"><div><h3>Rate your latest ride</h3><p>{customer.name}'s feedback demo</p></div><Star size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body">
-          {submitted ? <div className="booking-success"><span className="success-badge"><CheckCircle2 size={28} /></span><h3>Thank you for the feedback</h3><p>Your rating has been added to the demo request queue and will be reviewed by operations.</p><button className="btn btn-ghost btn-sm" onClick={() => setSubmitted(false)}>Rate another ride</button></div> : (
+          {submitted ? <div className="booking-success"><span className="success-badge"><CheckCircle2 size={28} /></span><h3>Feedback copied</h3><p>Send your copied feedback to support for review.</p><button className="btn btn-ghost btn-sm" onClick={() => setSubmitted(false)}>Rate another ride</button></div> : (
             <form onSubmit={submit}>
               <label className="field"><span className="field-label">Select bike</span>{notice}<select required value={bikeId} onChange={(e) => setBikeId(e.target.value)}><option value="">Choose a bike</option>{bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo}</option>)}</select></label>
               <div className="form-section-label">Overall rating</div>
               <div className="row" style={{ marginBottom: 12 }}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} onClick={() => setRating(n)} style={{ border: 0, background: "none", padding: 2, color: n <= rating ? "var(--yellow-dark)" : "var(--border)" }} aria-label={`${n} star rating`}><Star size={29} fill={n <= rating ? "currentColor" : "none"} /></button>)}<span className="muted small">{rating ? `${rating}/5` : "Tap to rate"}</span></div>
               <label className="field"><span className="field-label">What went well? What could improve?</span><textarea rows={4} value={comments} onChange={(e) => setComments(e.target.value)} placeholder="Battery, comfort, delivery, support…" /></label>
-              <button className="btn btn-primary" type="submit"><Send size={14} /> Submit feedback</button>
-              <span className="muted tiny" style={{ marginLeft: 8 }}>Demo submission only</span>
+              <button className="btn btn-primary" type="submit"><Send size={14} /> Copy feedback</button>
+              <span className="muted tiny" style={{ marginLeft: 8 }}>No online submission</span>
             </form>
           )}
         </div></div>

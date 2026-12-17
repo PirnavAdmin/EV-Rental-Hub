@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Bell, Bike, Check, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Moon, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
+import { AlertTriangle, Bike, Check, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Moon, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
 import { useApp, type Toast } from "../context/AppContext";
 
 export function Logo({ compact = false, invert = false }: { compact?: boolean; invert?: boolean }) {
@@ -16,6 +16,7 @@ export function Logo({ compact = false, invert = false }: { compact?: boolean; i
 }
 
 const toneMap: Record<string, string> = {
+  "in stock": "success", "low stock": "warning", "out of stock": "danger",
   successful: "success", processing: "info", refunded: "refunded",
   available: "success", online: "success", active: "success", paid: "success", verified: "success", completed: "success",
   passed: "success", resolved: "success", approved: "success", present: "success", open: "success",
@@ -290,32 +291,6 @@ export function DataTable<T extends { id: string }>({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-export function NotificationList({ compact = false }: { compact?: boolean }) {
-  const { db, session, markNotification, markAllRead } = useApp();
-  const audience = session?.role;
-  const items = db.notifications.filter((n) => n.audience === "all" || !audience || n.audience === audience);
-  const iconFor = { Rental: Bike, Payment: CheckCircle2, System: Bell, Offer: Zap };
-  return (
-    <div className="notification-list">
-      <div className="notification-toolbar">
-        <span>{items.filter((n) => !n.read).length} unread</span>
-        <button className="link-btn" onClick={markAllRead}>Mark all read</button>
-      </div>
-      {items.length === 0 && <EmptyState title="You're all caught up" message="New notifications will appear here." icon={Bell} />}
-      {items.slice(0, compact ? 5 : 30).map((n) => {
-        const Icon = iconFor[n.type] || Bell;
-        return (
-          <button key={n.id} className={`notice ${n.read ? "read" : "unread"}`} onClick={() => markNotification(n.id)}>
-            <span className={`notice-icon ${n.type.toLowerCase()}`}><Icon size={16} /></span>
-            <span className="notice-copy"><strong>{n.title}</strong><p>{n.body}</p><small>{n.time}</small></span>
-            {!n.read && <i className="unread-dot" />}
-          </button>
-        );
-      })}
     </div>
   );
 }

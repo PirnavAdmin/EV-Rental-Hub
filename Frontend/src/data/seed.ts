@@ -8,14 +8,14 @@ export interface Session {
   email?: string;
 }
 
-export type BikeStatus = "Available" | "Rented" | "Reserved" | "Maintenance";
+export type BikeStatus = "Available" | "Rented" | "Reserved" | "Maintenance" | "Unknown";
 
 export interface Bike {
   id: string;
   name: string;
   brand: string;
   model: string;
-  category: "Standard" | "Premium" | "Cargo" | "Commuter";
+  category: "Standard" | "Premium" | "Cargo" | "Commuter" | "Unknown";
   regNo: string;
   battery: number;
   range: number;
@@ -98,15 +98,23 @@ export interface Booking {
   bikeImage: string;
   start: string;
   end: string;
-  plan: "Hourly" | "Daily" | "Weekly" | "Monthly";
-  amount: number;
-  deposit: number;
-  status: "Active" | "Upcoming" | "Completed" | "Cancelled";
-  paymentStatus: "Paid" | "Pending" | "Refunded";
-  fulfilment: "Hub pickup" | "Doorstep delivery";
+  plan: string;
+  amount: number | null;
+  deposit: number | null;
+  status: string;
+  paymentStatus: string;
+  fulfilment: string;
   address: string;
   hubId: string;
-  otp: string;
+  otp?: string;
+  withDriver?: boolean;
+  driverId?: string;
+  driverName?: string;
+  driverCharge?: number | null;
+  driverEmploymentType?: string;
+  customerPhone?: string;
+  pickupLocation?: string;
+  paymentMethod?: string;
   createdAt: string;
 }
 
@@ -115,10 +123,10 @@ export interface Payment {
   customer: string;
   bookingId: string;
   amount: number;
-  method: "UPI" | "Card" | "Net banking" | "Wallet";
-  status: "Paid" | "Pending" | "Refunded" | "Failed";
+  method: "UPI" | "Card" | "Net banking" | "Wallet" | "Cash" | "Bank transfer" | "EMI" | "NEFT" | "IMPS" | "Online" | "Other";
+  status: "Paid" | "Pending" | "Refunded" | "Failed" | "Refund initiated" | "Refund processing";
   date: string;
-  type: "Rental" | "Deposit" | "Membership" | "Late fee" | "Refund";
+  type: "Rental" | "Deposit" | "Membership" | "Late fee" | "Refund" | "Driver" | "Other";
 }
 
 export interface Task {
@@ -153,8 +161,8 @@ export interface Complaint {
   customer: string;
   subject: string;
   category: string;
-  priority: "Low" | "Medium" | "High";
-  status: "Open" | "In review" | "Resolved";
+  priority: string;
+  status: string;
   date: string;
   description: string;
   bikeName?: string;
@@ -187,7 +195,7 @@ export interface SupportRequest {
   customer: string;
   type: string;
   detail: string;
-  status: "Pending" | "Approved" | "Declined";
+  status: string;
   date: string;
 }
 
@@ -248,7 +256,7 @@ export interface AdminUser {
   phone: string;
   email: string;
   role: string;
-  password: string;
+  password?: string;
 }
 
 export interface Settings {
@@ -441,14 +449,7 @@ export const seedData = (): DB => ({
     { id: "REP-203", bikeId: "EV-012", bikeName: "Charge GT", issue: "Charger port intermittent connection", severity: "High", assigned: "EV Care Hyderabad", status: "In repair", cost: 1850, date: iso(-3) },
     { id: "REP-202", bikeId: "EV-007", bikeName: "Nimbus Lite", issue: "Kickstand sensor replacement", severity: "Low", assigned: "Hub workshop Madhapur", status: "Resolved", cost: 420, date: iso(-16) },
   ],
-  complaints: [
-    { id: "CMP-512", customer: "Ananya Iyer", subject: "Battery drains faster than estimated", category: "Battery", priority: "High", status: "Open", date: iso(-1), description: "The Nimbus Lite lost 40% charge over a 12 km ride. Requesting a battery health check.", bikeName: "Nimbus Lite" },
-    { id: "CMP-511", customer: "Arjun Kumar", subject: "Cargo box latch is broken", category: "Vehicle condition", priority: "Medium", status: "In review", date: iso(-2), description: "The cargo box does not stay closed over bumps. Need a fix before tomorrow's delivery shift.", bikeName: "Zip Cargo" },
-    { id: "CMP-510", customer: "Sneha Reddy", subject: "Delivery arrived 40 minutes late", category: "Delivery", priority: "Medium", status: "In review", date: iso(-3), description: "Scheduled handover was at 10:30 AM but the bike arrived at 11:10 AM.", bikeName: "Ryder Pro" },
-    { id: "CMP-509", customer: "Rohan Mehta", subject: "Charger returned without cable", category: "Accessories", priority: "Low", status: "Resolved", date: iso(-9), description: "Portable charger was in the boot. Cable missing at handover.", bikeName: "Astrid Glide" },
-    { id: "CMP-508", customer: "Priya Nair", subject: "Refund not reflected yet", category: "Payment", priority: "High", status: "Resolved", date: iso(-14), description: "Cancelled booking refund of ₹1,500 deposit. Refund confirmation requested.", bikeName: "Sprint One" },
-    { id: "CMP-507", customer: "Mohammed Ali", subject: "App shows wrong return due date", category: "App issue", priority: "Low", status: "Open", date: iso(-1), description: "Booking summary shows an extra day compared to the invoice.", bikeName: "Vector S" },
-  ],
+  complaints: [],
   inspections: [
     { id: "INS-901", bikeId: "EV-001", bikeName: "AMO Jaunty", inspector: "Arjun Kumar", date: iso(-1), score: 94, notes: "All checks passed. Minor cosmetic scratch on left panel.", status: "Passed" },
     { id: "INS-902", bikeId: "EV-002", bikeName: "Astrid Glide", inspector: "Ravi Teja", date: iso(-2), score: 82, notes: "Front tyre at 32 PSI. Battery latch needs attention.", status: "Needs attention" },
@@ -470,24 +471,8 @@ export const seedData = (): DB => ({
     { id: "PRT-011", name: "Seat cover — weatherproof", category: "Bodywork", sku: "BDY-STC-1", stock: 22, reorder: 10, price: 720, supplier: "DeliverFit" },
     { id: "PRT-012", name: "Motor controller 48V", category: "Electricals", sku: "ELE-MTC-48", stock: 2, reorder: 4, price: 5200, supplier: "Volt Cells India" },
   ],
-  requests: [
-    { id: "REQ-702", customer: "Rohan Mehta", type: "Extend rental", detail: "Extend Astrid Glide rental by 3 days (BK-1042).", status: "Pending", date: iso(-1) },
-    { id: "REQ-701", customer: "Arjun Kumar", type: "Doorstep battery swap", detail: "Need a swapped battery at KPHB Phase 3 today after 5 PM.", status: "Pending", date: iso(0) },
-    { id: "REQ-700", customer: "Priya Nair", type: "Hub change", detail: "Change return hub to Hitech City Transit Hub.", status: "Approved", date: iso(-2) },
-    { id: "REQ-699", customer: "Ananya Iyer", type: "Invoice copy", detail: "GST invoice for booking BK-1035.", status: "Approved", date: iso(-5) },
-    { id: "REQ-698", customer: "Meera Joshi", type: "Refund status", detail: "Cancelled booking BK-1034 deposit refund.", status: "Declined", date: iso(-6) },
-  ],
-  notifications: [
-    { id: "NT-801", title: "Your rental is active", body: "Astrid Glide is yours until 12 Mar. Return at Hitech City Transit Hub.", type: "Rental", time: "12 min ago", read: false, audience: "customer" },
-    { id: "NT-802", title: "Battery swap request accepted", body: "Technician assigned. Expected arrival today at 5:30 PM.", type: "System", time: "1 hr ago", read: false, audience: "customer" },
-    { id: "NT-803", title: "₹599 cashback credited", body: "Your Ride+ membership cashback has been added to your wallet.", type: "Offer", time: "3 hrs ago", read: true, audience: "customer" },
-    { id: "NT-804", title: "New delivery task assigned", body: "TSK-301 · Rider handover to Sneha Reddy at Gachibowli.", type: "System", time: "20 min ago", read: false, audience: "delivery" },
-    { id: "NT-805", title: "Documents verified", body: "Your driving licence has been verified. You can accept all tasks.", type: "System", time: "Yesterday", read: true, audience: "delivery" },
-    { id: "NT-806", title: "3 KYC applications awaiting review", body: "Review pending customer documents to enable bookings.", type: "System", time: "35 min ago", read: false, audience: "admin" },
-    { id: "NT-807", title: "Weekly revenue up 12.4%", body: "Fleet utilisation reached 78%. See Analytics for the full breakdown.", type: "Payment", time: "2 hrs ago", read: true, audience: "admin" },
-    { id: "NT-808", title: "Low stock alert", body: "Portable 3A charger stock is below the reorder threshold.", type: "System", time: "4 hrs ago", read: false, audience: "admin" },
-    { id: "NT-809", title: "Monsoon riding offer is live", body: "Use code RIDEON to get 15% off weekly rentals.", type: "Offer", time: "Yesterday", read: true, audience: "all" },
-  ],
+  requests: [],
+  notifications: [],
   attendance: [
     { id: "ATT-01", rider: "Arjun Kumar", date: iso(0), checkIn: "08:42 AM", checkOut: "—", status: "Present", hours: 5.2 },
     { id: "ATT-02", rider: "Ravi Teja", date: iso(0), checkIn: "09:12 AM", checkOut: "—", status: "Present", hours: 4.8 },
@@ -506,12 +491,7 @@ export const seedData = (): DB => ({
     { id: "WR-406", rider: "Sana Begum", date: iso(-1), deliveries: 8, pickups: 2, distance: 101, earnings: 1480, rating: 4.8 },
     { id: "WR-407", rider: "Vikram Rao", date: iso(-2), deliveries: 4, pickups: 1, distance: 55, earnings: 680, rating: 4.5 },
   ],
-  offers: [
-    { id: "OFR-01", title: "First ride, zero worry", code: "RIDEFIRST", detail: "Get 20% off your first rental plus a free doorstep delivery.", discount: "20% off", active: true, color: "yellow" },
-    { id: "OFR-02", title: "Delivery partner monthly saver", code: "DELIVERMORE", detail: "₹500 off monthly plans for delivery and gig workers.", discount: "₹500 off", active: true, color: "green" },
-    { id: "OFR-03", title: "Refer a rider", code: "RIDER2026", detail: "You and your friend get ₹250 wallet credit each.", discount: "₹250 each", active: true, color: "dark" },
-    { id: "OFR-04", title: "Weekend explorer", code: "WEEKEND15", detail: "15% off on daily rentals booked Saturday and Sunday.", discount: "15% off", active: false, color: "yellow" },
-  ],
+  offers: [],
   membershipPlans: [
     { id: "MEM-01", name: "Ride+", price: 599, period: "month", discount: "10% off every rental", perks: ["10% off all rentals", "2 free doorstep deliveries", "Priority battery swaps", "Extended cancellation window"] },
     { id: "MEM-02", name: "Commute Pro", price: 999, period: "month", discount: "18% off + 24 free hours", perks: ["18% off all rentals", "12 free doorstep deliveries", "24 free rental hours", "Free vehicle health checks"], popular: true },

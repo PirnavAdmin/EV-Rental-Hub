@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-export type MapMarkerType = "hub" | "available" | "rented" | "rider" | "customer" | "maintenance";
+export type MapMarkerType = "hub" | "available" | "rented" | "rider" | "customer" | "maintenance" | "reserved" | "bike";
 
 export interface MapMarker {
   id: string;
@@ -15,14 +15,15 @@ export interface MapMarker {
 }
 
 const pinLabels: Record<MapMarkerType, string> = {
-  hub: "Charging hub", available: "Available bike", rented: "Rented bike", rider: "Delivery rider", customer: "Customer point", maintenance: "Maintenance",
+  reserved: "Reserved bike", bike: "Bike", hub: "Charging hub", available: "Available bike", rented: "Rented bike", rider: "Delivery rider", customer: "Customer point", maintenance: "Maintenance",
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c] as string);
 
 export default function MapView({
-  markers, height = 380, center = [17.4435, 78.39], zoom = 12, route, className = "", compact = false,
+  markers, height = 380, center = [17.4435, 78.39], zoom = 12, route, className = "", compact = false, onSelect,
 }: {
+  onSelect?: (lat:number, lng:number) => void;
   markers: MapMarker[]; height?: number | string; center?: [number, number]; zoom?: number; route?: [number, number][]; className?: string; compact?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -42,7 +43,7 @@ export default function MapView({
     L.control.zoom({ position: "bottomright" }).addTo(map);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · demo data',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     return () => {
@@ -61,11 +62,23 @@ export default function MapView({
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map || !onSelect) return;
+    const choose = ({ latlng }: L.LeafletMouseEvent) => {
+      const point = latlng.wrap();
+      onSelect(+point.lat.toFixed(6), +point.lng.toFixed(6));
+    };
+    map.on("click", choose);
+    return () => { map.off("click", choose); };
+  }, [onSelect]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     const group = layerRef.current;
     if (!map || !group) return;
     group.clearLayers();
     const bounds: L.LatLngExpression[] = [];
     markers.forEach((m) => {
+      if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) || Math.abs(m.lat) > 90 || Math.abs(m.lng) > 180) return;
       const type = m.type || "hub";
       const icon = L.divIcon({
         className: "ev-map-marker",
@@ -82,7 +95,7 @@ export default function MapView({
           ${m.subtitle ? `<p>${esc(m.subtitle)}</p>` : ""}
           <div class="map-popup-links">
             <a href="${directions}" target="_blank" rel="noopener noreferrer">Directions ↗</a>
-            ${m.href ? `<a href="${m.href}">View details</a>` : ""}
+            ${m.href ? `<a href="${esc(m.href)}">View details</a>` : ""}
           </div>
         </div>`;
       L.marker([m.lat, m.lng], { icon, title: m.title }).bindPopup(popup).addTo(group);
@@ -92,21 +105,22 @@ export default function MapView({
       L.polyline(route, { color: "#EAB308", weight: 4, opacity: 0.9, dashArray: "8 9" }).addTo(group);
       route.forEach((p) => bounds.push(p));
     }
-    if (bounds.length) map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 14, animate: false });
+    if (bounds.length && !onSelect) map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 14, animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markers, route]);
+  }, [markers, route, onSelect]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    if (markers.length && !onSelect) return;
     map.setView(center, zoom, { animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center[0], center[1], zoom]);
 
   return (
     <div className={`map-frame ${compact ? "compact" : ""} ${className}`} style={{ height }}>
-      <div ref={containerRef} className="leaflet-map" aria-label="Interactive demonstration map of Hyderabad" />
-      <div className="map-legend">
+      <div ref={containerRef} className="leaflet-map" aria-label="Interactive location map" />
+      <div hidden={!!onSelect} style={onSelect ? {display:"none"} : undefined} className="map-legend">
         <span><i className="lg-yellow" /> Hub</span>
         <span><i className="lg-green" /> Available</span>
         <span><i className="lg-dark" /> Rented</span>

@@ -43,6 +43,16 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
   const [requested, setRequested] = useState("");
   const refresh = useCallback(() => { setRequested(pathname); setRevision(n => n + 1); }, [pathname]);
   const includeLedger = needsBilling || requested === pathname;
+  useEffect(() => {
+    if (!includeLedger || checkout) return;
+    const visible = () => { if (!document.hidden) refresh(); };
+    window.addEventListener("customer-billing-updated", refresh);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.removeEventListener("customer-billing-updated", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [includeLedger, checkout, refresh]);
 
   useEffect(() => {
     const token = getAuthToken();

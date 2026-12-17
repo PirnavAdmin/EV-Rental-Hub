@@ -128,9 +128,7 @@ function BookingList({ history }: { history: boolean }) {
     ? completed.length ? total(completed) : 0 : null;
   const daysTotal = classified && !days.includes(null) ? days.reduce<number>((n, d) => n + (d ?? 0), 0) : null;
   const refunds = ledger?.payments.filter(p => p.status === "Refunded") ?? [];
-  const refundTotal = ledger?.complete && ledger.payments.every(p => p.status) &&
-    rows.every(b => b.paymentStatus && (b.paymentStatus !== "Refunded" || refunds.some(p => p.bookingId === b.id))) &&
-    refunds.every(p => p.amount != null && p.amount >= 0) ? refunds.length ? total(refunds) : 0 : null;
+  const refundCount = ledger?.complete && ledger.payments.every(p => p.status) ? refunds.length : null;
   const selected = rows.find(b => b.id === invoice);
   const search = query.trim().toLowerCase();
   const shown = rows.filter(b => {
@@ -197,7 +195,7 @@ function BookingList({ history }: { history: boolean }) {
         <StatCard label="Cancelled" value={counts("Cancelled")} icon={X} accent="red" onClick={() => setTab("Cancelled")} />
         {history && <>
           <StatCard label="Total rental expenses" value={money(expenses)} hint="Completed rentals excluding deposits" icon={Wallet} />
-          <StatCard label="Total refunds" value={money(refundTotal)} hint="Recorded refunded payments" icon={RotateCcw} accent="blue" />
+          <StatCard label="Payments marked refunded" value={refundCount ?? "-"} hint="Payment records" icon={RotateCcw} accent="blue" />
           <StatCard label="Total rental days" value={daysTotal ?? unavailable} hint="Completed rental periods" icon={Clock3} accent="green" />
         </>}
         {!history && <StatCard label="Pending payments" value={money(pendingAmount)} icon={Wallet} accent="red" />}

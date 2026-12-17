@@ -141,6 +141,14 @@ export function DriverBooking({
   const estimate = current?.value;
   const calculating = !!input && !current;
 
+  // Revalidate an applied code without sharing administrative offer data.
+  useEffect(() => {
+    if (!promoCode || busy || !input || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("evhub-offers");
+    channel.onmessage = () => setRevision(n => n + 1);
+    return () => channel.close();
+  }, [promoCode, busy, input]);
+
   useEffect(
     () => () => {
       request.current?.abort();

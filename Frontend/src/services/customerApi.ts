@@ -1,3 +1,4 @@
+import { imageUrl } from "../utils/bikeImage";
 import type { Session } from "../data/seed";
 import { customerAuthRequest, apiFetch, ApiError, customerConnection, getAuthToken } from "./adminApi";
 
@@ -468,8 +469,9 @@ export async function getCustomerBikes(signal?: AbortSignal): Promise<CustomerBi
       weekly: amount(metric(row.weekly)), monthly: amount(metric(row.monthly)), deposit: amount(metric(row.deposit)),
       area: text(row.area) ?? "", hubId: text(row.hubId) ?? "", status: text(row.status) ?? "Unavailable",
       chargingTime: text(row.chargingTime) ?? "", topSpeed: metric(row.topSpeed), load: text(row.load) ?? "",
-      rating: metric(row.rating, 5), reviews: metric(row.reviews), color: text(row.color) ?? "", year: metric(row.year),
-      image: /^(?:https?:\/\/|\/images\/|images\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(image) ? image : "",
+      rating: metric(row.reviews) ? metric(row.rating, 5) : null, reviews: metric(row.reviews), color: text(row.color) ?? "", year: metric(row.year),
+      image: /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(image) ? image
+        : /^(?:https?:\/\/|\/?(?:images|uploads)\/)/i.test(image) ? imageUrl(image) : "",
       lat: row.status === "Available" && typeof row.lat === "number" && Math.abs(row.lat) <= 90 ? row.lat : null,
       lng: row.status === "Available" && typeof row.lng === "number" && Math.abs(row.lng) <= 180 ? row.lng : null,
       features: Array.isArray(row.features) ? [...new Set(row.features.flatMap(f => text(f) ? [text(f)!] : []))] : [],

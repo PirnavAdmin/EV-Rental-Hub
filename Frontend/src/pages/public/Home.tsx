@@ -272,18 +272,8 @@ export default function Home() {
       <section className="section alt">
         <div className="container">
           <div className="between" style={{ marginBottom: 26 }}>
-            <SectionHead eyebrow="Offers" title="A little more value on every ride" subtitle="Apply these demo codes at booking. No real discounts or transactions occur." />
-            <Link to="/pricing" className="section-link">All offers <ArrowRight size={15} /></Link>
-          </div>
-          <div className="grid-4">
-            {db.offers.filter((o) => o.active).map((o) => (
-              <article className={`offer-card ${o.color === "green" ? "green" : ""}`} key={o.id}>
-                <div className="eyebrow">{o.discount}</div>
-                <h3>{o.title}</h3>
-                <p>{o.detail}</p>
-                <div className="offer-code"><code>{o.code}</code><button onClick={() => { navigator.clipboard?.writeText(o.code); toast("success", "Code copied", `${o.code} is ready to apply at checkout.`); }}>Copy code</button></div>
-              </article>
-            ))}
+            <SectionHead eyebrow="Offers" title="Have a promo code?" subtitle="Enter it when booking to check eligibility and see the discount in your rental estimate." />
+            <Link to="/pricing" className="section-link">Check pricing <ArrowRight size={15} /></Link>
           </div>
         </div>
       </section>
