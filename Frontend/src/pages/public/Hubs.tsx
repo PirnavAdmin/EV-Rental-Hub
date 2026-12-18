@@ -1,9 +1,12 @@
+import { measure, useRentalFleet } from "../../components/bikes";
+import { money } from "../../context/CustomerPaymentsContext";
+import { canRentBike } from "../../services/customerApi";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, BatteryCharging, Bike as BikeIcon, Clock3, Compass, MapPin, Navigation, Phone, Search, ShieldCheck, Sparkles, Truck, Zap,
 } from "lucide-react";
-import { useApp, currency } from "../../context/AppContext";
+import { useApp } from "../../context/AppContext";
 import MapView from "../../components/MapView";
 import { DemoNotice, EmptyState, SearchInput, StatusBadge } from "../../components/ui";
 import { PageHero } from "../../layouts/PublicLayout";
@@ -15,9 +18,8 @@ export default function Hubs() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(db.hubs[0]?.id || "");
   const [swapHub, setSwapHub] = useState(db.hubs[0]?.id || "");
-  const [swapBike, setSwapBike] = useState(
-    () => db.bikes.find((b) => b.status === "Rented")?.id || db.bikes[0]?.id || "",
-  );
+  const { bikes, notice } = useRentalFleet();
+  const [swapBike, setSwapBike] = useState("");
 
   const areas = useMemo(() => ["All", ...new Set(db.hubs.map((h) => h.area))], [db.hubs]);
   const filteredHubs = useMemo(() => db.hubs.filter((h) => {
@@ -33,15 +35,18 @@ export default function Hubs() {
       filteredHubs.forEach((h) => list.push({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.swapAvailable} packs ready · ${h.hours}`, type: "hub", href: `/hubs` }));
     }
     if (type === "bikes" || type === "all") {
-      db.bikes.filter((b) => b.status === "Available").slice(0, 8).forEach((b) => list.push({ id: b.id, lat: b.lat + 0.0017, lng: b.lng + 0.0012, title: b.name, subtitle: `${b.regNo} · ${b.area} · ${currency(b.daily)}/day`, type: "available", href: `/bikes/${b.id}` }));
+      bikes.filter(canRentBike).forEach(b => {
+        if (b.lat == null || b.lng == null || (area !== "All" && b.area !== area)) return;
+        list.push({ id: b.id, lat: b.lat, lng: b.lng, title: b.name, subtitle: [b.regNo, b.area, money(b.daily) + "/day"].join(" | "), type: "available", href: "/bikes/" + encodeURIComponent(b.id) });
+      });
     }
     return list;
-  }, [db.bikes, filteredHubs, type]);
+  }, [bikes, area, filteredHubs, type]);
 
 
   return (
     <div>
-      <PageHero eyebrow="Battery network" title="Charge less. Ride more." subtitle="Seven battery swapping and charging hubs across Hyderabad's commute and delivery corridors. Every location below is demonstration data on OpenStreetMap." meta={<>
+      <PageHero eyebrow="Battery network" title="Charge less. Ride more." subtitle="Seven battery swapping and charging hubs across Hyderabad's commute and delivery corridors. Hub locations are demonstration data. Available bikes use catalogue coordinates." meta={<>
         <span><MapPin size={13} /> {db.hubs.length} hubs</span><span><BatteryCharging size={13} /> {db.hubs.reduce((n, h) => n + h.swapAvailable, 0)} packs ready</span><span><Clock3 size={13} /> 24×7 at selected hubs</span><span><Zap size={13} /> 3-minute average swap</span>
       </>} />
       <div className="container" style={{ paddingTop: 24, paddingBottom: 50 }}>
@@ -71,7 +76,7 @@ export default function Hubs() {
                   ))}
                   {!filteredHubs.length && <EmptyState title="No hubs found" message="Try a different area or search term." icon={Search} />}
                 </div>
-                <div className="demo-notice compact" style={{ marginTop: 11 }}><ShieldCheck size={13} /><span>Map coordinates, battery stock and operating hours are prototype values.</span></div>
+                <div className="demo-notice compact" style={{ marginTop: 11 }}><ShieldCheck size={13} /><span>Hub coordinates, battery stock and operating hours are prototype values.</span></div>
               </div>
             </div>
           </aside>
@@ -132,7 +137,7 @@ export default function Hubs() {
                 <div className="card-body">
                   <div>
                     <label className="field"><span className="field-label">Select your bike</span>
-                      <select value={swapBike} onChange={(e) => setSwapBike(e.target.value)}>{db.bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo} · {b.battery}%</option>)}</select>
+                      {notice}<select value={swapBike} onChange={(e) => setSwapBike(e.target.value)}><option value="">Choose a bike</option>{bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo} · {measure(b.battery, "%")}</option>)}</select>
                     </label>
                     <label className="field"><span className="field-label">Preferred hub</span>
                       <select value={swapHub} onChange={(e) => setSwapHub(e.target.value)}>{db.hubs.map((h) => <option key={h.id} value={h.id}>{h.name} · {h.swapAvailable} ready</option>)}</select>

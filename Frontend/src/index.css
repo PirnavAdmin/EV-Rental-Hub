@@ -533,6 +533,7 @@ svg { flex-shrink: 0; }
 .filter-head h3 { font-size: 13px; font-family: var(--font-card); display: flex; align-items: center; gap: 6px; }
 .filter-head h3 span { background: var(--yellow); color: #111; border-radius: 99px; font-size: 9px; width: 17px; height: 17px; display: grid; place-items: center; }
 .filter-group { border-top: 1px solid var(--border); padding: 12px 0; }
+.filter-group select { min-height: 35px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); width: 100%; padding: 0 8px; font-size: 11px; }
 .filter-group:first-of-type { border-top: 0; padding-top: 2px; }
 .filter-group h4 { font-family: var(--font-body); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 750; margin-bottom: 8px; }
 .filter-options { display: flex; flex-direction: column; gap: 6px; }
@@ -780,7 +781,8 @@ svg { flex-shrink: 0; }
   .section-head.center { align-items: center; }
   .plan-grid { gap: 14px; }
   .footer-main { grid-template-columns: 1fr 1fr; padding: 32px 0 22px; gap: 22px 16px; }
-  .footer-brand { grid-column: 1 / -1; }
+  .footer-brand, .footer-col:last-child { grid-column: 1 / -1; }
+  .footer-col { min-width: 0; overflow-wrap: anywhere; }
   .contact-banner { padding: 24px; }
   .modal-root { padding: 0; align-items: flex-end; }
   .modal-panel { max-height: 94vh; border-radius: 18px 18px 0 0; max-width: 100%; }

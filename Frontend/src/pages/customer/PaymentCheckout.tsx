@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CreditCard, Loader2, ShieldCheck } from "lucide-react";
 import { Modal, StatusBadge } from "../../components/ui";
 import { useApp } from "../../context/AppContext";
@@ -33,6 +33,18 @@ export function PaymentCheckout() {
   const { checkout, setCheckout, ledger, bookingPayments, refresh, loading, error } = useCustomerPayments();
   const { session, logout, toast } = useApp();
   const [method, setMethod] = useState("");
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const selection = location.state;
+    if (location.pathname !== "/customer/payments" || !selection?.bookingId || !ledger || loading) return;
+    const row = ledger.bookings.get(selection.bookingId);
+    if (row && eligibleRental(row) && !ledger.blocked.has(row.id)) {
+      setMethod(rentalMethods.find(m => m === selection.method) ?? "");
+      setCheckout(row.id);
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location, ledger, loading, navigate, setCheckout]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [outcome, setOutcome] = useState<Outcome>();
@@ -119,6 +131,7 @@ export function PaymentCheckout() {
       }
       if (record.status !== "Failed") uncertain.current.add(booking.id);
       setOutcome({ booking, record, priorIds });
+      window.dispatchEvent(new Event("customer-billing-updated"));
       refresh();
     };
     try {

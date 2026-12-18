@@ -5,7 +5,7 @@ import {
   MapPin, Package, Route as RouteIcon, ShieldCheck, Star, Tag, TrendingDown, Truck, Users, Wallet, Zap,
 } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
-import { BikeCard } from "../../components/bikes";
+import { BikeCard, useRentalFleet } from "../../components/bikes";
 import { SectionHead } from "../../components/ui";
 import { PageHero } from "../../layouts/PublicLayout";
 
@@ -20,13 +20,14 @@ const faqs = [
 ];
 
 export default function DeliveryPartners() {
-  const { db, session } = useApp();
+  const { session } = useApp();
+  const { bikes, notice } = useRentalFleet();
   const [plan, setPlan] = useState("Weekly");
   const [dailyKm, setDailyKm] = useState(70);
   const [load, setLoad] = useState("Up to 80 kg");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const recommended = useMemo(() => db.bikes.filter((b) => ["Cargo", "Commuter"].includes(b.category)).slice(0, 4), [db.bikes]);
+  const recommended = useMemo(() => bikes.filter((b) => ["Cargo", "Commuter"].includes(b.category)).slice(0, 4), [bikes]);
   const rentalPerDay = Math.round(planRates[plan as keyof typeof planRates] / (plan === "Weekly" ? 7 : plan === "Monthly" ? 30 : 1));
   const energyCost = Math.round(dailyKm * 0.34);
   const swapCost = plan === "Monthly" ? 0 : plan === "Weekly" ? 12 : 25;
@@ -141,7 +142,7 @@ export default function DeliveryPartners() {
       <section className="section alt">
         <div className="container">
           <SectionHead eyebrow="Recommended fleet" title="Bikes that earn their keep" subtitle="Cargo-ready and commuter models suited to long shifts and frequent stops." action={<Link to="/bikes" className="section-link">All bikes <ArrowRight size={14} /></Link>} />
-          <div className="bike-grid">{recommended.map((b) => <BikeCard key={b.id} bike={b} compact />)}</div>
+          {notice}<div className="bike-grid">{recommended.map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
         </div>
       </section>
       <section className="section">

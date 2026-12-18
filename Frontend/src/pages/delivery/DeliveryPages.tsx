@@ -10,7 +10,7 @@ import { currency, formatDate, useApp } from "../../context/AppContext";
 import { BatteryRing, DataTable, EmptyState, Modal, OtpModal, PageHeader, ProgressBar, SearchInput, StatusBadge, Tabs } from "../../components/ui";
 import { BatteryChart, ChartCard, EarningChart, PerformanceChart } from "../../components/charts";
 import { TaskActionButtons, useRider } from "./DeliveryOverview";
-import type { Complaint, Task } from "../../data/seed";
+import type { Task } from "../../data/seed";
 
 function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { title: string; subtitle: string; types?: string[]; eyebrow?: string }) {
   const { loadDeliveryTasks } = useApp();
@@ -327,26 +327,7 @@ export function DeliveryParts() {
 }
 
 export function DeliveryComplaints() {
-  const { db, resolveComplaint, toast } = useApp();
-  const [tab, setTab] = useState("open");
-  const complaints = db.complaints.filter((c) => tab === "all" ? true : tab === "open" ? c.status !== "Resolved" : c.status === "Resolved");
-  return (
-    <>
-      <PageHeader eyebrow="Customer care" title="Complaints" subtitle="Review field complaints linked to your handovers and mark resolved after follow-up." actions={<span className="chip"><AlertTriangle size={12} /> {db.complaints.filter((c) => c.status !== "Resolved").length} open</span>} />
-      <div className="toolbar"><Tabs active={tab} onChange={setTab} tabs={[{ id: "open", label: "Open", count: db.complaints.filter((c) => c.status !== "Resolved").length }, { id: "resolved", label: "Resolved", count: db.complaints.filter((c) => c.status === "Resolved").length }, { id: "all", label: "All", count: db.complaints.length }]} /></div>
-      <div className="grid-2">{complaints.map((c: Complaint) => (
-        <div className="card" key={c.id}><div className="card-body">
-          <div className="between" style={{ marginBottom: 5 }}><div className="row"><span className="mini-tag">{c.category}</span><StatusBadge status={c.priority} /></div><StatusBadge status={c.status} /></div>
-          <strong style={{ fontSize: 12 }}>{c.subject}</strong>
-          <p className="muted tiny" style={{ margin: "4px 0 8px", lineHeight: 1.55 }}>{c.description}</p>
-          <div className="detail-list"><div><span>Customer</span><b>{c.customer}</b></div><div><span>Vehicle</span><b>{c.bikeName || "General"}</b></div><div><span>Raised</span><b>{formatDate(c.date)}</b></div></div>
-          <div className="row" style={{ marginTop: 9 }}><button className="btn btn-ghost btn-sm" onClick={() => toast("info", "Contact simulated", "Customer calling is disabled in this prototype.")}><Phone size={12} /> Contact</button>{c.status !== "Resolved" && <button className="btn btn-green btn-sm" onClick={() => resolveComplaint(c.id)}><Check size={12} /> Mark resolved</button>}</div>
-        </div></div>
-      ))}</div>
-      {!complaints.length && <div className="card"><EmptyState title="No complaints in this view" message="Customer issues linked to your tasks will appear here." icon={CheckCircle2} /></div>}
-      <div className="insight-strip" style={{ marginTop: 14 }}><ShieldCheck size={15} /><span>Resolving a complaint updates the shared demo support record. In production this would trigger customer notifications.</span></div>
-    </>
-  );
+  return <PageHeader eyebrow="Customer care" title="Complaints" subtitle="Assigned complaints are unavailable. Contact your dispatcher for follow-up instructions." />;
 }
 
 export function DeliveryReports() {

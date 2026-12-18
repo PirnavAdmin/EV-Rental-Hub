@@ -2,26 +2,87 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BatteryCharging, Bike as BikeIcon, Filter, MapPin, Route, Search, SlidersHorizontal, X, Zap } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
-import { BikeCard, CompareBar, CompareModal } from "../../components/bikes";
+import { useRentalFleet, BikeCard, CompareBar, CompareModal } from "../../components/bikes";
 import { EmptyState, SearchInput } from "../../components/ui";
-import type { Bike } from "../../data/seed";
+import { canRentBike } from "../../services/customerApi";
 import { PageHero } from "../../layouts/PublicLayout";
 
-const categories = ["Standard", "Premium", "Cargo", "Commuter"] as const;
+const options = (values: string[]) => [...new Set(values.filter(Boolean))].sort();
+
+function useBikeFilters() {
+  const fleet = useRentalFleet();
+  const { bikes } = fleet;
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get("q") || "");
+  const [area, setArea] = useState(params.get("area") || "All");
+  const [hub, setHub] = useState("");
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [price, setPrice] = useState<number | null>(null);
+  const [minBattery, setMinBattery] = useState(0);
+  const [sort, setSort] = useState("recommended");
+  const categories = options(bikes.map(b => b.category));
+  const allAreas = options(bikes.map(b => b.area));
+  const hubs = options(bikes.map(b => b.hubId));
+  const ceiling = Math.ceil(bikes.reduce((max, b) => Math.max(max, b.daily ?? 0), 0));
+  const maxPrice = price == null ? ceiling : Math.min(price, ceiling);
+  const setMaxPrice = (v: number) => setPrice(v >= ceiling ? null : v);
+  useEffect(() => { setArea(params.get("area") || "All"); setSearch(params.get("q") || ""); }, [params]);
+  const list = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const matches = bikes.filter(b =>
+      (!query || [b.name, b.brand, b.model, b.area, b.regNo, b.category, b.id, b.hubId].join(" ").toLowerCase().includes(query)) &&
+      (area === "All" || b.area === area) && (!hub || b.hubId === hub) &&
+      (!availableOnly || canRentBike(b)) &&
+      (price == null || (b.daily != null && b.daily <= price)) &&
+      (!minBattery || (b.battery != null && b.battery >= minBattery)));
+    const compare = (a: number | null, b: number | null, direction = -1) =>
+      a == null || b == null ? Number(a == null) - Number(b == null) : direction * (a - b);
+    return matches.sort((a, b) => {
+      switch (sort) {
+        case "price-low": return compare(a.daily, b.daily, 1);
+        case "price-high": return compare(a.daily, b.daily);
+        case "battery": return compare(a.battery, b.battery);
+        case "range": return compare(a.range, b.range);
+        case "rating": return compare(a.rating, b.rating);
+        default: return Number(canRentBike(b)) - Number(canRentBike(a)) || compare(a.rating, b.rating);
+      }
+    });
+  }, [bikes, search, area, hub, availableOnly, price, minBattery, sort]);
+
+  const hubFilter = hubs.length > 0 && <select aria-label="Pickup hub" value={hub} onChange={e => setHub(e.target.value)} style={{ maxWidth: "100%" }}>
+    <option value="">All hubs</option>{hubs.map(id => <option key={id}>{id}</option>)}
+  </select>;
+  const sortFilter = <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort bikes">
+    <option value="recommended">Recommended</option>
+    {ceiling > 0 && <><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></>}
+    {bikes.some(b => b.battery != null) && <option value="battery">Battery level</option>}
+    {bikes.some(b => b.range != null) && <option value="range">Maximum range</option>}
+    {bikes.some(b => b.rating != null) && <option value="rating">Top rated</option>}
+  </select>;
+  const priceFilter = ceiling > 0 && <div className="filter-group">
+    <h4>Maximum daily price</h4>
+    <input aria-label="Maximum daily price" className="price-range" type="range" min={0} max={ceiling} value={maxPrice} onChange={e => setMaxPrice(Number(e.target.value))} />
+    <div className="filter-price-labels"><span>Any</span><b>{currency(maxPrice)}</b></div>
+  </div>;
+  const batteryFilter = bikes.some(b => b.battery != null) && <div className="filter-group">
+    <h4>Minimum battery</h4>
+    <input aria-label="Minimum battery" className="price-range" type="range" min={0} max={100} value={minBattery} onChange={e => setMinBattery(Number(e.target.value))} />
+    <div className="filter-price-labels"><span>Any</span><b>{minBattery}%</b></div>
+  </div>;
+  function reset() {
+    setSearch(""); setArea("All"); setHub(""); setPrice(null); setMinBattery(0); setAvailableOnly(false); setSort("recommended");
+  }
+  return { ...fleet, search, setSearch, area, setArea, hub, hubs, categories, allAreas, list, availableOnly, setAvailableOnly,
+    maxPrice, ceiling, minBattery, sort, hubFilter, sortFilter, priceFilter, batteryFilter, reset };
+}
 
 export default function Bikes() {
-  const { db } = useApp();
-  const [params] = useSearchParams();
-  const initialArea = params.get("area") || "All";
-  const [search, setSearch] = useState(params.get("q") || "");
+  const { bikes, notice, refreshButton, search, setSearch, area, setArea, hub, hubs, categories, allAreas,
+    list, availableOnly, setAvailableOnly, maxPrice, ceiling, minBattery, sort, hubFilter, sortFilter, priceFilter,
+    batteryFilter, reset } = useBikeFilters();
   const [brands, setBrands] = useState<string[]>([]);
   const [cats, setCats] = useState<string[]>([]);
-  const [area, setArea] = useState(initialArea);
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [maxPrice, setMaxPrice] = useState(650);
-  const [minBattery, setMinBattery] = useState(0);
   const [minRange, setMinRange] = useState(0);
-  const [sort, setSort] = useState("recommended");
   const [page, setPage] = useState(1);
   const [filterOpen, setFilterOpen] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -29,40 +90,15 @@ export default function Bikes() {
   const { toast } = useApp();
   const pageSize = 9;
 
-  const allBrands = useMemo(() => [...new Set(db.bikes.map((b) => b.brand))], [db.bikes]);
-  const allAreas = useMemo(() => [...new Set(db.bikes.map((b) => b.area))], [db.bikes]);
-
-  useEffect(() => { setArea(params.get("area") || "All"); setSearch(params.get("q") || ""); }, [params]);
-
-  const filtered = useMemo(() => {
-    let list = db.bikes.filter((b) => {
-      if (search) {
-        const q = search.toLowerCase();
-        if (!`${b.name} ${b.brand} ${b.model} ${b.area} ${b.regNo} ${b.category}`.toLowerCase().includes(q)) return false;
-      }
-      if (brands.length && !brands.includes(b.brand)) return false;
-      if (cats.length && !cats.includes(b.category)) return false;
-      if (area !== "All" && b.area !== area) return false;
-      if (availableOnly && b.status !== "Available") return false;
-      if (b.daily > maxPrice) return false;
-      if (b.battery < minBattery) return false;
-      if (b.range < minRange) return false;
-      return true;
-    });
-    if (sort === "price-low") list = [...list].sort((a, b) => a.daily - b.daily);
-    if (sort === "price-high") list = [...list].sort((a, b) => b.daily - a.daily);
-    if (sort === "battery") list = [...list].sort((a, b) => b.battery - a.battery);
-    if (sort === "range") list = [...list].sort((a, b) => b.range - a.range);
-    if (sort === "rating") list = [...list].sort((a, b) => b.rating - a.rating);
-    if (sort === "recommended") list = [...list].sort((a, b) => Number(b.status === "Available") - Number(a.status === "Available") || b.rating - a.rating);
-    return list;
-  }, [db.bikes, search, brands, cats, area, availableOnly, maxPrice, minBattery, minRange, sort]);
+  const allBrands = options(bikes.map(b => b.brand));
+  const filtered = list.filter(b => (!brands.length || brands.includes(b.brand)) &&
+    (!cats.length || cats.includes(b.category)) && (!minRange || (b.range != null && b.range >= minRange)));
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => setPage(1), [search, brands, cats, area, availableOnly, maxPrice, minBattery, minRange, sort]);
-  const activeCount = [brands.length > 0, cats.length > 0, area !== "All", availableOnly, maxPrice < 650, minBattery > 0, minRange > 0].filter(Boolean).length;
-  const compareBikes = db.bikes.filter((b) => compareIds.includes(b.id));
+  useEffect(() => setPage(1), [bikes, search, brands, cats, area, hub, availableOnly, maxPrice, minBattery, minRange, sort]);
+  const activeCount = [brands.length > 0, cats.length > 0, area !== "All", availableOnly, hub, maxPrice < ceiling, minBattery > 0, minRange > 0].filter(Boolean).length;
+  const compareBikes = bikes.filter((b) => compareIds.includes(b.id));
 
   const toggle = (list: string[], set: React.Dispatch<React.SetStateAction<string[]>>, value: string) => {
     set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
@@ -75,7 +111,7 @@ export default function Bikes() {
   };
 
   const clearAll = () => {
-    setSearch(""); setBrands([]); setCats([]); setArea("All"); setAvailableOnly(false); setMaxPrice(650); setMinBattery(0); setMinRange(0); setSort("recommended");
+    reset(); setBrands([]); setCats([]); setMinRange(0);
   };
 
   const filters = (
@@ -86,13 +122,13 @@ export default function Bikes() {
       </div>
       <div className="filter-group">
         <h4>Availability</h4>
-        <label className="check-row"><input type="checkbox" checked={availableOnly} onChange={(e) => setAvailableOnly(e.target.checked)} /> Available now <b>{db.bikes.filter((b) => b.status === "Available").length}</b></label>
+        <label className="check-row"><input type="checkbox" checked={availableOnly} onChange={(e) => setAvailableOnly(e.target.checked)} /> Available now <b>{bikes.filter(canRentBike).length}</b></label>
       </div>
       <div className="filter-group">
         <h4>Category</h4>
         <div className="filter-options">
           {categories.map((c) => (
-            <label className="check-row" key={c}><input type="checkbox" checked={cats.includes(c)} onChange={() => toggle(cats, setCats, c)} /> {c} <b>{db.bikes.filter((b) => b.category === c).length}</b></label>
+            <label className="check-row" key={c}><input type="checkbox" checked={cats.includes(c)} onChange={() => toggle(cats, setCats, c)} /> {c} <b>{bikes.filter((b) => b.category === c).length}</b></label>
           ))}
         </div>
       </div>
@@ -100,7 +136,7 @@ export default function Bikes() {
         <h4>Brand</h4>
         <div className="filter-options">
           {allBrands.map((b) => (
-            <label className="check-row" key={b}><input type="checkbox" checked={brands.includes(b)} onChange={() => toggle(brands, setBrands, b)} /> {b} <b>{db.bikes.filter((x) => x.brand === b).length}</b></label>
+            <label className="check-row" key={b}><input type="checkbox" checked={brands.includes(b)} onChange={() => toggle(brands, setBrands, b)} /> {b} <b>{bikes.filter((x) => x.brand === b).length}</b></label>
           ))}
         </div>
       </div>
@@ -111,16 +147,9 @@ export default function Bikes() {
           {allAreas.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
       </div>
-      <div className="filter-group">
-        <h4>Maximum daily price</h4>
-        <input className="price-range" type="range" min={200} max={650} step={10} value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))} />
-        <div className="filter-price-labels"><span>₹200</span><b>{currency(maxPrice)}</b></div>
-      </div>
-      <div className="filter-group">
-        <h4>Minimum battery</h4>
-        <input className="price-range" type="range" min={0} max={100} step={10} value={minBattery} onChange={(e) => setMinBattery(Number(e.target.value))} />
-        <div className="filter-price-labels"><span>Any</span><b>{minBattery}%</b></div>
-      </div>
+      {hubFilter && <div className="filter-group"><h4>Pickup hub</h4>{hubFilter}</div>}
+      {priceFilter}
+      {batteryFilter}
       <div className="filter-group">
         <h4>Minimum range</h4>
         <div className="filter-chips">
@@ -131,34 +160,29 @@ export default function Bikes() {
     </div>
   );
 
+  if (notice) return notice;
   return (
     <div>
       <PageHero
         eyebrow="The fleet"
         title="Find your electric ride"
-        subtitle="Every bike in our Hyderabad demo fleet is inspected, charged and ready for flexible daily, weekly or monthly rental."
+        subtitle="Compare bikes, available tariffs and current battery levels."
         meta={<>
-          <span><BikeIcon size={13} /> {db.bikes.length} bikes</span>
-          <span><Zap size={13} /> {db.bikes.filter((b) => b.status === "Available").length} available now</span>
-          <span><MapPin size={13} /> {db.hubs.length} pickup hubs</span>
-          <span><BatteryCharging size={13} /> Free battery swaps</span>
+          <span><BikeIcon size={13} /> {bikes.length} bikes</span>
+          <span><Zap size={13} /> {bikes.filter(canRentBike).length} available now</span>
+          <span><MapPin size={13} /> {hubs.length} pickup hubs</span>
+
         </>}
       />
       <div className="container listing-layout">
         {filters}
         <div>
           <div className="listing-top">
-            <h2>{filtered.length} {filtered.length === 1 ? "bike" : "bikes"} found <span>Demo fleet · Hyderabad</span></h2>
+            <h2>{filtered.length} {filtered.length === 1 ? "bike" : "bikes"} found <span>Live fleet</span></h2>
             <div className="listing-tools">
               <SearchInput value={search} onChange={setSearch} placeholder="Search model, brand, reg no…" />
-              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort bikes">
-                <option value="recommended">Recommended</option>
-                <option value="price-low">Price: low to high</option>
-                <option value="price-high">Price: high to low</option>
-                <option value="battery">Battery level</option>
-                <option value="range">Maximum range</option>
-                <option value="rating">Top rated</option>
-              </select>
+              {sortFilter}
+              {refreshButton}
               <button className="btn btn-ghost btn-sm mobile-filter-btn" onClick={() => setFilterOpen((v) => !v)}><Filter size={14} /> Filters {activeCount > 0 && `(${activeCount})`}</button>
             </div>
           </div>
@@ -175,7 +199,7 @@ export default function Bikes() {
             <>
               <div className="bike-grid">{visible.map((bike, i) => (
                 <div className="reveal" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }} key={bike.id}>
-                  <BikeCard bike={bike} compareActive={compareIds.includes(bike.id)} onCompare={toggleCompare} compact />
+                  <BikeCard fleet={bikes} bike={bike} compareActive={compareIds.includes(bike.id)} onCompare={toggleCompare} compact />
                 </div>
               ))}</div>
               {pages > 1 && (
@@ -191,13 +215,13 @@ export default function Bikes() {
           )}
           <div className="info-strip" style={{ marginTop: 18 }}>
             <Route size={15} />
-            <span><b>Unlimited kilometres on every plan.</b> Battery percentage and availability shown above are live demo values from local storage. Rental prices exclude a refundable ₹1,500 security deposit.</span>
+            <span><b>Live fleet details.</b> Review the estimated rental and security deposit before booking.</span>
           </div>
           <div className="grid-3" style={{ marginTop: 16 }}>
             {[
-              { icon: BatteryCharging, title: "Battery health verified", text: "Every pack is tested before handover." },
-              { icon: MapPin, title: "Seven hubs, no range anxiety", text: "Swap packs across Hyderabad." },
-              { icon: BikeIcon, title: "Free cancellation window", text: "Cancel eligible trips before pickup." },
+              { icon: BatteryCharging, title: "Battery information", text: "Check the reported charge and range." },
+              { icon: MapPin, title: "Pickup hubs", text: "Filter the fleet by hub ID and area." },
+              { icon: BikeIcon, title: "Availability", text: "Availability is checked again before booking." },
             ].map((c) => (
               <div className="card card-pad" key={c.title}><div className="row"><span className="feature-icon" style={{ margin: 0, width: 34, height: 34 }}><c.icon size={16} /></span><div><strong style={{ fontSize: 11.5 }}>{c.title}</strong><p className="muted tiny">{c.text}</p></div></div></div>
             ))}
@@ -211,22 +235,14 @@ export default function Bikes() {
 }
 
 export function ExploreBikesEmbedded() {
-  const { db } = useApp();
-  const [search, setSearch] = useState("");
+  const { bikes, notice, refreshButton, search, setSearch, area, setArea, hubs, categories, allAreas,
+    list: matches, availableOnly, setAvailableOnly, hubFilter, sortFilter, priceFilter, batteryFilter, reset } = useBikeFilters();
   const [category, setCategory] = useState("All");
-  const [area, setArea] = useState("All");
-  const [availableOnly, setAvailableOnly] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const { toast } = useApp();
 
-  const list = db.bikes.filter((b) => {
-    if (search && !`${b.name} ${b.brand} ${b.regNo} ${b.area}`.toLowerCase().includes(search.toLowerCase())) return false;
-    if (category !== "All" && b.category !== category) return false;
-    if (area !== "All" && b.area !== area) return false;
-    if (availableOnly && b.status !== "Available") return false;
-    return true;
-  });
+  const list = matches.filter(b => category === "All" || b.category === category);
 
   const toggleCompare = (id: string) => {
     if (compareIds.includes(id)) { setCompareIds(compareIds.filter((i) => i !== id)); return; }
@@ -234,10 +250,11 @@ export function ExploreBikesEmbedded() {
     setCompareIds([...compareIds, id]);
   };
 
+  if (notice) return notice;
   return (
     <>
       <div className="toolbar">
-        <div className="toolbar-left">
+        <div className="toolbar-left" style={{ flexWrap: "wrap", maxWidth: "100%" }}>
           <SearchInput value={search} onChange={setSearch} placeholder="Search bikes…" />
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
             <option value="All">All categories</option>
@@ -245,17 +262,17 @@ export function ExploreBikesEmbedded() {
           </select>
           <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area">
             <option value="All">All areas</option>
-            {allAreasStatic(db.bikes).map((a) => <option key={a} value={a}>{a}</option>)}
+            {allAreas.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
+          {hubFilter}{sortFilter}{refreshButton}
           <button className={`btn btn-sm ${availableOnly ? "btn-secondary" : "btn-ghost"}`} onClick={() => setAvailableOnly((v) => !v)}><Zap size={13} /> Available only</button>
         </div>
-        <span className="muted tiny">{list.length} bikes · {db.hubs.length} hubs</span>
+        <span className="muted tiny">{list.length} bikes · {hubs.length} hubs</span>
       </div>
-      {list.length ? <div className="dashboard-bike-grid">{list.map((b) => <BikeCard key={b.id} bike={b} compareActive={compareIds.includes(b.id)} onCompare={toggleCompare} compact />)}</div> : <div className="empty-grid"><EmptyState title="No matching bikes" message="Adjust your search or category filter." icon={BikeIcon} action={<button className="btn btn-ghost btn-sm" onClick={() => { setSearch(""); setCategory("All"); setArea("All"); setAvailableOnly(false); }}>Reset filters</button>} /></div>}
-      <CompareBar bikes={db.bikes.filter((b) => compareIds.includes(b.id))} onClear={() => setCompareIds([])} onCompare={() => setCompareOpen(true)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
-      <CompareModal bikes={db.bikes.filter((b) => compareIds.includes(b.id))} open={compareOpen} onClose={() => setCompareOpen(false)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
+      <div className="grid-2">{priceFilter}{batteryFilter}</div>
+      {list.length ? <div className="dashboard-bike-grid">{list.map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compareActive={compareIds.includes(b.id)} onCompare={toggleCompare} compact />)}</div> : <div className="empty-grid"><EmptyState title="No matching bikes" message="Adjust your search or category filter." icon={BikeIcon} action={<button className="btn btn-ghost btn-sm" onClick={() => { reset(); setCategory("All"); }}>Reset filters</button>} /></div>}
+      <CompareBar bikes={bikes.filter((b) => compareIds.includes(b.id))} onClear={() => setCompareIds([])} onCompare={() => setCompareOpen(true)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
+      <CompareModal bikes={bikes.filter((b) => compareIds.includes(b.id))} open={compareOpen} onClose={() => setCompareOpen(false)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
     </>
   );
 }
-
-const allAreasStatic = (bikes: Bike[]) => [...new Set(bikes.map((b) => b.area))];

@@ -105,6 +105,15 @@ function expiry(token: string) {
   return invalid();
 }
 
+export async function getDeliveryDashboard(token: string, id: string) {
+  const dashboard = await request<DeliveryDashboard>("/dashboard", token);
+  checkProfile(dashboard?.profile, id);
+  if (![dashboard.assignedCount, dashboard.activeCount, dashboard.completedCount, dashboard.cancelledCount]
+    .every(Number.isInteger)) invalid();
+  checkRequests(dashboard.activeRequests, id);
+  return dashboard;
+}
+
 export async function loginDeliveryPerson({ emailOrPhone, password }: DeliveryLoginRequest) {
   const auth = await request<DeliveryAuthResponse>("/auth/login", undefined, { emailOrPhone, password });
   if (typeof auth?.token !== "string" || !auth.token || !auth.driver?.id) invalid();
@@ -115,13 +124,9 @@ export async function loginDeliveryPerson({ emailOrPhone, password }: DeliveryLo
   if (expiresAt <= Date.now()) throw new Error("Session expired. Sign in again.");
   const [profile, dashboard] = await Promise.all([
     request<DeliveryProfile>("/profile", token),
-    request<DeliveryDashboard>("/dashboard", token),
+    getDeliveryDashboard(token, driver.id),
   ]);
   checkProfile(profile, driver.id);
-  checkProfile(dashboard?.profile, driver.id);
-  if (![dashboard.assignedCount, dashboard.activeCount, dashboard.completedCount, dashboard.cancelledCount]
-    .every(Number.isInteger)) invalid();
-  checkRequests(dashboard.activeRequests, driver.id);
   if (expiresAt <= Date.now()) throw new Error("Session expired. Sign in again.");
   return { token, expiresAt, profile, dashboard };
 }

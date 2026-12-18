@@ -1,10 +1,22 @@
-import { getDeliveryRequests, loginDeliveryPerson, type DeliveryRequest } from "../services/deliveryApi";
+import { useMatch } from "react-router-dom";
+import { readAdminBootstrap } from "../services/adminApi";
+import { useAdminFleet } from "./useAdminFleet";
+import type { AdminBootstrapResponse, CreateSwapTaskRequest } from "../services/adminApi";
+import { useAdminComplaints, useAdminRequests } from "./useAdminSupport";
+import { loginCustomer } from "../services/customerApi";
+import { getDeliveryDashboard, getDeliveryRequests, loginDeliveryPerson, type DeliveryRequest } from "../services/deliveryApi";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  seedData, planRate, type Bike, type Booking, type Customer, type DB,
-  type Hub, type Offer, type Role, type Session, type Settings,
+  seedData, type Customer, type DB,
+  type Role, type Session,
 } from "../data/seed";
-import { adminApi, ApiError, clearAuthToken, getAuthToken, setAuthToken } from "../services/adminApi";
+interface AttendanceState {
+  rows: AdminAttendanceRecord[];
+  loading: boolean;
+  error?: string;
+}
+
+import { type AdminAttendanceRecord, type AdminTask, type AdminTaskStatus, type RiderDutyStatus, type CreateAdminRiderRequest, type AdminRider, type CreateAdminCustomerRequest, type UpdateAdminCustomerRequest, type AdminDashboardOverviewResponse, adminApi, getAdminDashboardOverview, subscribeAdminOverview, TOKEN_KEY, ApiError, clearAuthToken, getAuthToken, setAuthToken } from "../services/adminApi";
 
 type DeliverySession = Awaited<ReturnType<typeof loginDeliveryPerson>>;
 
@@ -16,21 +28,34 @@ export const DEMO_OTP = "123456";
 type ToastKind = "success" | "error" | "info" | "warning";
 export interface Toast { id: number; kind: ToastKind; title: string; message?: string }
 
-interface BookingInput {
-  bikeId: string;
-  plan: Booking["plan"];
-  startDate: string;
-  quantity: number;
-  fulfilment: Booking["fulfilment"];
-  address: string;
-  hubId: string;
-  deliveryFee: number;
-  promo?: string;
+
+interface BootstrapState {
+  loading: boolean;
+  initialized: boolean;
+  error?: string;
+  missing: string[];
+  notifications?: AdminBootstrapResponse["notifications"];
 }
 
-type NoticeAudience = "all" | "customer" | "delivery" | "admin";
+interface AdminOverviewState {
+  data: AdminDashboardOverviewResponse | null;
+  loading: boolean;
+  refreshing: boolean;
+  error?: string;
+  updatedAt?: number;
+  stale: boolean;
+}
+
+const initialOverview: AdminOverviewState = { data: null, loading: false, refreshing: false, stale: false };
+
+const initialBootstrap: BootstrapState = { loading: true, initialized: false, missing: [] };
+const sharedSections = ["hubs", "parts", "inspections", "repairs", "offers", "membershipPlans", "admins", "reports", "settings"] as const;
 
 interface AppContextValue {
+  syncAdminSection: (key: "hubs" | "inspections" | "repairs" | "parts", rows: readonly unknown[]) => void;
+  adminBootstrap: BootstrapState & { refresh: () => Promise<void> };
+  adminOverview: AdminOverviewState & { refresh: () => Promise<void> };
+  adminFleet: ReturnType<typeof useAdminFleet>;
   db: DB;
   setDb: React.Dispatch<React.SetStateAction<DB>>;
   session: Session | null;
@@ -41,51 +66,38 @@ interface AppContextValue {
   toasts: Toast[];
   toast: (kind: ToastKind, title: string, message?: string) => void;
   dismissToast: (id: number) => void;
-  login: (role: Role, phone: string, password?: string, name?: string) => { ok: boolean; error?: string; role?: Role };
-  loginWithBackend: (role: Role, phone: string, password?: string, name?: string) => Promise<{ ok: boolean; error?: string; role?: Role }>;
-  register: (input: { name: string; phone: string; email: string; area: string }) => { ok: boolean; error?: string };
+  loginWithBackend: (role: Role, identity: string, password?: string, name?: string, signal?: AbortSignal) => Promise<{ ok: boolean; message?: string; error?: string; role?: Role }>;
   logout: () => void;
-  refreshAdminData: () => Promise<void>;
-  createBooking: (input: BookingInput) => { ok: boolean; error?: string; id?: string; otp?: string };
-  cancelBooking: (id: string) => void;
-  completeReturn: (id: string) => void;
+  adminPayments: { loading: boolean; error?: string; updatedAt?: number };
+  adminRequests: ReturnType<typeof useAdminRequests>;
+  adminComplaints: ReturnType<typeof useAdminComplaints>;
+  adminBookings: { loading: boolean; error?: string };
+  adminCustomers: { loading: boolean; error?: string; related: boolean; saving: boolean };
+  refreshAdminData: () => Promise<DB['payments'] | void>;
   payBooking: (bookingId: string) => void;
-  markPaymentPaid: (paymentId: string) => void;
-  refundPayment: (paymentId: string) => void;
   extendBooking: (id: string, days: number) => void;
-  addComplaint: (input: { subject: string; category: string; priority: string; description: string; customer?: string; bikeName?: string }) => void;
-  addRequest: (input: { type: string; detail: string }) => void;
-  updateRequest: (id: string, status: "Approved" | "Declined") => void;
-  reviewComplaint: (id: string) => void;
-  resolveComplaint: (id: string) => void;
   submitKyc: (docType: string, fileName: string) => void;
-  approveKyc: (customerId: string, approve: boolean) => void;
+  approveKyc: (customerId: string, approve: boolean) => Promise<boolean>;
+  syncAdminKyc: (rows: Customer[]) => void;
   setMembership: (plan: string) => void;
-  assignMembership: (customerId: string, plan: string) => void;
-  createOffer: (offer: Omit<Offer, "id">) => void;
-  toggleOffer: (id: string) => void;
   addInspection: (input: { bikeId: string; score: number; notes: string; status: "Passed" | "Needs attention" | "Failed" }) => void;
   addRepair: (input: { bikeId: string; issue: string; severity: string; cost: number }) => void;
   updateRepair: (id: string, status: "Reported" | "In repair" | "Quality check" | "Resolved") => void;
   updateTask: (id: string, status: "Accepted" | "In progress" | "Completed" | "Pending") => void;
-  createSwapTask: (bikeId: string, notes?: string) => void;
+  adminAttendance: AttendanceState & { refresh: () => Promise<void> };
+  adminTasks: {
+    rows: AdminTask[]; loading: boolean; error?: string; saving: boolean;
+    refresh: () => Promise<void>;
+    update: (id: string, status: AdminTaskStatus) => Promise<boolean>;
+    createSwap: (input: CreateSwapTaskRequest) => Promise<boolean>;
+  };
   updatePartStock: (id: string, delta: number) => void;
-  restockPart: (id: string, quantity?: number) => void;
-  addPart: (input: { name: string; category: string; sku: string; stock: number; reorder: number; price: number; supplier: string }) => void;
-  saveBike: (bike: Bike) => void;
-  updateBikeStatus: (id: string, status: Bike["status"]) => void;
-  chargeBike: (id: string) => void;
-  deleteBike: (id: string) => { ok: boolean; error?: string };
-  updateHub: (id: string, patch: Partial<Hub>) => void;
-  rebalanceHub: (id: string) => void;
-  addCustomer: (input: { name: string; phone: string; email: string; area: string }) => void;
-  updateCustomer: (id: string, patch: Partial<Customer>) => void;
-  inviteRider: (input: { name: string; phone: string; zone: string; vehicle?: string }) => void;
-  toggleRiderStatus: (id: string) => void;
-  markNotification: (id: string) => void;
-  markAllRead: () => void;
-  sendNotice: (input: { title: string; body: string; audience: NoticeAudience }) => void;
-  updateSettings: (patch: Partial<Settings>) => void;
+  addCustomer: (input: CreateAdminCustomerRequest) => Promise<boolean>;
+  updateAdminCustomer: (id: string, patch: UpdateAdminCustomerRequest) => Promise<boolean>;
+  updateCustomer: (id: string, patch: Partial<Customer>) => Promise<boolean>;
+  adminRiders: { rows: AdminRider[]; loading: boolean; error?: string; saving: boolean; refresh: () => Promise<void> };
+  inviteRider: (input: CreateAdminRiderRequest) => Promise<boolean>;
+  changeRiderStatus: (id: string, status: RiderDutyStatus) => Promise<boolean>;
   exportAdminData: () => Promise<DB>;
   resetDemo: () => void;
   online: boolean;
@@ -131,11 +143,89 @@ const initialTheme = (): "light" | "dark" => {
 const rolePath: Record<Role, string> = { customer: "/customer", delivery: "/delivery", admin: "/admin" };
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [db, setDb] = useState<DB>(loadDb);
+  const [localDb, setLocalDb] = useState<DB>(loadDb);
+  const [adminPayments, setPaymentState] = useState<AppContextValue["adminPayments"]>({loading:true});
+  const [adminBookings, setBookingState] = useState<{loading: boolean; error?: string}>({loading:true});
+  const [adminDb, setAdminDb] = useState<DB | null>(null);
+  const [attendance, setAttendance] = useState<AttendanceState>({ rows:[], loading:true });
+  const attendanceRequest = useRef<AbortController | null>(null);
+  const [taskList, setTaskList] = useState<{ rows: AdminTask[]; loading: boolean; error?: string }>({ rows: [], loading: true });
+  const [savingTask, setSavingTask] = useState(false);
+  const taskRequest = useRef<AbortController | null>(null);
+  const taskWrite = useRef(false);
+  const [riderList, setRiderList] = useState<{ rows: AdminRider[]; loading: boolean; error?: string }>({ rows: [], loading: true });
+  const [savingRider, setSavingRider] = useState(false);
+  const riderRequest = useRef<AbortController | null>(null);
+  const riderWrite = useRef(false);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [related, setRelated] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const writing = useRef(false);
   const [session, setSession] = useState<Session | null>(() => {
     const saved = readSession();
+    if (saved && !getAuthToken()) return null;
     return saved?.role === "delivery" ? null : saved;
   });
+  const onAdminRoute = !!useMatch("/admin/*");
+  const isAdmin = session?.role === "admin" && onAdminRoute;
+  const bootstrapRequest = useRef<AbortController | null>(null);
+  const [bootstrapState, setBootstrapState] = useState<BootstrapState>(initialBootstrap);
+  const [overviewState, setOverviewState] = useState<AdminOverviewState>(initialOverview);
+  const overviewRequest = useRef<AbortController | null>(null);
+  const initialized = useRef(false);
+  const adminFleet = useAdminFleet(isAdmin ? session.userId : undefined);
+  const refreshBikes = adminFleet.refresh;
+  const initializeFleet = adminFleet.initialize;
+  const emptyAdminDb = useMemo<DB>(() => {
+    const empty = seedData();
+    for (const value of Object.values(empty)) if (Array.isArray(value)) value.length = 0;
+    return empty;
+  }, []);
+  const latest = useRef({ db: adminDb ?? emptyAdminDb, fleet: adminFleet.revision, bikes: adminFleet.rows });
+  useEffect(() => {
+    latest.current = { db: adminDb ?? emptyAdminDb, fleet: adminFleet.revision, bikes: adminFleet.rows };
+  }, [adminDb, emptyAdminDb, adminFleet.revision, adminFleet.rows]);
+  const adminRequests = useAdminRequests(isAdmin ? session?.userId : undefined);
+  const adminComplaints = useAdminComplaints(isAdmin ? session?.userId : undefined);
+  const { request: supportRequest, loadRows: loadRequests } = adminRequests;
+  const { request: complaintRequest, loadRows: loadComplaints } = adminComplaints;
+  const db = useMemo(() => {
+    if (!isAdmin) return { ...localDb, notifications: [] };
+    const source = adminDb ?? emptyAdminDb;
+    // The refund endpoint updates the payment row only. A deposit refund
+    // must never turn a paid rental into a refunded booking.
+    const paid = new Set<string>();
+    const refunded = new Set<string>();
+    for (const p of source.payments) {
+      if (p.type !== "Rental") continue;
+      if (p.status === "Paid") paid.add(p.bookingId);
+      if (p.status === "Refunded") refunded.add(p.bookingId);
+    }
+    const bookings = source.bookings.map(b =>
+      b.paymentStatus === "Paid" && refunded.has(b.id) && !paid.has(b.id)
+        ? { ...b, paymentStatus: "Refunded" } : b);
+    return { ...source, bikes: adminFleet.rows, bookings, customers, requests: adminRequests.rows, complaints: adminComplaints.rows };
+  }, [adminFleet.rows, isAdmin, adminDb, emptyAdminDb, localDb, customers, adminComplaints.rows, adminRequests.rows]);
+  const setDb = useCallback<React.Dispatch<React.SetStateAction<DB>>>(action => {
+    if (!isAdmin) return setLocalDb(action);
+    setAdminDb(prev => typeof action === "function" ? action(prev ?? emptyAdminDb) : action);
+  }, [isAdmin, emptyAdminDb]);
+  const syncAdminSection = useCallback<AppContextValue["syncAdminSection"]>((key, rows) => {
+    if (!isAdmin) return;
+    let data: AdminBootstrapResponse;
+    try {
+      data = readAdminBootstrap({ [key]: rows });
+    } catch {
+      // A partial detail response cannot replace the last complete shared list.
+      return;
+    }
+    setAdminDb(prev => ({ ...(prev ?? emptyAdminDb), [key]: data[key] }));
+    setBootstrapState(prev => prev.missing.includes(key)
+      ? { ...prev, missing: prev.missing.filter(section => section !== key) } : prev);
+  }, [isAdmin, emptyAdminDb]);
   const [deliverySession, setDeliverySession] = useState<DeliverySession | null>(null);
   const loginAttempt = useRef(0);
   const [theme, setTheme] = useState<"light" | "dark">(initialTheme);
@@ -146,11 +236,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      localStorage.setItem(DB_KEY, JSON.stringify(localDb, (key, value) => key === "documents" ? [] : value));
     } catch {
       /* storage may be full */
     }
-  }, [db]);
+  }, [localDb]);
 
   useEffect(() => {
     localStorage.setItem(THEME_KEY, theme);
@@ -194,87 +284,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [session],
   );
 
-  const runAdminSync = useCallback(
-    async (task: () => Promise<void>, onApiError?: () => void) => {
-      if (!isAdminConnected()) return;
-      try {
-        await task();
-      } catch (err) {
-        if (err instanceof ApiError) {
-          onApiError?.();
-          toast("error", "API error", err.message);
-        } else {
-          toast("warning", "Backend unreachable", "Changes saved locally; start the API server to persist to SQL.");
-        }
-      }
-    },
-    [isAdminConnected, toast],
-  );
-
-  const refreshAdminData = useCallback(async () => {
-    if (!getAuthToken()) return;
-    try {
-      const remoteDb = await adminApi.getBootstrap();
-      setDb(remoteDb);
-    } catch {
-      /* keep local cache if backend is offline */
-    }
-  }, []);
-
-  useEffect(() => {
-    if (session?.role === "admin" && getAuthToken()) {
-      void refreshAdminData();
-    }
-  }, [session?.role, refreshAdminData]);
-
-  const notify = useCallback((title: string, body: string, audience: NoticeAudience = "all", type: "Rental" | "Payment" | "System" | "Offer" = "System") => {
-    setDb((prev) => ({
-      ...prev,
-      notifications: [{ id: `NT-${Date.now()}`, title, body, type, time: "Just now", read: false, audience }, ...prev.notifications],
-    }));
-  }, []);
-
   const toggleTheme = useCallback(() => setTheme((t) => (t === "light" ? "dark" : "light")), []);
 
-  const login = useCallback(
-    (role: Role, phoneInput: string, password?: string, nameInput?: string) => {
-      const phone = phoneInput.replace(/\s+/g, "");
-      if (role === "admin") {
-        const admin = db.admins.find((a) => a.phone === phone);
-        if (!admin) return { ok: false, error: "No admin account found for this number. Use a demo account." };
-        if (password !== admin.password) return { ok: false, error: "Incorrect password. Demo password: admin123" };
-        setSession({ role, userId: admin.id, name: admin.name, phone: admin.phone, email: admin.email });
-        return { ok: true, role };
-      }
-      if (role === "delivery") return { ok: false, error: "Delivery requires online sign-in." };
-      let customer = db.customers.find((c) => c.phone === phone);
-      if (!customer) {
-        customer = {
-          id: `C-${String(db.customers.length + 1).padStart(3, "0")}`,
-          name: nameInput?.trim() || "New Rider",
-          phone,
-          email: "rider@example.in",
-          area: "Hyderabad",
-          joined: new Date().toISOString().slice(0, 10),
-          kycStatus: "Pending",
-          membership: "None",
-          trips: 0,
-          spend: 0,
-          status: "Active",
-          documents: [],
-        };
-        const newCustomer = customer;
-        setDb((prev) => ({ ...prev, customers: [newCustomer, ...prev.customers] }));
-      }
-      setSession({ role, userId: customer.id, name: customer.name, phone: customer.phone, email: customer.email });
-      return { ok: true, role };
-    },
-    [db],
-  );
-
   const loginWithBackend = useCallback(
-    async (role: Role, phoneInput: string, password?: string, nameInput?: string) => {
+    async (role: Role, phoneInput: string, password?: string, nameInput?: string, signal?: AbortSignal) => {
       const attempt = ++loginAttempt.current;
+      if (role === "customer") {
+        try {
+          const result = await loginCustomer({ email: phoneInput.trim(), password: password ?? "" }, signal);
+          if (attempt !== loginAttempt.current || signal?.aborted) return { ok: false, error: "Sign-in cancelled." };
+          setAuthToken(result.token);
+          if (getAuthToken() !== result.token) return { ok: false, error: "Allow browser storage to sign in." };
+          setDeliverySession(null);
+          setSession(result.session);
+          return { ok: true, role, message: result.message };
+        } catch (err) {
+          return { ok: false, error: err instanceof TypeError ? "Could not reach the sign-in service. Check the network, CORS or API tunnel." :
+            err instanceof Error ? err.message : "Unable to sign in." };
+        }
+      }
       if (role === "delivery") {
         try {
           const result = await loginDeliveryPerson({ emailOrPhone: phoneInput.trim(), password: password ?? "" });
@@ -295,64 +323,274 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: res.error || "Unable to sign in." };
         }
         if (attempt !== loginAttempt.current || res.session.role !== role) return { ok: false, error: "Session mismatch." };
-        if (res.token) setAuthToken(res.token);
-        else clearAuthToken();
+        if (!res.token) return { ok: false, error: "Administrator token missing." };
+        setAuthToken(res.token);
+        if (getAuthToken() !== res.token) return { ok: false, error: "Allow browser storage to sign in." };
         setSession(res.session);
-        if (role === "admin") {
-          const remoteDb = await adminApi.getBootstrap();
-          setDb(remoteDb);
-        }
         return { ok: true, role };
       } catch (err) {
         if (err instanceof ApiError) {
           return { ok: false, error: err.message };
         }
-        clearAuthToken();
-        return login(role, phoneInput, password, nameInput);
+        return { ok: false, error: "Could not reach the administrator sign-in service." };
       }
     },
-    [login],
-  );
-
-  const register = useCallback(
-    (input: { name: string; phone: string; email: string; area: string }) => {
-      const phone = input.phone.replace(/\s+/g, "");
-      if (db.customers.some((c) => c.phone === phone)) return { ok: false, error: "This phone number is already registered. Please sign in." };
-      const customer: Customer = {
-        id: `C-${String(db.customers.length + 1).padStart(3, "0")}`,
-        name: input.name,
-        phone,
-        email: input.email,
-        area: input.area,
-        joined: new Date().toISOString().slice(0, 10),
-        kycStatus: "Pending",
-        membership: "None",
-        trips: 0,
-        spend: 0,
-        status: "Active",
-        documents: [],
-      };
-      setDb((prev) => ({ ...prev, customers: [customer, ...prev.customers] }));
-      const attempt = ++loginAttempt.current;
-      clearAuthToken();
-      setSession({ role: "customer", userId: customer.id, name: customer.name, phone: customer.phone, email: customer.email });
-      notify("Welcome to EV Rental Hub", `${customer.name}, your rider account is ready. Complete KYC to unlock bookings.`, "customer");
-      void adminApi.register(input).then(res => {
-        if (attempt !== loginAttempt.current || !res.ok || !res.token || res.session?.role !== "customer") return;
-        setAuthToken(res.token);
-        setSession(res.session);
-      }).catch(() => undefined);
-      return { ok: true };
-    },
-    [db, notify],
+    [],
   );
 
   const logout = useCallback(() => {
     ++loginAttempt.current;
+    bootstrapRequest.current?.abort();
+    bootstrapRequest.current = null;
+    initialized.current = false;
+    setBootstrapState(initialBootstrap);
+    overviewRequest.current?.abort();
+    overviewRequest.current = null;
+    setOverviewState(initialOverview);
+    taskRequest.current?.abort();
+    attendanceRequest.current?.abort();
+    setAttendance({ rows:[], loading:true });
+    setTaskList({ rows: [], loading: true });
+    riderRequest.current?.abort();
+    setRiderList({ rows: [], loading: true });
+    request.current?.abort();
+    setCustomers([]);
+    setAdminDb(null);
+    setPaymentState({ loading: true });
+    setBookingState({ loading: true });
+    setLoading(true);
+    setRelated(false);
+    setError(undefined);
     setDeliverySession(null);
     clearAuthToken();
     setSession(null);
   }, []);
+
+  useEffect(() => {
+    if (!adminComplaints.expired && !adminRequests.expired) return;
+    logout();
+    toast("warning", "Session expired", "Sign in again to view support records.");
+  }, [adminComplaints.expired, adminRequests.expired, logout, toast]);
+
+  useEffect(() => {
+    if (adminFleet.expired) {
+      logout();
+      toast("warning", "Session expired", "Sign in again to view bikes.");
+    }
+  }, [adminFleet.expired, logout, toast]);
+
+  const refreshAdminOverview = useCallback(async () => {
+    if (!isAdmin || overviewRequest.current) return;
+    const token = getAuthToken();
+    if (!token) return logout();
+    const controller = new AbortController();
+    overviewRequest.current = controller;
+    const active = () => !controller.signal.aborted && token === getAuthToken();
+    setOverviewState(prev => prev.data
+      ? { ...prev, refreshing: true, error: undefined }
+      : { ...prev, loading: true, error: undefined });
+    try {
+      const data = await getAdminDashboardOverview(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]));
+      if (!active()) return;
+      setOverviewState({ data, loading: false, refreshing: false, error: undefined, updatedAt: Date.now(), stale: false });
+    } catch (err) {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("warning", "Session expired", "Sign in again to view the dashboard.");
+        return;
+      }
+      const message = err instanceof ApiError && err.message.includes("ERR_NGROK_") ? err.message
+        : err instanceof ApiError && err.status === 400 ? "The dashboard request was invalid (400)."
+        : err instanceof ApiError && err.status === 403 ? "Access denied. Administrator access is required (403)."
+        : err instanceof ApiError && err.status === 404 ? "Dashboard overview endpoint not found (404)."
+        : err instanceof ApiError && err.status >= 500 ? "Dashboard overview service error (" + err.status + "). Try again later."
+        : err instanceof ApiError ? "Unable to load the dashboard overview (" + err.status + ")."
+        : err instanceof TypeError ? "Cannot reach the dashboard overview. Check the network, CORS settings or API tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "The dashboard overview request timed out."
+        : err instanceof Error ? err.message : "Dashboard overview unavailable.";
+      setOverviewState(prev => ({
+        ...prev, loading: false, refreshing: false, error: message,
+        data: prev.data, stale: Boolean(prev.data),
+      }));
+    } finally {
+      if (overviewRequest.current === controller) overviewRequest.current = null;
+    }
+  }, [isAdmin, logout, toast]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const token = getAuthToken();
+    return subscribeAdminOverview(data => {
+      if (token !== getAuthToken()) return;
+      setOverviewState({ data, loading: false, refreshing: false, error: undefined, updatedAt: Date.now(), stale: false });
+    });
+  }, [isAdmin, session?.userId]);
+
+  const loadAdminData = useCallback(async (snapshot?: AdminBootstrapResponse, skipFleet = false) => {
+    if (!isAdmin) return;
+    const token = getAuthToken();
+    if (!token) return logout();
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const active = () => !controller.signal.aborted && token === getAuthToken();
+    const expire = () => {
+      if (!active()) return;
+      logout();
+      toast("warning", "Session expired", "Sign in as an administrator.");
+    };
+    setLoading(true);
+    setError(undefined);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+    setPaymentState({ loading: true });
+    setBookingState({ loading: true });
+    const payments = (snapshot?.payments ? Promise.resolve(snapshot.payments) : adminApi.getAdminPayments(signal)).then(rows => {
+      if (!active()) return;
+      setAdminDb(prev => ({ ...(prev ?? emptyAdminDb), payments: rows }));
+      setPaymentState({ loading: false, updatedAt: Date.now() });
+      return rows;
+    }).catch(err => {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 401) return expire();
+      const message = err instanceof ApiError && err.message.includes("ERR_NGROK_") ? err.message
+        : err instanceof ApiError && err.status === 403 ? "Administrator access is required to view payments."
+        : err instanceof ApiError && err.status === 404 ? "Payments endpoint not found (404)."
+        : err instanceof ApiError && err.status >= 500 ? "Payment service unavailable. Please retry."
+        : err instanceof ApiError ? "Unable to load payments (" + err.status + ")."
+        : err instanceof TypeError ? "Cannot reach payments. Check your network, CORS settings or tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "Payment request timed out."
+        : err instanceof Error ? err.message : "Payment data unavailable.";
+      if (err instanceof ApiError && err.status === 403) setAdminDb(prev => prev && ({ ...prev, payments: [] }));
+      setPaymentState({ loading: false, error: message });
+    });
+    const bookings = (snapshot?.bookings ? Promise.resolve(snapshot.bookings) : adminApi.getAdminBookings(signal)).then(rows => {
+      if (!active()) return;
+      setAdminDb(prev => ({ ...(prev ?? emptyAdminDb), bookings: rows }));
+      setBookingState({ loading: false });
+    }).catch(err => {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 401) return expire();
+      const message = err instanceof ApiError && err.message.includes("ERR_NGROK_") ? err.message
+        : err instanceof ApiError && err.status === 403 ? "Administrator access is required."
+        : err instanceof ApiError && err.status === 404 ? "Bookings endpoint not found (404)."
+        : err instanceof ApiError && err.status >= 500 ? "The booking service is unavailable. Please retry."
+        : err instanceof TypeError ? "Cannot reach bookings. Check the network, CORS settings or tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "The bookings request timed out."
+        : err instanceof Error ? err.message : "Bookings unavailable.";
+      if (err instanceof ApiError && err.status === 403) setAdminDb(prev => prev && ({ ...prev, bookings: [] }));
+      setBookingState({ loading: false, error: message });
+    });
+    const fleetRequest = skipFleet ? undefined : snapshot?.bikes ? initializeFleet(snapshot.bikes) : refreshBikes();
+    try {
+      const rows = snapshot?.customers ?? await adminApi.getAdminCustomers(signal);
+      if (active()) setCustomers(rows);
+    } catch (err) {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 401) return expire();
+      if (err instanceof ApiError && err.status === 403) setCustomers([]);
+      setError(signal.aborted ? "Customer request timed out." : err instanceof TypeError
+        ? "Cannot reach the backend. Check your connection, CORS or ngrok tunnel."
+        : err instanceof Error ? err.message : "Customer list unavailable.");
+    } finally {
+      if (active()) setLoading(false);
+    }
+    const [, latestPayments] = await Promise.all([bookings, payments, fleetRequest]);
+    void refreshAdminOverview();
+    if (active()) return latestPayments;
+  }, [isAdmin, logout, toast, emptyAdminDb, refreshBikes, initializeFleet, refreshAdminOverview]);
+  const refreshAdminData = useCallback(() => loadAdminData(), [loadAdminData]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminDb(null);
+      setCustomers([]);
+      setRelated(false);
+      setLoading(true);
+      return;
+    }
+    const token = getAuthToken();
+    let expiry: number | undefined;
+    // The API verifies the signature. This timer only removes expired data from an idle tab.
+    try {
+      const payload = token?.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/");
+      const remaining = payload ? JSON.parse(atob(payload)).exp * 1000 - Date.now() : NaN;
+      if (Number.isFinite(remaining) && remaining < 2147483647) {
+        expiry = window.setTimeout(() => {
+          if (getAuthToken() !== token) return;
+          logout();
+          toast("warning", "Session expired", "Sign in as an administrator.");
+        }, Math.max(0, remaining));
+      }
+    } catch { /* Other token formats rely on the server's 401 response. */ }
+    const changed = (e: StorageEvent) => {
+      if (e.key === TOKEN_KEY || e.key == null) window.location.reload();
+    };
+    window.addEventListener("storage", changed);
+    return () => {
+      clearTimeout(expiry);
+      request.current?.abort();
+      window.removeEventListener("storage", changed);
+    };
+  }, [isAdmin, session?.userId, logout, toast]);
+
+  const saveCustomer = useCallback(async (operation: () => Promise<Customer>, id?: string, operationType?: "patch" | "kyc") => {
+    const token = getAuthToken();
+    if (!isAdmin || writing.current) return false;
+    if (!token) {
+      logout();
+      toast("warning", "Session expired", "Sign in as an administrator.");
+      return false;
+    }
+    writing.current = true;
+    setSaving(true);
+    try {
+      const row = await operation();
+      if (token !== getAuthToken()) return false;
+      if (!row?.id || (id && row.id !== id)) throw new Error("Customer update was not confirmed.");
+      if (operationType === "kyc") toast("success", "KYC " + row.kycStatus, row.id);
+      else toast("success", id ? "Customer saved" : "Customer added", row.id);
+      void refreshAdminData();
+      return true;
+    } catch (err) {
+      if (token !== getAuthToken()) return false;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("warning", "Session expired", err.message);
+        return false;
+      }
+      if (!id) {
+        // A lost response can follow a committed insert. Re-read before allowing another POST.
+        const uncertain = !(err instanceof ApiError) || err.status >= 500 || err.status < 400 || err.status === 408;
+        if (uncertain || err.status === 409) void refreshAdminData();
+        const message = err instanceof Error && err.name === "TimeoutError" ? "Customer creation timed out."
+          : err instanceof TypeError ? "Cannot reach the backend. Check your connection, CORS or ngrok tunnel."
+          : err instanceof Error ? err.message : "Customer creation failed.";
+        throw new Error(uncertain ? message + " Check the refreshed list before submitting again." : message);
+      }
+      if (operationType === "kyc") {
+        const message = err instanceof Error && err.name === "TimeoutError"
+          ? "KYC request timed out. Refresh the customer before deciding again."
+          : err instanceof TypeError ? "Cannot reach the API. Check the connection, CORS or ngrok tunnel."
+          : err instanceof Error ? err.message : "The KYC decision was not confirmed.";
+        toast("error", "KYC decision failed", message);
+        return false;
+      }
+      if (operationType === "patch") {
+        if (err instanceof ApiError && !err.message.includes("ERR_NGROK_") &&
+            [400, 403, 404, 409, 422, 429].includes(err.status)) throw err;
+        const reason = err instanceof Error && err.name === "TimeoutError" ? "Update timed out."
+          : err instanceof TypeError ? "Network or CORS error. Check the API tunnel."
+          : err instanceof Error ? err.message : "Update failed.";
+        throw new Error(reason + " Reload the customer to verify the saved values before trying again.");
+      }
+      toast("error", "Customer update failed", err instanceof Error ? err.message : "Check the connection.");
+      return false;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }, [isAdmin, logout, refreshAdminData, toast]);
 
   useEffect(() => {
     if (!deliverySession) return;
@@ -367,12 +605,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [deliverySession, session, logout, toast]);
 
+  // Only send an invalidation signal. Each dashboard reads with its own session.
+  useEffect(() => {
+    if (session?.role !== "customer" && session?.role !== "delivery") return;
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("evhub-bookings");
+    channel.onmessage = event => {
+      if (event.data === "payment" || event.data === "cancelled" || event.data === "returned") window.dispatchEvent(new Event(
+        session.role === "customer" ? "customer-billing-updated" : "delivery-bookings-updated"
+      ));
+    };
+    return () => channel.close();
+  }, [session?.role]);
+
+  const deliveryToken = deliverySession?.token;
+  const deliveryId = deliverySession?.profile.id;
+  useEffect(() => {
+    if (!deliveryToken || !deliveryId || session?.role !== "delivery") return;
+    let active = true;
+    let pending = false;
+    let refreshQueued = false;
+    let warned = false;
+    const refresh = async () => {
+      if (!active || document.hidden || !/^#\/delivery\/?$/.test(window.location.hash)) return;
+      if (pending) {
+        refreshQueued = true;
+        return;
+      }
+      pending = true;
+      try {
+        const dashboard = await getDeliveryDashboard(deliveryToken, deliveryId);
+        if (active) setDeliverySession(prev => prev?.token === deliveryToken
+          ? { ...prev, dashboard, profile: dashboard.profile } : prev);
+        warned = false;
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && [401,403].includes(err.status)) logout();
+        if (!warned) toast("warning", "Delivery dashboard refresh failed", err instanceof Error ? err.message : "Try again later.");
+        warned = true;
+      } finally {
+        pending = false;
+        // A cancellation may have arrived while the previous snapshot was in flight.
+        if (refreshQueued && active) {
+          refreshQueued = false;
+          void refresh();
+        }
+      }
+    };
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("delivery-bookings-updated", refresh);
+    window.addEventListener("hashchange", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("delivery-bookings-updated", refresh);
+      window.removeEventListener("hashchange", refresh);
+    };
+  }, [deliveryToken, deliveryId, session?.role, logout, toast]);
+
   const loadDeliveryTasks = useCallback(async (history: boolean) => {
-    if (!deliverySession) throw new Error("Sign in to access delivery requests.");
+    if (!deliveryToken || !deliveryId) throw new Error("Sign in to access delivery requests.");
     const attempt = loginAttempt.current;
     try {
-      const { token, profile } = deliverySession;
-      return await getDeliveryRequests(token, profile.id, history);
+      return await getDeliveryRequests(deliveryToken, deliveryId, history);
     } catch (err) {
       if (attempt === loginAttempt.current && err instanceof ApiError && [401, 403].includes(err.status)) {
         logout();
@@ -380,169 +677,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       throw err;
     }
-  }, [deliverySession, logout, toast]);
+  }, [deliveryToken, deliveryId, logout, toast]);
 
   const routeUser = session ? rolePath[session.role] : "/login";
 
-  const createBooking = useCallback(
-    (input: BookingInput) => {
-      const bike = db.bikes.find((b) => b.id === input.bikeId);
-      if (!bike) return { ok: false, error: "Bike not found." };
-      if (bike.status !== "Available") return { ok: false, error: "This bike is no longer available. Please choose another." };
-      if (!session || session.role !== "customer") return { ok: false, error: "Please sign in as a customer to book." };
-      const duplicate = db.bookings.some(
-        (b) => b.bikeId === bike.id && ["Active", "Upcoming"].includes(b.status),
-      );
-      if (duplicate) return { ok: false, error: "This bike already has an active or upcoming booking." };
-      if (!input.startDate) return { ok: false, error: "Choose a pickup date." };
-      if (input.quantity < 1) return { ok: false, error: "Rental duration must be at least 1 unit." };
-      if (input.fulfilment === "Doorstep delivery" && input.address.trim().length < 10) return { ok: false, error: "Enter a complete delivery address (minimum 10 characters)." };
-
-      const subtotal = planRate(bike, input.plan) * input.quantity;
-      const gst = Math.round(subtotal * 0.18);
-      const promoOff = input.promo === "RIDEFIRST" ? Math.round(subtotal * 0.2) : input.promo === "DELIVERMORE" ? 500 : input.promo === "RIDER2026" ? 250 : input.promo === "WEEKEND15" ? Math.round(subtotal * 0.15) : 0;
-      const amount = Math.max(0, subtotal + gst + input.deliveryFee - promoOff);
-      const start = new Date(input.startDate + "T09:00:00");
-      const end = new Date(start);
-      if (input.plan === "Monthly") end.setDate(end.getDate() + input.quantity * 30);
-      else if (input.plan === "Weekly") end.setDate(end.getDate() + input.quantity * 7);
-      else if (input.plan === "Hourly") end.setHours(end.getHours() + input.quantity);
-      else end.setDate(end.getDate() + input.quantity);
-      const bookingId = `BK-${1043 + db.bookings.filter((b) => b.id.startsWith("BK-")).length}`;
-      const booking: Booking = {
-        id: bookingId,
-        customerId: session.userId,
-        customerName: session.name,
-        bikeId: bike.id,
-        bikeName: bike.name,
-        bikeImage: bike.image,
-        start: input.startDate,
-        end: end.toISOString().slice(0, 10),
-        plan: input.plan,
-        amount,
-        deposit: bike.deposit,
-        status: input.startDate > new Date().toISOString().slice(0, 10) ? "Upcoming" : "Active",
-        paymentStatus: "Pending",
-        fulfilment: input.fulfilment,
-        address: input.address || `${db.hubs.find((h) => h.id === input.hubId)?.name || "Hub"}, Hyderabad`,
-        hubId: input.hubId,
-        otp: String(Math.floor(1000 + Math.random() * 8999)),
-        createdAt: new Date().toISOString().slice(0, 10),
-      };
-      setDb((prev) => ({
-        ...prev,
-        bookings: [booking, ...prev.bookings],
-        bikes: prev.bikes.map((b) => (b.id === bike.id ? { ...b, status: booking.status === "Active" ? "Rented" : "Reserved" } : b)),
-        notifications: [
-          { id: `NT-${Date.now()}`, title: "Booking confirmed", body: `${bike.name} · ${input.plan} plan · OTP ${booking.otp}. This is a simulated booking.`, type: "Rental", time: "Just now", read: false, audience: "customer" },
-          ...prev.notifications,
-        ],
-      }));
-      return { ok: true, id: bookingId, otp: booking.otp };
-    },
-    [db, session],
-  );
-
-  const cancelBooking = useCallback(
-    (id: string) => {
-      const booking = db.bookings.find((b) => b.id === id);
-      setDb((prev) => ({
-        ...prev,
-        bookings: prev.bookings.map((b) => (b.id === id ? { ...b, status: "Cancelled", paymentStatus: session?.role === "admin" && b.paymentStatus === "Paid" ? "Refunded" : b.paymentStatus } : b)),
-        bikes: prev.bikes.map((b) => (b.id === booking?.bikeId ? { ...b, status: "Available" } : b)),
-        payments: session?.role !== "admin" ? prev.payments : prev.payments.map((p) => (p.bookingId === id ? { ...p, status: "Refunded" } : p)),
-        notifications: [{ id: `NT-${Date.now()}`, title: "Booking cancelled", body: `${booking?.bikeName || "Rental"} ${id} cancelled.`, type: "Rental", time: "Just now", read: false, audience: "customer" } as any, ...prev.notifications],
-      }));
-      toast("success", "Booking cancelled", session?.role === "customer" ? "No payment was changed." : `Refund initiated for ${id}.`);
-      void runAdminSync(async () => {
-        const res = await adminApi.cancelBooking(id);
-        setDb((prev) => ({
-          ...prev,
-          bookings: prev.bookings.map((b) => (b.id === id ? res.booking : b)),
-          bikes: res.bike ? prev.bikes.map((b) => (b.id === res.bike!.id ? res.bike! : b)) : prev.bikes,
-          payments: prev.payments.map((p) => res.payments.find((rp) => rp.id === p.id) || p),
-        }));
-      });
-    },
-    [db.bookings, runAdminSync, toast, session?.role],
-  );
-
-  const completeReturn = useCallback(
-    (id: string) => {
-      const booking = db.bookings.find((b) => b.id === id);
-      setDb((prev) => ({
-        ...prev,
-        bookings: prev.bookings.map((b) => (b.id === id ? { ...b, status: "Completed", paymentStatus: session?.role === "admin" ? "Paid" : b.paymentStatus } : b)),
-        bikes: prev.bikes.map((bike) => (bike.id === booking?.bikeId ? { ...bike, status: "Available" } : bike)),
-        notifications: [{ id: `NT-${Date.now()}`, title: "Return completed", body: `${booking?.bikeName || "Vehicle"} returned successfully.`, type: "Rental", time: "Just now", read: false, audience: "customer" } as any, ...prev.notifications],
-      }));
-      toast("success", "Return completed");
-      void runAdminSync(async () => {
-        const res = await adminApi.completeReturn(id);
-        setDb((prev) => ({
-          ...prev,
-          bookings: prev.bookings.map((b) => (b.id === id ? res.booking : b)),
-          bikes: res.bike ? prev.bikes.map((b) => (b.id === res.bike!.id ? res.bike! : b)) : prev.bikes,
-        }));
-      });
-    },
-    [db.bookings, runAdminSync, toast, session?.role],
-  );
-
-  const payBooking = useCallback(
-    (bookingId: string) => {
-      setDb((prev) => ({
-        ...prev,
-        bookings: prev.bookings.map((b) => (b.id === bookingId ? { ...b, paymentStatus: "Paid" } : b)),
-        payments: prev.payments.map((p) => (p.bookingId === bookingId ? { ...p, status: "Paid", date: new Date().toISOString().slice(0, 10) } : p)),
-      }));
-      toast("success", "Payment settled", `Payment recorded for ${bookingId}.`);
-      void runAdminSync(async () => {
-        const res = await adminApi.settleBooking(bookingId);
-        setDb((prev) => ({
-          ...prev,
-          bookings: prev.bookings.map((b) => (b.id === bookingId ? res.booking : b)),
-          payments: prev.payments.map((p) => res.payments.find((rp) => rp.id === p.id) || p),
-        }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const markPaymentPaid = useCallback(
-    (paymentId: string) => {
-      setDb((prev) => {
-        const pay = prev.payments.find((p) => p.id === paymentId);
-        return {
-          ...prev,
-          payments: prev.payments.map((p) => (p.id === paymentId ? { ...p, status: "Paid", date: new Date().toISOString().slice(0, 10) } : p)),
-          bookings: pay ? prev.bookings.map((b) => (b.id === pay.bookingId ? { ...b, paymentStatus: "Paid" } : b)) : prev.bookings,
-        };
-      });
-      toast("success", "Payment marked paid", `${paymentId} updated.`);
-      void runAdminSync(async () => {
-        const res = await adminApi.markPaymentPaid(paymentId);
-        setDb((prev) => ({
-          ...prev,
-          payments: prev.payments.map((p) => (p.id === paymentId ? res.payment : p)),
-          bookings: res.booking ? prev.bookings.map((b) => (b.id === res.booking!.id ? res.booking! : b)) : prev.bookings,
-        }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const refundPayment = useCallback(
-    (paymentId: string) => {
-      setDb((prev) => ({ ...prev, payments: prev.payments.map((p) => (p.id === paymentId ? { ...p, status: "Refunded" } : p)) }));
-      toast("success", "Refund recorded", `${paymentId} marked as refunded.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.refundPayment(paymentId);
-        setDb((prev) => ({ ...prev, payments: prev.payments.map((p) => (p.id === paymentId ? updated : p)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
+  // Delivery collections are a local simulation and cannot settle an admin booking.
+  const payBooking = useCallback((bookingId: string) => {
+    if (session?.role !== "delivery") return;
+    setLocalDb(prev => ({
+      ...prev,
+      bookings: prev.bookings.map(b => b.id === bookingId ? { ...b, paymentStatus: "Paid" } : b),
+      payments: prev.payments.map(p => p.bookingId === bookingId
+        ? { ...p, status: "Paid", date: new Date().toISOString().slice(0, 10) } : p),
+    }));
+  }, [session?.role]);
 
   const extendBooking = useCallback(
     (id: string, days: number) => {
@@ -554,78 +702,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const extra = bike.daily * days;
       setDb((prev) => ({
         ...prev,
-        bookings: prev.bookings.map((b) => (b.id === id ? { ...b, end: end.toISOString().slice(0, 10), amount: b.amount + extra, plan: "Daily" } : b)),
+        bookings: prev.bookings.map((b) => (b.id === id ? { ...b, end: end.toISOString().slice(0, 10), amount: b.amount == null ? null : b.amount + extra, plan: "Daily" } : b)),
       }));
       toast("success", "Rental extended", "Demo schedule updated. No payment was taken.");
     },
     [db, toast],
-  );
-
-  const addComplaint = useCallback(
-    (input: { subject: string; category: string; priority: string; description: string; customer?: string; bikeName?: string }) => {
-      const complaint = {
-        id: `CMP-${513 + db.complaints.length}`,
-        customer: input.customer || session?.name || "Customer",
-        subject: input.subject,
-        category: input.category,
-        priority: input.priority as "Low" | "Medium" | "High",
-        status: "Open" as const,
-        date: new Date().toISOString().slice(0, 10),
-        description: input.description,
-        bikeName: input.bikeName,
-      };
-      setDb((prev) => ({ ...prev, complaints: [complaint, ...prev.complaints] }));
-      notify("Complaint received", `${complaint.id} · ${input.subject}. Our team will respond in the demo workflow.`, "admin");
-      toast("success", "Complaint submitted", `Reference ${complaint.id}. This is a simulated support workflow.`);
-    },
-    [db.complaints.length, notify, session, toast],
-  );
-
-  const addRequest = useCallback(
-    (input: { type: string; detail: string }) => {
-      setDb((prev) => ({
-        ...prev,
-        requests: [{ id: `REQ-${703 + prev.requests.length}`, customer: session?.name || "Customer", type: input.type, detail: input.detail, status: "Pending", date: new Date().toISOString().slice(0, 10) }, ...prev.requests],
-      }));
-      toast("success", "Request raised", "Operations will review this request in the demo workflow.");
-    },
-    [session, toast],
-  );
-
-  const updateRequest = useCallback(
-    (id: string, status: "Approved" | "Declined") => {
-      setDb((prev) => ({ ...prev, requests: prev.requests.map((r) => (r.id === id ? { ...r, status } : r)) }));
-      toast("success", `Request ${status.toLowerCase()}`, `${id} updated successfully.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateRequestStatus(id, status);
-        setDb((prev) => ({ ...prev, requests: prev.requests.map((r) => (r.id === id ? updated : r)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const reviewComplaint = useCallback(
-    (id: string) => {
-      setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? { ...c, status: "In review" } : c)) }));
-      toast("info", "Complaint assigned", `${id} moved to review.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateComplaintStatus(id, "In review");
-        setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? updated : c)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const resolveComplaint = useCallback(
-    (id: string) => {
-      setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? { ...c, status: "Resolved" } : c)) }));
-      toast("success", "Complaint resolved", `${id} marked as resolved.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateComplaintStatus(id, "Resolved");
-        setDb((prev) => ({ ...prev, complaints: prev.complaints.map((c) => (c.id === id ? updated : c)) }));
-      });
-    },
-    [runAdminSync, toast],
   );
 
   const submitKyc = useCallback(
@@ -639,30 +720,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : c,
         ),
       }));
-      notify("KYC submitted", `${docType} uploaded by ${session.name}. Awaiting admin review.`, "admin");
       toast("success", "Documents submitted", "Simulated KYC is now pending admin review.");
     },
-    [notify, session, toast],
+    [session, toast],
   );
 
-  const approveKyc = useCallback(
-    (customerId: string, approve: boolean) => {
-      setDb((prev) => ({
-        ...prev,
-        customers: prev.customers.map((c) =>
-          c.id === customerId
-            ? { ...c, kycStatus: approve ? "Verified" : "Rejected", documents: c.documents.map((d) => ({ ...d, status: approve ? "Verified" : "Rejected" })) }
-            : c,
-        ),
-      }));
-      toast("success", approve ? "KYC approved" : "KYC rejected", `${customerId} documentation updated.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.decideKyc(customerId, approve);
-        setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === customerId ? updated : c)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
+  const syncAdminKyc = useCallback((rows: Customer[]) => {
+    if (!isAdmin || !getAuthToken()) return;
+    // The unfiltered KYC endpoint returns the complete customer collection.
+    setCustomers(rows);
+    setError(undefined);
+  }, [isAdmin]);
+
+  const approveKyc = useCallback((id: string, approve: boolean) =>
+    saveCustomer(() => adminApi.updateCustomerKyc(id, approve), id, "kyc"), [saveCustomer]);
 
   const setMembership = useCallback(
     (planName: string) => {
@@ -676,58 +747,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [db.membershipPlans, session, toast],
   );
 
-  const assignMembership = useCallback(
-    (customerId: string, planName: string) => {
-      setDb((prev) => {
-        const planData = prev.membershipPlans.find((m) => m.name === planName);
-        return {
-          ...prev,
-          customers: prev.customers.map((c) => (c.id === customerId ? { ...c, membership: planName as Customer["membership"] } : c)),
-          payments: planData
-            ? [{ id: `PAY-${5060 + prev.payments.length}`, customer: prev.customers.find((c) => c.id === customerId)?.name || "Customer", bookingId: `MEM-${Date.now().toString().slice(-3)}`, amount: planData.price, method: "UPI", status: "Paid", date: new Date().toISOString().slice(0, 10), type: "Membership" }, ...prev.payments]
-            : prev.payments,
-        };
-      });
-      toast("success", "Membership assigned", `${planName} assigned to ${customerId}.`);
-      void runAdminSync(async () => {
-        const res = await adminApi.assignMembership(customerId, planName);
-        setDb((prev) => ({
-          ...prev,
-          customers: prev.customers.map((c) => (c.id === customerId ? res.customer : c)),
-          payments: res.payment ? [res.payment, ...prev.payments.slice(1)] : prev.payments,
-        }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const createOffer = useCallback(
-    (offer: Omit<Offer, "id">) => {
-      const tempId = `OFR-${String(db.offers.length + 1).padStart(2, "0")}`;
-      setDb((prev) => ({ ...prev, offers: [{ ...offer, id: tempId }, ...prev.offers] }));
-      toast("success", "Offer created", `${offer.code} is now saved.`);
-      void runAdminSync(async () => {
-        const created = await adminApi.createOffer(offer);
-        setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => (o.id === tempId ? created : o)) }));
-      });
-    },
-    [db.offers.length, runAdminSync, toast],
-  );
-
-  const toggleOffer = useCallback(
-    (id: string) => {
-      setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => (o.id === id ? { ...o, active: !o.active } : o)) }));
-      toast("success", "Offer updated", "Offer availability changed.");
-      void runAdminSync(async () => {
-        const updated = await adminApi.toggleOffer(id);
-        setDb((prev) => ({ ...prev, offers: prev.offers.map((o) => (o.id === id ? updated : o)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
 
   const addInspection = useCallback(
     (input: { bikeId: string; score: number; notes: string; status: "Passed" | "Needs attention" | "Failed" }) => {
+      // The delivery page keeps its existing local workflow. Admin submissions use the API directly.
+      if (session?.role !== "delivery") return;
       const bike = db.bikes.find((b) => b.id === input.bikeId);
       const tempId = `INS-${906 + db.inspections.length}`;
       setDb((prev) => ({
@@ -735,16 +759,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         inspections: [{ id: tempId, bikeId: input.bikeId, bikeName: bike?.name || "Vehicle", inspector: session?.name || "Inspector", date: new Date().toISOString().slice(0, 10), score: input.score, notes: input.notes, status: input.status }, ...prev.inspections],
       }));
       toast("success", "Inspection submitted", `${bike?.name || "Vehicle"} received a score of ${input.score}/100.`);
-      void runAdminSync(async () => {
-        const created = await adminApi.addInspection(input);
-        setDb((prev) => ({ ...prev, inspections: prev.inspections.map((i) => (i.id === tempId ? created : i)) }));
-      });
     },
-    [db.bikes, db.inspections.length, runAdminSync, session, toast],
+    [db.bikes, db.inspections.length, session, setDb, toast],
   );
 
   const addRepair = useCallback(
     (input: { bikeId: string; issue: string; severity: string; cost: number }) => {
+      // Only the delivery page uses this local workflow.
+      if (session?.role !== "delivery") return;
       const bike = db.bikes.find((b) => b.id === input.bikeId);
       const tempId = `REP-${209 + db.repairs.length}`;
       setDb((prev) => ({
@@ -752,326 +774,340 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         repairs: [{ id: tempId, bikeId: input.bikeId, bikeName: bike?.name || "Vehicle", issue: input.issue, severity: input.severity as "Low" | "Medium" | "High", assigned: "Hub workshop Madhapur", status: "Reported", cost: Math.max(0, input.cost), date: new Date().toISOString().slice(0, 10) }, ...prev.repairs],
       }));
       toast("success", "Repair logged", "Maintenance team has been notified.");
-      void runAdminSync(async () => {
-        const created = await adminApi.addRepair(input);
-        setDb((prev) => ({ ...prev, repairs: prev.repairs.map((r) => (r.id === tempId ? created : r)) }));
-      });
     },
-    [db.bikes, db.repairs.length, runAdminSync, toast],
+    [db.bikes, db.repairs.length, session?.role, setDb, toast],
   );
 
   const updateRepair = useCallback(
     (id: string, status: "Reported" | "In repair" | "Quality check" | "Resolved") => {
+      if (session?.role !== "delivery") return;
       setDb((prev) => ({ ...prev, repairs: prev.repairs.map((r) => (r.id === id ? { ...r, status } : r)) }));
       toast("success", "Repair updated", `${id} moved to ${status}.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateRepairStatus(id, status);
-        setDb((prev) => ({ ...prev, repairs: prev.repairs.map((r) => (r.id === id ? updated : r)) }));
-      });
     },
-    [runAdminSync, toast],
+    [session?.role, setDb, toast],
   );
 
-  const updateTask = useCallback(
-    (id: string, status: "Accepted" | "In progress" | "Completed" | "Pending") => {
-      setDb((prev) => ({
-        ...prev,
-        tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
-        riders: session?.role === "delivery" ? prev.riders.map((r) => (r.id === session.userId ? { ...r, status: status === "In progress" || status === "Accepted" ? "On task" : "Online" } : r)) : prev.riders,
-      }));
-      toast(status === "Completed" ? "success" : "info", `Task ${status.toLowerCase()}`, `${id} updated.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateTaskStatus(id, status);
-        setDb((prev) => ({ ...prev, tasks: prev.tasks.map((t) => (t.id === id ? updated : t)) }));
-      });
-    },
-    [runAdminSync, session, toast],
-  );
+  const refreshAttendance = useCallback(async (initial?: AdminAttendanceRecord[]) => {
+    if (!isAdmin) return;
+    const token = getAuthToken();
+    if (!token) return logout();
+    attendanceRequest.current?.abort();
+    const controller = new AbortController();
+    attendanceRequest.current = controller;
+    const current = () => !controller.signal.aborted && token === getAuthToken();
+    setAttendance(prev => ({ rows: prev.rows, loading: true }));
+    try {
+      const rows = Array.isArray(initial) ? initial : await adminApi.getAdminAttendance("all", controller.signal);
+      if (current()) setAttendance({ rows, loading:false });
+    } catch (err) {
+      if (!current()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("warning", "Session expired", "Sign in again to view attendance.");
+        return;
+      }
+      const error = err instanceof ApiError && err.status === 403 ? "Administrator access is required."
+        : err instanceof TypeError ? "Cannot reach attendance. Check your network, CORS or ngrok tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "Attendance request timed out."
+        : err instanceof Error ? err.message : "Attendance unavailable. Please retry.";
+      setAttendance(prev => ({ rows: err instanceof ApiError && err.status === 403 ? [] : prev.rows, loading: false, error }));
+    }
+  }, [isAdmin, logout, toast]);
 
-  const createSwapTask = useCallback(
-    (bikeId: string, notes?: string) => {
-      const bike = db.bikes.find((b) => b.id === bikeId) || db.bikes[0];
-      if (!bike) return;
-      const tempId = `TSK-${320 + db.tasks.length}`;
-      setDb((prev) => ({
-        ...prev,
-        tasks: [{ id: tempId, type: "Swap", customer: "Fleet Dispatch", phone: "9849000000", address: `${bike.area}, Hyderabad`, bikeName: bike.name, riderId: "D-01", status: "Pending", time: "Today · ASAP", amount: 99, otp: String(Math.floor(1000 + Math.random() * 8999)), notes: notes || "Battery swap scheduled from admin console." }, ...prev.tasks],
-      }));
-      toast("success", "Swap task created", `Battery swap task scheduled for ${bike.name}.`);
-      void runAdminSync(async () => {
-        const created = await adminApi.createSwapTask({ bikeId: bike.id, notes });
-        setDb((prev) => ({ ...prev, tasks: prev.tasks.map((t) => (t.id === tempId ? created : t)) }));
-      });
-    },
-    [db.bikes, db.tasks.length, runAdminSync, toast],
-  );
+  useEffect(() => {
+    if (!isAdmin) return;
+    const reload = () => void refreshAttendance();
+    window.addEventListener("admin-attendance-changed", reload);
+    return () => window.removeEventListener("admin-attendance-changed", reload);
+  }, [isAdmin, refreshAttendance]);
+
+  const refreshTasks = useCallback(async (initial?: AdminTask[]) => {
+    if (!isAdmin) return;
+    const token = getAuthToken();
+    if (!token) return logout();
+    taskRequest.current?.abort();
+    const controller = new AbortController();
+    taskRequest.current = controller;
+    const active = () => !controller.signal.aborted && token === getAuthToken();
+    setTaskList(prev => ({ rows: prev.rows, loading: true }));
+    try {
+      const rows = Array.isArray(initial) ? initial : await adminApi.getAdminTasks(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]));
+      if (active()) setTaskList({ rows, loading: false });
+    } catch (err) {
+      if (!active()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("warning", "Session expired", "Sign in again to manage tasks.");
+        return;
+      }
+      const error = err instanceof TypeError ? "Cannot reach the API. Check the network, CORS or ngrok tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "The task request timed out."
+        : err instanceof ApiError && err.status === 403 ? "Access denied. Administrator access is required."
+        : err instanceof ApiError && err.message.includes("ERR_NGROK_") ? err.message
+        : err instanceof ApiError && err.status === 429 ? "Too many requests. Try again later."
+        : "Task data is unavailable. Please retry.";
+      setTaskList(prev => ({ rows: err instanceof ApiError && err.status === 403 ? [] : prev.rows, loading: false, error }));
+    }
+  }, [isAdmin, logout, toast]);
+
+  const saveTask = useCallback(async (send: () => Promise<Pick<AdminTask, "id" | "status">>, success = "Task saved") => {
+    if (!isAdmin || taskWrite.current) return false;
+    const token = getAuthToken();
+    if (!token) { logout(); return false; }
+    taskWrite.current = true;
+    setSavingTask(true);
+    try {
+      const result = await send();
+      if (getAuthToken() !== token) return false;
+      toast("success", success, [result.id, result.status].filter(Boolean).join(" / "));
+      void refreshTasks();
+      return true;
+    } catch (err) {
+      if (getAuthToken() !== token) return false;
+      if (err instanceof ApiError && err.status === 401) logout();
+      if (!(err instanceof ApiError) || err.status >= 500 || err.status === 404) void refreshTasks();
+      const message = err instanceof TypeError ? "Cannot reach the API. Check your network, CORS or ngrok tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "Task request timed out. Check the refreshed list."
+        : err instanceof Error ? err.message : "Check the task list before trying again.";
+      toast("error", "Task change not confirmed", message);
+      return false;
+    } finally {
+      taskWrite.current = false;
+      setSavingTask(false);
+    }
+  }, [isAdmin, logout, refreshTasks, toast]);
+
+  const updateAdminTask = useCallback(async (id: string, status: AdminTaskStatus) => {
+    if (!taskList.rows.some(t => t.id === id && t.status !== status)) return false;
+    return saveTask(() => adminApi.updateAdminTaskStatus(id, status));
+  }, [taskList.rows, saveTask]);
+
+  const createSwapTask = useCallback(async (input: CreateSwapTaskRequest) => {
+    if (!db.bikes.some(b => b.id === input.bikeId) ||
+        (input.riderId && !riderList.rows.some(r => r.id === input.riderId))) {
+      toast("error", "Check the selected bike and rider.");
+      return false;
+    }
+    return saveTask(() => adminApi.createSwapTask(input), "Battery swap task created successfully.");
+  }, [db.bikes, riderList.rows, saveTask, toast]);
+
+  const updateTask = useCallback((id: string, status: AdminTaskStatus) => {
+    if (isAdmin) void updateAdminTask(id, status);
+    else toast("warning", "Task unchanged", "Use the authorized delivery request workflow.");
+  }, [isAdmin, updateAdminTask, toast]);
 
   const updatePartStock = useCallback(
     (id: string, delta: number) => {
+      if (session?.role !== "delivery") return;
       setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p)) }));
-      void runAdminSync(async () => {
-        const updated = await adminApi.adjustPartStock(id, delta);
-        setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? updated : p)) }));
-      });
     },
-    [runAdminSync],
+    [session?.role, setDb],
   );
 
-  const restockPart = useCallback(
-    (id: string, quantity = 10) => {
-      const part = db.parts.find((p) => p.id === id);
-      setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? { ...p, stock: p.stock + quantity } : p)) }));
-      toast("success", "Stock replenished", `${quantity} units of ${part?.name || id} added to inventory.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.restockPart(id, quantity);
-        setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === id ? updated : p)) }));
-      });
-    },
-    [db.parts, runAdminSync, toast],
-  );
+  const addCustomer = useCallback((input: CreateAdminCustomerRequest) =>
+    saveCustomer(() => adminApi.createAdminCustomer(input)), [saveCustomer]);
 
-  const addPart = useCallback(
-    (input: { name: string; category: string; sku: string; stock: number; reorder: number; price: number; supplier: string }) => {
-      const tempId = `PRT-${String(db.parts.length + 1).padStart(3, "0")}`;
-      setDb((prev) => ({ ...prev, parts: [{ ...input, id: tempId, stock: Math.max(0, input.stock), reorder: Math.max(0, input.reorder) }, ...prev.parts] }));
-      toast("success", "Part added", `${input.name} added to inventory.`);
-      void runAdminSync(async () => {
-        const created = await adminApi.addPart(input);
-        setDb((prev) => ({ ...prev, parts: prev.parts.map((p) => (p.id === tempId ? created : p)) }));
-      });
-    },
-    [db.parts.length, runAdminSync, toast],
-  );
-
-  const saveBike = useCallback(
-    (bike: Bike) => {
-      setDb((prev) => {
-        const exists = prev.bikes.some((b) => b.id === bike.id);
-        return { ...prev, bikes: exists ? prev.bikes.map((b) => (b.id === bike.id ? bike : b)) : [bike, ...prev.bikes] };
-      });
-      toast("success", "Fleet saved", `${bike.name} (${bike.id}) has been saved.`);
-      void runAdminSync(async () => {
-        const saved = await adminApi.saveBike(bike);
-        setDb((prev) => {
-          const exists = prev.bikes.some((b) => b.id === saved.id || b.id === bike.id);
-          return {
-            ...prev,
-            bikes: exists
-              ? prev.bikes.map((b) => (b.id === bike.id || b.id === saved.id ? saved : b))
-              : [saved, ...prev.bikes],
-          };
-        });
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const updateBikeStatus = useCallback(
-    (id: string, status: Bike["status"]) => {
-      setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? { ...b, status } : b)) }));
-      toast("success", "Status updated", `${id} is now ${status}.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateBikeStatus(id, status);
-        setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? updated : b)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const chargeBike = useCallback(
-    (id: string) => {
-      setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? { ...b, battery: 100 } : b)) }));
-      toast("success", "Charge logged", `${id} marked as fully charged.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.chargeBike(id);
-        setDb((prev) => ({ ...prev, bikes: prev.bikes.map((b) => (b.id === id ? updated : b)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const deleteBike = useCallback(
-    (id: string) => {
-      const bike = db.bikes.find((b) => b.id === id);
-      if (!bike) return { ok: false, error: "Vehicle not found." };
-      if (bike.status === "Rented") return { ok: false, error: "An actively rented bike cannot be deleted." };
-      setDb((prev) => ({ ...prev, bikes: prev.bikes.filter((b) => b.id !== id) }));
-      toast("success", "Vehicle removed", `${bike.name} removed from the fleet.`);
-      void runAdminSync(
-        async () => {
-          await adminApi.deleteBike(id);
-        },
-        () => {
-          setDb((prev) => ({ ...prev, bikes: [bike, ...prev.bikes] }));
-        },
-      );
-      return { ok: true };
-    },
-    [db.bikes, runAdminSync, toast],
-  );
-
-  const updateHub = useCallback(
-    (id: string, patch: Partial<Hub>) => {
-      setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => (h.id === id ? { ...h, ...patch } : h)) }));
-      toast("success", "Hub updated", `${id} details saved.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateHub(id, patch);
-        setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => (h.id === id ? updated : h)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const rebalanceHub = useCallback(
-    (id: string) => {
-      const hub = db.hubs.find((h) => h.id === id);
-      setDb((prev) => ({
-        ...prev,
-        hubs: prev.hubs.map((h) => (h.id === id ? { ...h, swapAvailable: Math.min(h.batteryStock, h.swapAvailable + 2), chargingPoints: Math.min(h.totalPoints, h.chargingPoints + 1) } : h)),
-      }));
-      toast("success", "Stock rebalanced", `${hub?.name || id} now has more swap-ready batteries.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.rebalanceHub(id);
-        setDb((prev) => ({ ...prev, hubs: prev.hubs.map((h) => (h.id === id ? updated : h)) }));
-      });
-    },
-    [db.hubs, runAdminSync, toast],
-  );
-
-  const addCustomer = useCallback(
-    (input: { name: string; phone: string; email: string; area: string }) => {
-      const tempId = `C-${String(db.customers.length + 1).padStart(3, "0")}`;
-      const customer: Customer = {
-        id: tempId,
-        name: input.name,
-        phone: input.phone.replace(/\s+/g, ""),
-        email: input.email,
-        area: input.area,
-        joined: new Date().toISOString().slice(0, 10),
-        kycStatus: "Pending",
-        membership: "None",
-        trips: 0,
-        spend: 0,
-        status: "Active",
-        documents: [],
-      };
-      setDb((prev) => ({ ...prev, customers: [...prev.customers, customer] }));
-      toast("success", "Customer added", `${customer.name} has been added.`);
-      void runAdminSync(
-        async () => {
-          const created = await adminApi.createCustomer(input);
-          setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === tempId ? created : c)) }));
-        },
-        () => {
-          setDb((prev) => ({ ...prev, customers: prev.customers.filter((c) => c.id !== tempId) }));
-        },
-      );
-    },
-    [db.customers.length, runAdminSync, toast],
-  );
+  const updateAdminCustomer = useCallback((id: string, patch: UpdateAdminCustomerRequest) =>
+    saveCustomer(() => adminApi.updateAdminCustomer(id, patch), id, "patch"), [saveCustomer]);
 
   const updateCustomer = useCallback(
-    (id: string, patch: Partial<Customer>) => {
+    async (id: string, patch: Partial<Customer>) => {
+      if (isAdmin) return updateAdminCustomer(id, patch);
       setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
       if (session?.userId === id) {
         setSession((s) => (s ? { ...s, name: patch.name || s.name, email: patch.email || s.email } : s));
       }
       toast("success", "Profile updated", "Changes saved.");
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateCustomer(id, patch);
-        setDb((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === id ? updated : c)) }));
-      });
+      return true;
     },
-    [runAdminSync, session, toast],
+    [isAdmin, updateAdminCustomer, session, toast],
   );
 
-  const inviteRider = useCallback(
-    (input: { name: string; phone: string; zone: string; vehicle?: string }) => {
-      const tempId = `D-${String(db.riders.length + 1).padStart(2, "0")}`;
-      setDb((prev) => ({
-        ...prev,
-        riders: [...prev.riders, { id: tempId, name: input.name, phone: input.phone, zone: input.zone, rating: 4.8, status: "Online", tasksDone: 0, earningsToday: 0, deliveriesToday: 0, vehicle: input.vehicle || "EV Lite · Assigned", joined: new Date().toISOString().slice(0, 10) }],
+  const refreshRiders = useCallback(async (initial?: AdminRider[]) => {
+    if (!isAdmin) return;
+    const token = getAuthToken();
+    if (!token) return logout();
+    riderRequest.current?.abort();
+    const controller = new AbortController();
+    riderRequest.current = controller;
+    const current = () => !controller.signal.aborted && token === getAuthToken();
+    setRiderList(prev => ({ rows: prev.rows, loading: true }));
+    try {
+      const rows = Array.isArray(initial) ? initial : await adminApi.getAdminRiders(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]));
+      if (current()) setRiderList({ rows, loading: false });
+    } catch (err) {
+      if (!current()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("warning", "Session expired", "Sign in again to manage riders.");
+        return;
+      }
+      const error = err instanceof TypeError ? "Cannot reach the backend. Check the network, CORS or ngrok tunnel."
+        : err instanceof Error && err.name === "TimeoutError" ? "Rider request timed out."
+        : err instanceof ApiError && err.status === 403 ? "Access denied. Administrator access is required."
+        : err instanceof ApiError && err.message.includes("ERR_NGROK_") ? err.message
+        : err instanceof ApiError && err.status === 429 ? "Too many requests. Try again later."
+        : "The rider list is unavailable. Please retry.";
+      setRiderList(prev => ({ rows: err instanceof ApiError && err.status === 403 ? [] : prev.rows, loading: false, error }));
+    }
+  }, [isAdmin, logout, toast]);
+
+  const refreshDashboard = useCallback(async () => {
+    if (!isAdmin || bootstrapRequest.current) return;
+    const token = getAuthToken();
+    if (!token) return logout();
+    const controller = new AbortController();
+    bootstrapRequest.current = controller;
+    const active = () => !controller.signal.aborted && token === getAuthToken();
+    const before = latest.current;
+    const core = request.current;
+    const attendanceLoad = attendanceRequest.current;
+    const taskLoad = taskRequest.current;
+    const riderLoad = riderRequest.current;
+    const supportLoad = supportRequest.current;
+    const complaintLoad = complaintRequest.current;
+    setBootstrapState(prev => ({ ...prev, loading: true, error: undefined }));
+    void refreshAdminOverview();
+    try {
+      let snapshot: AdminBootstrapResponse = {};
+      let failure: string | undefined;
+      try {
+        snapshot = await adminApi.getAdminBootstrap(controller.signal);
+      } catch (err) {
+        if (!active()) return;
+        if (err instanceof ApiError && err.status === 401) {
+          logout();
+          toast("warning", "Session expired", "Sign in again to access the dashboard.");
+          return;
+        }
+        failure = err instanceof TypeError ? "Cannot reach the dashboard. Check the network, CORS or API tunnel."
+          : err instanceof Error && err.name === "TimeoutError" ? "Dashboard request timed out."
+          : err instanceof Error ? err.message : "Dashboard data unavailable.";
+      }
+      if (!active()) return;
+      const missing = sharedSections.filter(key => snapshot[key] === undefined && latest.current.db[key] === before.db[key]);
+      if (!failure) {
+        setAdminDb(previous => {
+          const current = previous ?? emptyAdminDb;
+          const merged = { ...current, version: snapshot.version ?? current.version };
+          // A dedicated module may have committed a newer list during this request.
+          for (const key of sharedSections) {
+            if (current[key] === before.db[key] && snapshot[key] !== undefined) {
+              Object.assign(merged, { [key]: snapshot[key] });
+            }
+          }
+          return merged;
+        });
+        if (snapshot.membershipPlans) setRelated(true);
+      }
+      // Show available sections while independent fallback readers finish.
+      setBootstrapState(prev => ({
+        loading: true, initialized: true, error: failure,
+        missing: failure && prev.initialized ? prev.missing : missing,
+        notifications: prev.initialized ? prev.notifications : snapshot.notifications,
       }));
-      toast("success", "Rider added", `${input.name} added to delivery team.`);
-      void runAdminSync(
-        async () => {
-          const created = await adminApi.createRider(input);
-          setDb((prev) => ({ ...prev, riders: prev.riders.map((r) => (r.id === tempId ? created : r)) }));
-        },
-        () => {
-          setDb((prev) => ({ ...prev, riders: prev.riders.filter((r) => r.id !== tempId) }));
-        },
-      );
-    },
-    [db.riders.length, runAdminSync, toast],
-  );
+      // On the first load, missing sections fall back to their dedicated readers.
+      // A failed background request must leave the last successful snapshot intact.
+      if (!failure || !initialized.current) {
+        await Promise.all([
+          request.current === core && loadAdminData(snapshot,
+            latest.current.fleet !== before.fleet || latest.current.bikes !== before.bikes),
+          attendanceRequest.current === attendanceLoad && refreshAttendance(snapshot.attendance),
+          taskRequest.current === taskLoad && refreshTasks(snapshot.tasks),
+          riderRequest.current === riderLoad && refreshRiders(snapshot.riders),
+          supportRequest.current === supportLoad && loadRequests(snapshot.requests),
+          complaintRequest.current === complaintLoad && loadComplaints(snapshot.complaints),
+        ]);
+      }
+      if (!active()) return;
+      initialized.current = true;
+      setBootstrapState(prev => ({ ...prev, loading: false }));
+    } finally {
+      if (bootstrapRequest.current === controller) bootstrapRequest.current = null;
+    }
+  }, [isAdmin, logout, toast, emptyAdminDb, loadAdminData, refreshAttendance, refreshTasks, refreshRiders,
+    supportRequest, complaintRequest, loadRequests, loadComplaints, refreshAdminOverview]);
 
-  const toggleRiderStatus = useCallback(
-    (id: string) => {
-      const rider = db.riders.find((r) => r.id === id);
-      if (!rider) return;
-      const nextStatus: "Online" | "Offline" = rider.status === "Offline" ? "Online" : "Offline";
-      setDb((prev) => ({ ...prev, riders: prev.riders.map((x) => (x.id === id ? { ...x, status: nextStatus } : x)) }));
-      toast("success", "Rider status updated", `${rider.name} is now ${nextStatus}.`);
-      void runAdminSync(async () => {
-        const updated = await adminApi.updateRiderStatus(id, nextStatus);
-        setDb((prev) => ({ ...prev, riders: prev.riders.map((x) => (x.id === id ? updated : x)) }));
-      });
-    },
-    [db.riders, runAdminSync, toast],
-  );
+  useEffect(() => {
+    if (!isAdmin) {
+      setBootstrapState(initialBootstrap);
+      setTaskList({ rows: [], loading: true });
+      setRiderList({ rows: [], loading: true });
+      setAttendance({ rows: [], loading: true });
+      return;
+    }
+    // StrictMode cleans up the first scheduled initialization before it starts.
+    const timer = window.setTimeout(() => void refreshDashboard(), 0);
+    return () => {
+      clearTimeout(timer);
+      bootstrapRequest.current?.abort();
+      bootstrapRequest.current = null;
+      initialized.current = false;
+      attendanceRequest.current?.abort();
+      taskRequest.current?.abort();
+      riderRequest.current?.abort();
+    };
+  }, [isAdmin, session?.userId, refreshDashboard]);
 
-  const markNotification = useCallback(
-    (id: string) => {
-      setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
-      void runAdminSync(async () => {
-        await adminApi.markNotificationRead(id);
-      });
-    },
-    [runAdminSync],
-  );
+  const saveRider = useCallback(async (operation: () => Promise<AdminRider>, updatingStatus = false) => {
+    if (!isAdmin || riderWrite.current) return false;
+    const token = getAuthToken();
+    if (!token) { logout(); return false; }
+    riderWrite.current = true;
+    setSavingRider(true);
+    try {
+      const saved = await operation();
+      if (token !== getAuthToken()) return false;
+      toast("success", updatingStatus ? "Rider status updated" : "Rider added",
+        updatingStatus ? saved.id + " / " + saved.status : saved.id);
+      void refreshRiders();
+      return true;
+    } catch (err) {
+      if (token !== getAuthToken()) return false;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("warning", "Session expired", "Sign in again to manage riders.");
+        return false;
+      }
+      // A failed response can follow a committed write. Reconcile with GET only.
+      const uncertain = !(err instanceof ApiError) || err.status >= 500 || err.status < 400 ||
+        err.status === 408 || err.message.includes("ERR_NGROK_");
+      if (uncertain) void refreshRiders();
+      if (!updatingStatus) {
+        if (uncertain) {
+          const message = err instanceof Error && err.name === "TimeoutError" ? "Adding the rider timed out."
+            : err instanceof TypeError ? "Network or CORS error. Check your connection and ngrok tunnel."
+            : err instanceof Error ? err.message : "Rider creation was not confirmed.";
+          throw new Error(message + " Check the refreshed list before submitting again.");
+        }
+        throw err;
+      }
+      const message = err instanceof Error && err.name === "TimeoutError"
+        ? "Status update timed out. Check the refreshed list before trying again."
+        : err instanceof TypeError ? "Cannot reach the API. Check the network, CORS or ngrok tunnel."
+        : err instanceof Error ? err.message : "The server did not confirm the rider status.";
+      toast("error", "Rider change not confirmed", message);
+      return false;
+    } finally {
+      riderWrite.current = false;
+      setSavingRider(false);
+    }
+  }, [isAdmin, logout, refreshRiders, toast]);
 
-  const markAllRead = useCallback(() => {
-    setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => ({ ...n, read: true })) }));
-    toast("success", "All caught up", "All notifications marked as read.");
-    void runAdminSync(async () => {
-      await adminApi.markAllNotificationsRead();
-    });
-  }, [runAdminSync, toast]);
+  const inviteRider = useCallback((input: CreateAdminRiderRequest) =>
+    saveRider(() => adminApi.createAdminRider(input)), [saveRider]);
 
-  const sendNotice = useCallback(
-    (input: { title: string; body: string; audience: NoticeAudience }) => {
-      const tempId = `NT-${Date.now()}`;
-      setDb((prev) => ({
-        ...prev,
-        notifications: [{ id: tempId, title: input.title, body: input.body, type: "System", time: "Just now", read: false, audience: input.audience }, ...prev.notifications],
-      }));
-      toast("success", "Notification sent", `Delivered to ${input.audience} audience.`);
-      void runAdminSync(async () => {
-        const created = await adminApi.sendNotification(input);
-        setDb((prev) => ({ ...prev, notifications: prev.notifications.map((n) => (n.id === tempId ? created : n)) }));
-      });
-    },
-    [runAdminSync, toast],
-  );
-
-  const updateSettings = useCallback(
-    (patch: Partial<Settings>) => {
-      const merged = { ...db.settings, ...patch };
-      setDb((prev) => ({ ...prev, settings: merged }));
-      toast("success", "Settings saved", "Platform settings updated.");
-      void runAdminSync(async () => {
-        const saved = await adminApi.updateSettings(merged);
-        setDb((prev) => ({ ...prev, settings: saved }));
-      });
-    },
-    [db.settings, runAdminSync, toast],
-  );
+  const changeRiderStatus = useCallback(async (id: string, status: RiderDutyStatus) => {
+    const rider = riderList.rows.find(r => r.id === id);
+    if (!rider || rider.status === status || riderList.loading) return false;
+    return saveRider(() => adminApi.updateAdminRiderStatus(id, status), true);
+  }, [riderList, saveRider]);
 
   const exportAdminData = useCallback(async () => {
     if (isAdminConnected()) {
       try {
-        return await adminApi.exportAll();
+        const data = await adminApi.exportAll();
+        return { ...data, customers: db.customers };
       } catch {
         /* fallback to current state */
       }
@@ -1081,15 +1117,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemo = useCallback(() => {
     ++loginAttempt.current;
-    const wasAdmin = isAdminConnected();
-    if (wasAdmin) {
-      void adminApi.resetDatabase().catch(() => undefined);
-    }
+    if (isAdminConnected()) return;
     clearAuthToken();
     localStorage.removeItem(DB_KEY);
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(THEME_KEY);
-    setDb(seedData());
+    setLocalDb(seedData());
     setSession(null);
     setTheme("light");
     toast("success", "Demo reset", "Sample data has been restored to its original state.");
@@ -1109,25 +1142,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       db: session?.role === "customer"
-        ? { ...db, payments: [], riders: [], tasks: [], notifications: db.notifications.filter(n => n.type !== "Payment") }
+        ? { ...db, payments: [], riders: [], tasks: [], notifications: [] }
         : deliverySession && session?.role === "delivery"
         ? { ...db, riders: [deliverySession.profile], tasks: [] }
         : db,
       delivery: deliverySession && {
         profile: deliverySession.profile, dashboard: deliverySession.dashboard, expiresAt: deliverySession.expiresAt,
       },
+      syncAdminSection, adminBootstrap: { ...bootstrapState, refresh: refreshDashboard },
+      adminOverview: { ...overviewState, refresh: refreshAdminOverview },
       loadDeliveryTasks, setDb, session, theme, toggleTheme, toasts, toast, dismissToast,
-      login, loginWithBackend, register, logout, refreshAdminData, createBooking, cancelBooking, completeReturn, payBooking,
-      markPaymentPaid, refundPayment, extendBooking,
-      addComplaint, addRequest, updateRequest, reviewComplaint, resolveComplaint, submitKyc, approveKyc,
-      setMembership, assignMembership, createOffer, toggleOffer,
-      addInspection, addRepair, updateRepair, updateTask, createSwapTask,
-      updatePartStock, restockPart, addPart, saveBike, updateBikeStatus, chargeBike, deleteBike,
-      updateHub, rebalanceHub, addCustomer, updateCustomer, inviteRider, toggleRiderStatus,
-      markNotification, markAllRead, sendNotice, updateSettings, exportAdminData, resetDemo, online, installApp,
+      adminRiders: { ...riderList, saving: savingRider, refresh: refreshRiders },
+      adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, adminCustomers: { loading, error, related, saving }, loginWithBackend, logout, refreshAdminData, payBooking,
+      extendBooking,
+      submitKyc, approveKyc, syncAdminKyc,
+      setMembership,
+      addInspection, addRepair, updateRepair, updateTask,
+      adminAttendance: { ...attendance, refresh:refreshAttendance },
+      adminTasks: { ...taskList, saving: savingTask, refresh: refreshTasks, update: updateAdminTask, createSwap: createSwapTask },
+      updatePartStock,
+      addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus,
+      exportAdminData, resetDemo, online, installApp,
       canInstall: Boolean(installPrompt), routeUser,
     }),
-    [db, deliverySession, loadDeliveryTasks, session, theme, toasts, toggleTheme, toast, dismissToast, login, loginWithBackend, register, logout, refreshAdminData, createBooking, cancelBooking, completeReturn, payBooking, markPaymentPaid, refundPayment, extendBooking, addComplaint, addRequest, updateRequest, reviewComplaint, resolveComplaint, submitKyc, approveKyc, setMembership, assignMembership, createOffer, toggleOffer, addInspection, addRepair, updateRepair, updateTask, createSwapTask, updatePartStock, restockPart, addPart, saveBike, updateBikeStatus, chargeBike, deleteBike, updateHub, rebalanceHub, addCustomer, updateCustomer, inviteRider, toggleRiderStatus, markNotification, markAllRead, sendNotice, updateSettings, exportAdminData, resetDemo, online, installApp, installPrompt, routeUser],
+    [syncAdminSection, bootstrapState, overviewState, refreshAdminOverview, refreshDashboard, db, adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, attendance, refreshAttendance, taskList, savingTask, refreshTasks, updateAdminTask, riderList, savingRider, refreshRiders, deliverySession, loadDeliveryTasks, session, theme, toasts, toggleTheme, toast, dismissToast, loading, error, related, saving, loginWithBackend, logout, refreshAdminData, payBooking, extendBooking, submitKyc, approveKyc, syncAdminKyc, setMembership, addInspection, addRepair, updateRepair, updateTask, createSwapTask, updatePartStock, addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus, exportAdminData, resetDemo, online, installApp, installPrompt, routeUser],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

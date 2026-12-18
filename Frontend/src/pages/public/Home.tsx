@@ -1,3 +1,5 @@
+import { money } from "../../context/CustomerPaymentsContext";
+import { canRentBike } from "../../services/customerApi";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -5,7 +7,7 @@ import {
   Leaf, MapPin, Minus, Navigation, Plus, ShieldCheck, Sparkles, Star, Tag, Truck, Users, Wallet, Zap,
 } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
-import { BikeCard } from "../../components/bikes";
+import { measure, useRentalFleet, BikeCard, BikeImage } from "../../components/bikes";
 import MapView from "../../components/MapView";
 import { DemoNotice, SectionHead } from "../../components/ui";
 
@@ -50,9 +52,12 @@ export default function Home() {
   const [leadType, setLeadType] = useState("Personal");
   const [riderPlan, setRiderPlan] = useState("Weekly");
 
-  const featured = useMemo(() => db.bikes.filter((b) => b.status === "Available").slice(0, 6), [db.bikes]);
+  const { bikes, notice } = useRentalFleet();
+  const featured = useMemo(() => bikes.filter(canRentBike).slice(0, 6), [bikes]);
   const mapMarkers = useMemo(() => db.hubs.slice(0, 5).map((h) => ({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.area} · ${h.swapAvailable} batteries ready`, type: "hub" as const, href: "/hubs" })), [db.hubs]);
-  const availableCount = db.bikes.filter((b) => b.status === "Available").length;
+  const available = bikes.filter(canRentBike);
+  const availableCount = available.length;
+  const featuredBike = available.sort((a, b) => a.daily! - b.daily!)[0];
 
   const search = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +65,7 @@ export default function Home() {
     if (area !== "All areas") params.set("area", area);
     params.set("date", date);
     params.set("duration", duration);
-    toast("success", "Showing available rides", `${availableCount} bikes in the demo fleet are ready to book.`);
+    if (!notice) toast("success", "Showing available rides", `${availableCount} bikes currently listed as available.`);
     navigate(`/bikes?${params.toString()}`);
   };
 
@@ -83,24 +88,24 @@ export default function Home() {
               <Link to="/bikes" className="btn btn-ghost btn-lg">Explore the fleet <Bike size={17} /></Link>
             </div>
             <div className="hero-stats">
-              <div><b>{db.bikes.length}+</b><small>Electric bikes</small></div>
-              <div><b>{db.hubs.length}</b><small>Battery hubs</small></div>
+              <div><b>{notice ? "..." : bikes.length}</b><small>Electric bikes</small></div>
+              <div><b>{notice ? "..." : new Set(bikes.map(b => b.hubId).filter(Boolean)).size}</b><small>Pickup hubs</small></div>
               <div><b>4.8<Star size={12} fill="currentColor" style={{ color: "#facc15" }} /></b><small>Rider rating</small></div>
               <div><b>0</b><small>Fuel bills</small></div>
             </div>
           </div>
           <div className="hero-visual">
             <div className="hero-img-wrap">
-              <img src="/images/hero-bike.jpg" alt="Premium electric bike with yellow accents" fetchPriority="high" />
-              <span className="hero-img-badge"><i /> Demo fleet · Hyderabad</span>
+              {featuredBike?.image ? <BikeImage src={featuredBike.image} alt={featuredBike.name} /> : <Bike size={64} aria-label="Bike image unavailable" />}
+              <span className="hero-img-badge"><i /> {featuredBike?.name ?? "Electric bikes"}</span>
             </div>
             <div className="float-card fa">
               <span className="float-icon green"><BatteryCharging size={17} /></span>
-              <div><small>Live battery</small><b>94% · 112 km range</b></div>
+              <div><small>Battery and range</small><b>{featuredBike ? [measure(featuredBike.battery, "%"), measure(featuredBike.range, " km")].join(" | ") : "Unavailable"}</b></div>
             </div>
             <div className="float-card fb">
               <span className="float-icon"><Zap size={17} /></span>
-              <div><small>Daily rentals from</small><b>{currency(279)} / day</b></div>
+              <div><small>Daily rentals from</small><b>{money(featuredBike?.daily)} / day</b></div>
             </div>
           </div>
         </div>
@@ -112,7 +117,7 @@ export default function Home() {
             <label><MapPin size={11} /> Pickup area</label>
             <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Pickup area">
               <option>All areas</option>
-              {[...new Set(db.hubs.map((h) => h.area))].map((a) => <option key={a}>{a}</option>)}
+              {[...new Set(bikes.map(b => b.area).filter(Boolean))].map((a) => <option key={a}>{a}</option>)}
             </select>
           </div>
           <div className="search-field">
@@ -139,8 +144,9 @@ export default function Home() {
 
       <section className="section">
         <div className="container">
-          <SectionHead eyebrow="The fleet" title="Electric bikes for every kind of day" subtitle="Choose a nimble commuter, a premium cruiser or a cargo-ready workhorse. Every bike is inspected and charged before handover." action={<Link to="/bikes" className="section-link">View all {db.bikes.length} bikes <ArrowRight size={15} /></Link>} />
-          <div className="bike-grid">{featured.map((bike, i) => <div key={bike.id} className="reveal" style={{ animationDelay: `${i * 60}ms` }}><BikeCard bike={bike} compact /></div>)}</div>
+          <SectionHead eyebrow="The fleet" title="Electric bikes for every kind of day" subtitle="Choose a nimble commuter, a premium cruiser or a cargo-ready workhorse. Every bike is inspected and charged before handover." action={<Link to="/bikes" className="section-link">View all {bikes.length} bikes <ArrowRight size={15} /></Link>} />
+          {notice}
+          <div className="bike-grid">{featured.map((bike, i) => <div key={bike.id} className="reveal" style={{ animationDelay: `${i * 60}ms` }}><BikeCard fleet={bikes} bike={bike} compact /></div>)}</div>
         </div>
       </section>
 
@@ -244,40 +250,30 @@ export default function Home() {
           <SectionHead center eyebrow="Simple pricing" title="One bike. Flexible plans." subtitle="Every plan includes a charged battery, insurance and access to all battery swapping hubs." />
           <div className="plan-grid">
             {[
-              { name: "Daily", price: 279, period: "per day", desc: "Perfect for errands and one-day explorations.", save: "From 1 day", features: ["Fully charged battery", "Unlimited kilometres", "Basic damage cover", "Hub pickup included"], popular: false },
-              { name: "Weekly", price: 1674, period: "per week", desc: "The commuter favourite. Six days billed, seven days ridden.", save: "Save 15%", features: ["All daily benefits", "Free doorstep delivery", "One free battery swap", "Priority support"], popular: true },
-              { name: "Monthly", price: 6138, period: "per month", desc: "Best for delivery partners and long-term commuters.", save: "Save 22%", features: ["All weekly benefits", "Unlimited battery swaps", "Free maintenance checks", "Plan pause up to 3 days"], popular: false },
+              { name: "Daily", price: featuredBike?.daily, period: "per day", desc: "Perfect for errands and one-day explorations.", save: "From 1 day", features: ["Fully charged battery", "Unlimited kilometres", "Basic damage cover", "Hub pickup included"], popular: false },
+              { name: "Weekly", price: featuredBike?.weekly, period: "per week", desc: "Catalogue tariff for weekly rentals.", save: "Weekly tariff", features: ["All daily benefits", "Free doorstep delivery", "One free battery swap", "Priority support"], popular: true },
+              { name: "Monthly", price: featuredBike?.monthly, period: "per month", desc: "Best for delivery partners and long-term commuters.", save: "Monthly tariff", features: ["All weekly benefits", "Unlimited battery swaps", "Free maintenance checks", "Plan pause up to 3 days"], popular: false },
             ].map((p) => (
               <article className={`plan-card ${p.popular ? "popular" : ""}`} key={p.name}>
                 {p.popular && <span className="plan-ribbon">Most popular</span>}
                 <div className="plan-name">{p.name} plan</div>
                 <p className="plan-desc">{p.desc}</p>
-                <div className="plan-price"><strong>{currency(p.price)}</strong><span>{p.period}</span></div>
+                <div className="plan-price"><strong>{money(p.price)}</strong><span>{p.period}</span></div>
                 <span className="plan-save"><Tag size={11} /> {p.save}</span>
                 <ul className="plan-features">{p.features.map((f) => <li key={f}><Check size={13} /> {f}</li>)}</ul>
                 <Link to="/pricing" className={`btn ${p.popular ? "btn-primary" : "btn-ghost"} btn-block`}>Choose {p.name.toLowerCase()} <ArrowRight size={15} /></Link>
               </article>
             ))}
           </div>
-          <p className="paper-note" style={{ justifyContent: "center", textAlign: "center" }}><ShieldCheck size={12} /> Indicative pricing from the demo fleet. A refundable security deposit of ₹1,500 applies. Taxes shown at checkout.</p>
+          <p className="paper-note" style={{ justifyContent: "center", textAlign: "center" }}><ShieldCheck size={12} /> {featuredBike ? "Catalogue rates for " + featuredBike.name + ". Review the final rental and deposit at checkout." : "No available rental tariffs."}</p>
         </div>
       </section>
 
       <section className="section alt">
         <div className="container">
           <div className="between" style={{ marginBottom: 26 }}>
-            <SectionHead eyebrow="Offers" title="A little more value on every ride" subtitle="Apply these demo codes at booking. No real discounts or transactions occur." />
-            <Link to="/pricing" className="section-link">All offers <ArrowRight size={15} /></Link>
-          </div>
-          <div className="grid-4">
-            {db.offers.filter((o) => o.active).map((o) => (
-              <article className={`offer-card ${o.color === "green" ? "green" : ""}`} key={o.id}>
-                <div className="eyebrow">{o.discount}</div>
-                <h3>{o.title}</h3>
-                <p>{o.detail}</p>
-                <div className="offer-code"><code>{o.code}</code><button onClick={() => { navigator.clipboard?.writeText(o.code); toast("success", "Code copied", `${o.code} is ready to apply at checkout.`); }}>Copy code</button></div>
-              </article>
-            ))}
+            <SectionHead eyebrow="Offers" title="Have a promo code?" subtitle="Enter it when booking to check eligibility and see the discount in your rental estimate." />
+            <Link to="/pricing" className="section-link">Check pricing <ArrowRight size={15} /></Link>
           </div>
         </div>
       </section>

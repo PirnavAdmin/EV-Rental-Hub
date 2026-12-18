@@ -1,16 +1,16 @@
+import { registerCustomer } from "../../services/adminApi";
 import { registerDeliveryPerson } from "../../services/deliveryApi";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Bike, CheckCircle2, ChevronRight, KeyRound, Loader2, LockKeyhole, Mail, MapPin, Phone,
-  ShieldCheck, Smartphone, Sparkles, Truck, User, Users, Zap,
+  ArrowLeft, ArrowRight, Bike, KeyRound, Loader2, LockKeyhole, Mail, MapPin, Phone,
+  ShieldCheck, Smartphone, Truck, User, Users, Zap,
 } from "lucide-react";
 import { DEMO_OTP, useApp } from "../../context/AppContext";
 import type { Role } from "../../data/seed";
 import { DemoNotice, Logo, Modal, ThemeToggle } from "../../components/ui";
 
 const demoAccounts: { role: Role; label: string; phone: string; password?: string; name: string }[] = [
-  { role: "customer", label: "Customer", phone: "9849012345", name: "Rohan Mehta" },
   { role: "admin", label: "Administrator", phone: "9876543212", password: "admin123", name: "ramana" },
 ];
 
@@ -202,7 +202,7 @@ export function LoginPage() {
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
 
   const chooseRole = (r: Role) => {
-    if (role === "delivery" || r === "delivery") setPassword("");
+    if (role !== r) setPassword("");
     if (r === "delivery" && timer.current) { window.clearTimeout(timer.current); setSending(false); setVerifying(false); }
     setRole(r); setStep("details"); setError(""); setOtp(["", "", "", "", "", ""]);
   };
@@ -246,16 +246,16 @@ export function LoginPage() {
       <div className="auth-form-head">
         <div className="eyebrow">Welcome back</div>
         <h2>Sign in to your workspace</h2>
-        <p>{role === "delivery" ? "Sign in with your registered email or mobile number." : "Choose your role. Login, OTP and account checks are simulated for this prototype."}</p>
+        <p>{role === "customer" ? "Sign in with your registered email address and password." : role === "delivery" ? "Sign in with your registered email or mobile number." : "Choose your role. Login, OTP and account checks are simulated for this prototype."}</p>
       </div>
       <div className="role-cards" role="tablist" aria-label="Select account role">
         {roleOptions.map((r) => (
-          <button key={r.role} disabled={role === "delivery" && sending} className={`role-card ${role === r.role ? "active" : ""}`} onClick={() => chooseRole(r.role)} role="tab" aria-selected={role === r.role}>
+          <button key={r.role} disabled={sending} className={`role-card ${role === r.role ? "active" : ""}`} onClick={() => chooseRole(r.role)} role="tab" aria-selected={role === r.role}>
             <r.icon size={17} /><b>{r.label}</b><small>{r.desc}</small>
           </button>
         ))}
       </div>
-      {role === "delivery" ? <DeliveryForm onBusy={setSending} /> : <>
+      {role === "delivery" ? <DeliveryForm onBusy={setSending} /> : role === "customer" ? <CustomerAuthForm onBusy={setSending} /> : <>
       <div className="auth-form">
         {step === "details" ? (
           <form onSubmit={sendOtp}>
@@ -307,78 +307,128 @@ export function LoginPage() {
   );
 }
 
-export function RegisterPage() {
-  const { register, toast } = useApp();
+function CustomerAuthForm({ register = false, onBusy }: {
+  register?: boolean;
+  onBusy?: (value: boolean) => void;
+}) {
+  const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
-  const [step, setStep] = useState<"details" | "otp">("details");
-  const [form, setForm] = useState({ name: "", phone: "", email: "", area: "Madhapur", terms: false });
-  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
 
-  const sendOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const phone = form.phone.replace(/\D/g, "");
-    if (phone.length !== 10) { setError("Enter a valid 10-digit mobile number."); return; }
-    if (!form.email.includes("@") || !form.email.includes(".")) { setError("Enter a valid email address."); return; }
-    if (!form.terms) { setError("Please accept the rental terms and demo disclaimer."); return; }
-    setError(""); setSending(true);
-    window.setTimeout(() => { setSending(false); setStep("otp"); toast("info", "OTP simulated", `Your demo verification code is ${DEMO_OTP}.`); }, 600);
-  };
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const read = (key: string) => String(fields.get(key) ?? "");
+    const name = read("name").trim();
+    const email = read("email").trim();
+    const phone = read("phone").trim();
+    const area = read("area").trim();
+    const password = read("password");
+    if (register && (name.length < 2 || name.length > 100)) return setError("Enter a full name of 2 to 100 characters.");
+    if (!email || email.length > 150 || !/^\S+@\S+$/.test(email) || !form.querySelector<HTMLInputElement>('[name="email"]')?.validity.valid)
+      return setError("Enter a valid email address of up to 150 characters.");
+    if (register && !/^(?:\+91)?[6-9]\d{9}$/.test(phone))
+      return setError("Enter a 10-digit Indian mobile number starting with 6 to 9, optionally prefixed with +91.");
+    if (!password.trim() || password.length < 6 || (register && password.length > 100))
+      return setError(register ? "Password must contain 6 to 100 characters." : "Enter your password of at least 6 characters.");
+    if (register && password !== read("confirmPassword")) return setError("Passwords do not match.");
+    if (register && area.length > 80) return setError("Area must be 80 characters or fewer.");
+    if (register && !fields.has("terms")) return setError("Please accept the rental terms.");
 
-  const verify = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (otp.join("") !== DEMO_OTP) { setError(`Incorrect OTP. Use the demo code ${DEMO_OTP}.`); return; }
-    const res = register(form);
-    if (!res.ok) { setError(res.error || "Could not create account."); setStep("details"); return; }
-    toast("success", "Account created", "Welcome to EV Rental Hub. Complete KYC to unlock bookings.");
-    navigate("/customer", { replace: true });
-  };
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    setBusy(true);
+    onBusy?.(true);
+    setError("");
+    try {
+      if (register) {
+        const result = await registerCustomer({ name, email, phone, password, area }, controller.signal);
+        controller.signal.throwIfAborted();
+        form.reset();
+        toast("success", "Account created", result.message);
+        navigate("/login", { replace: true, state: { role: "customer" } });
+      } else {
+        const result = await loginWithBackend("customer", email, password, undefined, controller.signal);
+        controller.signal.throwIfAborted();
+        if (!result.ok) throw new Error(result.error || "Unable to sign in.");
+        form.reset();
+        toast("success", "Welcome back", result.message);
+        navigate("/customer", { replace: true });
+      }
+    } catch (err) {
+      if (pending.current !== controller) return;
+      setError(controller.signal.aborted
+        ? register ? "Registration timed out. Try signing in before submitting again." : "Sign-in timed out. Please try again."
+        : err instanceof TypeError ? "Could not reach the server. Check your connection or API tunnel."
+        : err instanceof Error ? err.message : "Unable to complete your request.");
+    } finally {
+      window.clearTimeout(timeout);
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(false);
+        onBusy?.(false);
+      }
+    }
+  }
 
-  return (
-    <AuthShell>
-      <div className="auth-form-head">
-        <div className="eyebrow">Join the network</div>
-        <h2>Create your rider account</h2>
-        <p>One account for rentals, swaps, payments and support. Takes under a minute in this demo.</p>
-      </div>
-      <div className="auth-form">
-        {step === "details" ? (
-          <form onSubmit={sendOtp}>
-            <div className="register-grid">
-              <label className="field"><span className="field-label">Full name <i>*</i></span>
-                <div className="input-icon"><User size={15} /><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Your name" required autoComplete="name" /></div>
-              </label>
-              <label className="field"><span className="field-label">Phone number <i>*</i></span>
-                <div className="input-icon"><Phone size={15} /><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d\s]/g, "").slice(0, 12) })} placeholder="10-digit number" inputMode="tel" required /></div>
-              </label>
-            </div>
-            <label className="field"><span className="field-label">Email address <i>*</i></span>
-              <div className="input-icon"><Mail size={15} /><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.in" required autoComplete="email" /></div>
-            </label>
-            <label className="field"><span className="field-label">Nearest area</span>
-              <div className="input-icon"><MapPin size={15} /><select value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })}>{["Madhapur", "Hitech City", "Gachibowli", "Jubilee Hills", "Banjara Hills", "Kukatpally", "Secunderabad", "Financial District"].map((a) => <option key={a}>{a}</option>)}</select></div>
-            </label>
-            <label className="consent-row"><input type="checkbox" checked={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.checked })} /><span>I agree to the rental terms and understand that OTP, KYC, payments and GPS are simulated in this prototype. I will not upload real identity documents.</span></label>
-            {error && <div className="form-error boxed">{error}</div>}
-            <button className="btn btn-primary btn-block" type="submit" style={{ marginTop: 12 }} disabled={sending}>{sending ? <><Loader2 size={15} className="spin" /> Creating demo account…</> : <>Send verification OTP <ArrowRight size={15} /></>}</button>
-            <div className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></div>
-          </form>
-        ) : (
-          <form onSubmit={verify}>
-            <div className="role-note green" style={{ background: "var(--green-soft)" }}><CheckCircle2 size={13} /><span>Almost there, <b>{form.name.split(" ")[0]}</b>. Verify +91 {form.phone} to create your account.</span></div>
-            <div className="auth-otp-stage"><OtpInputs value={otp} onChange={setOtp} /></div>
-            <div className="auth-otp-note"><ShieldCheck size={13} /> Demo code <b>{DEMO_OTP}</b> · no SMS sent</div>
-            {error && <div className="form-error boxed" style={{ marginBottom: 10 }}>{error}</div>}
-            <button className="btn btn-primary btn-block" type="submit">Create my account <Sparkles size={15} /></button>
-            <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 7 }} onClick={() => setStep("details")}><ArrowLeft size={14} /> Edit details</button>
-          </form>
-        )}
-      </div>
-      <div style={{ marginTop: 12 }}><DemoNotice compact /></div>
-      <div className="auth-demo">
-        <b>Want the full demo?</b> Existing demo accounts: <div style={{ marginTop: 4 }}><Link to="/login"><button type="button"><ChevronRight size={10} /> Customer</button></Link><Link to="/login" state={{ role: "delivery" }}><button type="button">Delivery</button></Link><Link to="/login"><button type="button">Admin</button></Link></div>
-      </div>
-    </AuthShell>
-  );
+  return <div className="auth-form">
+    <form onSubmit={submit} noValidate aria-busy={busy}>
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {register && <div className="register-grid">
+          <label className="field"><span className="field-label">Full name <i>*</i></span>
+            <div className="input-icon"><User size={15} /><input name="name" placeholder="Your name" required minLength={2} maxLength={100} autoComplete="name" /></div>
+          </label>
+          <label className="field"><span className="field-label">Mobile number <i>*</i></span>
+            <div className="input-icon"><Phone size={15} /><input name="phone" type="tel" placeholder="10-digit number" required autoComplete="tel" /></div>
+          </label>
+        </div>}
+        <label className="field"><span className="field-label">Email address <i>*</i></span>
+          <div className="input-icon"><Mail size={15} /><input name="email" type="email" placeholder="you@example.in" required maxLength={150} autoComplete={register ? "email" : "username"} autoCapitalize="none" /></div>
+        </label>
+        {register && <label className="field"><span className="field-label">Nearest area (optional)</span>
+          <div className="input-icon"><MapPin size={15} /><input name="area" list="customer-areas" maxLength={80} placeholder="Choose or enter your area" autoComplete="address-level3" /></div>
+          <datalist id="customer-areas">{["Madhapur", "Hitech City", "Gachibowli", "Jubilee Hills", "Banjara Hills", "Kukatpally", "Secunderabad", "Financial District"].map(a => <option key={a} value={a} />)}</datalist>
+        </label>}
+        <label className="field"><span className="field-label">Password <i>*</i></span>
+          <div className="input-icon"><KeyRound size={15} /><input name="password" type={visible ? "text" : "password"} required minLength={6}
+            maxLength={register ? 100 : undefined} placeholder={register ? "6 to 100 characters" : "Your password"} autoComplete={register ? "new-password" : "current-password"} /></div>
+        </label>
+        {register && <label className="field"><span className="field-label">Confirm password <i>*</i></span>
+          <div className="input-icon"><KeyRound size={15} /><input name="confirmPassword" type={visible ? "text" : "password"} required maxLength={100} placeholder="Repeat your password" autoComplete="new-password" /></div>
+        </label>}
+        <div className="auth-row"><button type="button" aria-pressed={visible} onClick={() => setVisible(v => !v)}>{visible ? "Hide" : "Show"} password</button>
+          {!register && <button type="button" onClick={() => toast("info", "Forgot password?", "Self-service password reset is unavailable. Contact customer support.")}>Forgot password?</button>}
+        </div>
+        {register && <label className="consent-row"><input name="terms" type="checkbox" required /><span>I agree to the rental terms.</span></label>}
+        {error && <div role="alert" className="form-error boxed" style={{ overflowWrap: "anywhere", marginBottom: 10 }}>{error}</div>}
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? <><Loader2 size={15} className="spin" /> {register ? "Creating account..." : "Signing in..."}</>
+            : <>{register ? "Create Account" : "Sign in"} <ArrowRight size={15} /></>}
+        </button>
+      </fieldset>
+    </form>
+    <div className="auth-switch">{register ? <>Already have an account? <Link to="/login">Sign in</Link></>
+      : <>New to EV Rental Hub? <Link to="/register">Create a customer account</Link></>}</div>
+  </div>;
+}
+
+export function RegisterPage() {
+  return <AuthShell>
+    <div className="auth-form-head">
+      <div className="eyebrow">Join the network</div>
+      <h2>Create your rider account</h2>
+      <p>One account for rentals, swaps, payments and support.</p>
+    </div>
+    <CustomerAuthForm register />
+  </AuthShell>;
 }

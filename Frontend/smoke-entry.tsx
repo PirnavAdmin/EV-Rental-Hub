@@ -2,6 +2,7 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AppProvider } from "./src/context/AppContext";
+import { CustomerDashboardProvider } from "./src/context/CustomerDashboard";
 import PublicLayout from "./src/layouts/PublicLayout";
 import DashboardLayout from "./src/layouts/DashboardLayout";
 
@@ -58,7 +59,7 @@ export function run() {
   render("Login", "/login", <AppProvider><MemoryRouter initialEntries={["/login"]}><LoginPage /></MemoryRouter></AppProvider>);
   render("Register", "/register", <AppProvider><MemoryRouter initialEntries={["/register"]}><RegisterPage /></MemoryRouter></AppProvider>);
   publicPages.forEach(([path, C]) => render("Public " + path, path, <AppProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<PublicLayout />}><Route path={path} element={<C />} /></Route></Routes></MemoryRouter></AppProvider>));
-  customerPages.forEach(([path, C]) => render("Customer " + path, path, <AppProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<DashboardLayout role="customer" />}><Route path={path} element={<C />} /></Route></Routes></MemoryRouter></AppProvider>));
+  customerPages.forEach(([path, C]) => render("Customer " + path, path, <AppProvider><CustomerDashboardProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<DashboardLayout role="customer" />}><Route path={path} element={<C />} /></Route></Routes></MemoryRouter></CustomerDashboardProvider></AppProvider>));
   deliveryPages.forEach(([path, C]) => render("Delivery " + path, path, <AppProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<DashboardLayout role="delivery" />}><Route path={path} element={<C />} /></Route></Routes></MemoryRouter></AppProvider>));
   adminPages.forEach(([path, C]) => render("Admin " + path, path, <AppProvider><MemoryRouter initialEntries={[path]}><Routes><Route element={<DashboardLayout role="admin" />}><Route path={path} element={<C />} /></Route></Routes></MemoryRouter></AppProvider>));
   return results;

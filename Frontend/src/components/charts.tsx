@@ -1,6 +1,23 @@
 import React from "react";
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  PolarAngleAxis,
+  RadialBar,
+  RadialBarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from "recharts";
 import { ArrowUpRight } from "lucide-react";
 
@@ -55,15 +72,6 @@ export const batteryHealthData = [
   { range: "Below 60%", bikes: 4 },
 ];
 
-export const customerGrowthData = [
-  { month: "Oct", newUsers: 68, returning: 94 },
-  { month: "Nov", newUsers: 82, returning: 112 },
-  { month: "Dec", newUsers: 96, returning: 128 },
-  { month: "Jan", newUsers: 112, returning: 147 },
-  { month: "Feb", newUsers: 128, returning: 169 },
-  { month: "Mar", newUsers: 146, returning: 188 },
-];
-
 export const deliveryPerformance = [
   { day: "Mon", onTime: 96, rating: 4.8 },
   { day: "Tue", onTime: 94, rating: 4.7 },
@@ -74,13 +82,6 @@ export const deliveryPerformance = [
   { day: "Sun", onTime: 99, rating: 4.9 },
 ];
 
-export const complaintData = [
-  { name: "Battery", value: 9, color: chartColors.yellow },
-  { name: "Vehicle", value: 6, color: chartColors.green },
-  { name: "Delivery", value: 5, color: chartColors.dark },
-  { name: "Payment", value: 3, color: chartColors.red },
-  { name: "App", value: 2, color: chartColors.muted },
-];
 
 export const maintenanceCostData = [
   { month: "Oct", cost: 18400 },
@@ -101,29 +102,71 @@ function ChartTip({ active, payload, label, prefix = "" }: any) {
     <div className="chart-tooltip">
       <strong>{label}</strong>
       {payload.map((p: any) => (
-        <div key={p.name}><span style={{ background: p.color || p.fill }} />{p.name}: <b>{prefix}{Number(p.value).toLocaleString("en-IN")}</b></div>
+        <div key={p.name}>
+          <span style={{ background: p.color || p.fill }} />
+          {p.name}:{" "}
+          <b>
+            {prefix}
+            {Number(p.value).toLocaleString("en-IN")}
+          </b>
+        </div>
       ))}
     </div>
   );
 }
 
-export function ChartCard({ title, subtitle, children, action, tall = false }: { title: string; subtitle?: string; children: React.ReactNode; action?: React.ReactNode; tall?: boolean }) {
+export function ChartCard({
+  title,
+  subtitle,
+  children,
+  action,
+  tall = false,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+  tall?: boolean;
+}) {
   return (
     <div className={`chart-card ${tall ? "tall" : ""}`}>
       <div className="card-head">
-        <div><h3>{title}</h3>{subtitle && <p>{subtitle}</p>}</div>
-        {action || <button className="icon-btn soft" aria-label="View analytics"><ArrowUpRight size={16} /></button>}
+        <div>
+          <h3>{title}</h3>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        {action || (
+          <button className="icon-btn soft" aria-label="View analytics">
+            <ArrowUpRight size={16} />
+          </button>
+        )}
       </div>
       <div className="chart-body">{children}</div>
     </div>
   );
 }
 
-const grid = { stroke: "var(--border)", strokeDasharray: "4 4", vertical: false } as const;
-const axis = { stroke: "var(--muted)", fontSize: 11, tickLine: false, axisLine: false } as const;
+const grid = {
+  stroke: "var(--border)",
+  strokeDasharray: "4 4",
+  vertical: false,
+} as const;
+const axis = {
+  stroke: "var(--muted)",
+  fontSize: 11,
+  tickLine: false,
+  axisLine: false,
+} as const;
 
-export function PaymentCategoryChart({ data }: {
-  data: { type: string; paid: number | null; pending: number | null; refunded: number | null }[];
+export function PaymentCategoryChart({
+  data,
+}: {
+  data: {
+    type: string;
+    paid: number | null;
+    pending: number | null;
+    refunded: number | null;
+  }[];
 }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -135,20 +178,44 @@ export function PaymentCategoryChart({ data }: {
         <Legend />
         <Bar name="Paid" dataKey="paid" fill={chartColors.green} />
         <Bar name="Pending" dataKey="pending" fill={chartColors.yellow} />
-        <Bar name="Refunded" dataKey="refunded" fill="#a66ee8" />
+        <Bar name="Original value marked refunded" dataKey="refunded" fill="#a66ee8" />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-export function RevenueChart({ compact = false, data = revenueData, label = "Revenue" }: { compact?: boolean; data?: { month: string; revenue: number; target?: number; bookings?: number }[]; label?: string }) {
+export function RevenueChart({
+  compact = false,
+  data = revenueData,
+  label = "Revenue",
+}: {
+  compact?: boolean;
+  data?: {
+    month: string;
+    revenue: number;
+    target?: number;
+    bookings?: number;
+  }[];
+  label?: string;
+}) {
   return (
     <ResponsiveContainer width="100%" height={compact ? 190 : 270}>
-      <AreaChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+      <AreaChart
+        data={data}
+        margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+      >
         <defs>
           <linearGradient id="revFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={chartColors.yellow} stopOpacity={0.38} />
-            <stop offset="100%" stopColor={chartColors.yellow} stopOpacity={0} />
+            <stop
+              offset="0%"
+              stopColor={chartColors.yellow}
+              stopOpacity={0.38}
+            />
+            <stop
+              offset="100%"
+              stopColor={chartColors.yellow}
+              stopOpacity={0}
+            />
           </linearGradient>
           <linearGradient id="bookFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={chartColors.green} stopOpacity={0.2} />
@@ -159,116 +226,315 @@ export function RevenueChart({ compact = false, data = revenueData, label = "Rev
         <XAxis dataKey="month" {...axis} />
         <YAxis {...axis} tickFormatter={(v) => `${v / 1000}k`} />
         <Tooltip content={<ChartTip prefix="₹" />} />
-        <Area type="monotone" dataKey="revenue" name={label} stroke={chartColors.yellowDark} strokeWidth={2.5} fill="url(#revFill)" animationDuration={1100} />
-        {!compact && <Area type="monotone" dataKey="target" name="Target" stroke={chartColors.green} strokeWidth={1.8} strokeDasharray="5 5" fill="url(#bookFill)" />}
+        <Area
+          type="monotone"
+          dataKey="revenue"
+          name={label}
+          stroke={chartColors.yellowDark}
+          strokeWidth={2.5}
+          fill="url(#revFill)"
+          animationDuration={1100}
+        />
+        {!compact && (
+          <Area
+            type="monotone"
+            dataKey="target"
+            name="Target"
+            stroke={chartColors.green}
+            strokeWidth={1.8}
+            strokeDasharray="5 5"
+            fill="url(#bookFill)"
+          />
+        )}
       </AreaChart>
     </ResponsiveContainer>
   );
 }
 
-export function BookingsBar({ data = weeklyBookings, height = 240 }: { data?: typeof weeklyBookings; height?: number }) {
+export function MonthlyBookingChart({
+  data,
+  height = 200,
+}: {
+  data: { month: string; value: number }[];
+  height?: number;
+}) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} barGap={4} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
         <CartesianGrid {...grid} />
-        <XAxis dataKey="day" {...axis} />
-        <YAxis {...axis} />
+        <XAxis dataKey="month" {...axis} />
+        <YAxis {...axis} allowDecimals={false} />
         <Tooltip content={<ChartTip />} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-        <Bar dataKey="bookings" name="Bookings" fill={chartColors.yellow} radius={[5, 5, 0, 0]} maxBarSize={26} animationDuration={900} />
-        <Bar dataKey="deliveries" name="Deliveries" fill={chartColors.green} radius={[5, 5, 0, 0]} maxBarSize={26} animationDuration={1100} />
+        <Bar
+          dataKey="value"
+          name="Bookings"
+          fill={chartColors.yellow}
+          radius={[5, 5, 0, 0]}
+          maxBarSize={26}
+          animationDuration={900}
+        />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-export function FleetDonut({ data = fleetData, height = 210 }: { data?: { name: string; value: number; color: string }[]; height?: number }) {
+export function BookingsBar({
+  data = weeklyBookings,
+  height = 240,
+}: {
+  data?: typeof weeklyBookings;
+  height?: number;
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart
+        data={data}
+        barGap={4}
+        margin={{ top: 8, right: 8, left: -22, bottom: 0 }}
+      >
+        <CartesianGrid {...grid} />
+        <XAxis dataKey="day" {...axis} />
+        <YAxis {...axis} />
+        <Tooltip content={<ChartTip />} />
+        <Legend
+          iconType="circle"
+          iconSize={8}
+          wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
+        />
+        <Bar
+          dataKey="bookings"
+          name="Bookings"
+          fill={chartColors.yellow}
+          radius={[5, 5, 0, 0]}
+          maxBarSize={26}
+          animationDuration={900}
+        />
+        <Bar
+          dataKey="deliveries"
+          name="Deliveries"
+          fill={chartColors.green}
+          radius={[5, 5, 0, 0]}
+          maxBarSize={26}
+          animationDuration={1100}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+export function FleetDonut({
+  data = fleetData,
+  height = 210,
+}: {
+  data?: { name: string; value: number; color: string }[];
+  height?: number;
+}) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <PieChart>
-        <Pie data={data} dataKey="value" nameKey="name" innerRadius={62} outerRadius={88} paddingAngle={3} stroke="none" animationDuration={900}>
-          {data.map((d) => <Cell key={d.name} fill={d.color} />)}
+        <Pie
+          data={data}
+          dataKey="value"
+          nameKey="name"
+          innerRadius={62}
+          outerRadius={88}
+          paddingAngle={3}
+          stroke="none"
+          animationDuration={900}
+        >
+          {data.map((d) => (
+            <Cell key={d.name} fill={d.color} />
+          ))}
         </Pie>
         <Tooltip content={<ChartTip />} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+        <Legend
+          iconType="circle"
+          iconSize={8}
+          wrapperStyle={{ fontSize: 11 }}
+        />
       </PieChart>
     </ResponsiveContainer>
   );
 }
 
-export function BatteryChart({ data = batteryHealthData, height = 220 }: { data?: typeof batteryHealthData; height?: number }) {
+export function BatteryChart({
+  data = batteryHealthData,
+  height = 220,
+}: {
+  data?: typeof batteryHealthData;
+  height?: number;
+}) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} layout="vertical" margin={{ left: 0, right: 14 }}>
-        <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" horizontal={false} />
+        <CartesianGrid
+          stroke="var(--border)"
+          strokeDasharray="4 4"
+          horizontal={false}
+        />
         <XAxis type="number" {...axis} />
         <YAxis type="category" dataKey="range" width={72} {...axis} />
         <Tooltip content={<ChartTip />} />
-        <Bar dataKey="bikes" name="Bikes" fill={chartColors.green} radius={[0, 5, 5, 0]} maxBarSize={14} animationDuration={900} />
+        <Bar
+          dataKey="bikes"
+          name="Bikes"
+          fill={chartColors.green}
+          radius={[0, 5, 5, 0]}
+          maxBarSize={14}
+          animationDuration={900}
+        />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-export function GrowthChart() {
+export function GrowthChart({
+  customers,
+}: {
+  customers?: { joined: string }[];
+}) {
+  if (!customers || customers.some((c) => !c.joined))
+    return <p>Registration dates unavailable.</p>;
+  if (!customers.length) return <p>No customers found.</p>;
+  const totals = new Map<string, number>();
+  for (const { joined } of customers) {
+    const month = joined.slice(0, 7);
+    totals.set(month, (totals.get(month) ?? 0) + 1);
+  }
+  const customerGrowthData = [...totals.keys()]
+    .sort()
+    .map((month) => ({ month, newUsers: totals.get(month) }));
   return (
     <ResponsiveContainer width="100%" height={240}>
-      <LineChart data={customerGrowthData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
+      <LineChart
+        data={customerGrowthData}
+        margin={{ top: 8, right: 8, left: -22, bottom: 0 }}
+      >
         <CartesianGrid {...grid} />
         <XAxis dataKey="month" {...axis} />
         <YAxis {...axis} />
         <Tooltip content={<ChartTip />} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-        <Line type="monotone" dataKey="newUsers" name="New riders" stroke={chartColors.yellowDark} strokeWidth={2.5} dot={{ r: 3 }} />
-        <Line type="monotone" dataKey="returning" name="Returning" stroke={chartColors.green} strokeWidth={2.5} dot={{ r: 3 }} />
+        <Legend
+          iconType="circle"
+          iconSize={8}
+          wrapperStyle={{ fontSize: 12 }}
+        />
+        <Line
+          type="monotone"
+          dataKey="newUsers"
+          name="New riders"
+          stroke={chartColors.yellowDark}
+          strokeWidth={2.5}
+          dot={{ r: 3 }}
+        />
       </LineChart>
     </ResponsiveContainer>
   );
 }
 
-export function ComplaintsPie() {
+export function ComplaintsPie({ rows }: { rows: { category: string }[] }) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const category = row.category || "Unspecified";
+    counts.set(category, (counts.get(category) ?? 0) + 1);
+  }
+  if (!counts.size) return <p className="muted">No complaint data available.</p>;
+  const colors = [chartColors.yellow, chartColors.green, chartColors.dark, chartColors.red, chartColors.muted];
+  const complaintData = Array.from(counts, ([name,value], i) => ({name,value,color:colors[i % colors.length]}));
   return (
     <ResponsiveContainer width="100%" height={210}>
       <PieChart>
-        <Pie data={complaintData} dataKey="value" nameKey="name" innerRadius={58} outerRadius={84} paddingAngle={3} stroke="none">
-          {complaintData.map((d) => <Cell key={d.name} fill={d.color} />)}
+        <Pie
+          data={complaintData}
+          dataKey="value"
+          nameKey="name"
+          innerRadius={58}
+          outerRadius={84}
+          paddingAngle={3}
+          stroke="none"
+        >
+          {complaintData.map((d) => (
+            <Cell key={d.name} fill={d.color} />
+          ))}
         </Pie>
         <Tooltip content={<ChartTip />} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+        <Legend
+          iconType="circle"
+          iconSize={8}
+          wrapperStyle={{ fontSize: 11 }}
+        />
       </PieChart>
     </ResponsiveContainer>
   );
 }
 
-export function PerformanceChart() {
+export function PerformanceChart({
+  series,
+  label,
+}: {
+  series?: { day: string; value: number }[];
+  label?: string;
+}) {
+  if (series && !series.length)
+    return <p className="muted">No performance data available.</p>;
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={deliveryPerformance} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+      <BarChart
+        data={
+          series ??
+          deliveryPerformance.map(({ day, onTime }) => ({ day, value: onTime }))
+        }
+        margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
+      >
         <CartesianGrid {...grid} />
         <XAxis dataKey="day" {...axis} />
-        <YAxis domain={[80, 100]} {...axis} />
+        <YAxis domain={series ? [0, "auto"] : [80, 100]} {...axis} />
         <Tooltip content={<ChartTip />} />
-        <Bar dataKey="onTime" name="On-time %" fill={chartColors.green} radius={[5, 5, 0, 0]} maxBarSize={28} />
+        <Bar
+          dataKey="value"
+          name={label ?? "On-time %"}
+          fill={chartColors.green}
+          radius={[5, 5, 0, 0]}
+          maxBarSize={28}
+        />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-export function MaintenanceChart() {
+export function MaintenanceChart({ data = maintenanceCostData }: { data?: { month: string; cost: number }[] }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <AreaChart data={maintenanceCostData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+      <AreaChart
+        data={data}
+        margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+      >
         <defs>
           <linearGradient id="maintFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={chartColors.yellowDark} stopOpacity={0.3} />
-            <stop offset="100%" stopColor={chartColors.yellowDark} stopOpacity={0} />
+            <stop
+              offset="0%"
+              stopColor={chartColors.yellowDark}
+              stopOpacity={0.3}
+            />
+            <stop
+              offset="100%"
+              stopColor={chartColors.yellowDark}
+              stopOpacity={0}
+            />
           </linearGradient>
         </defs>
         <CartesianGrid {...grid} />
         <XAxis dataKey="month" {...axis} />
         <YAxis {...axis} tickFormatter={(v) => `${v / 1000}k`} />
         <Tooltip content={<ChartTip prefix="₹" />} />
-        <Area type="monotone" dataKey="cost" name="Maintenance" stroke={chartColors.yellowDark} strokeWidth={2.5} fill="url(#maintFill)" />
+        <Area
+          type="monotone"
+          dataKey="cost"
+          name="Maintenance"
+          stroke={chartColors.yellowDark}
+          strokeWidth={2.5}
+          fill="url(#maintFill)"
+        />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -277,24 +543,51 @@ export function MaintenanceChart() {
 export function UtilizationGauge() {
   return (
     <ResponsiveContainer width="100%" height={180}>
-      <RadialBarChart innerRadius="66%" outerRadius="100%" data={utilizationData} startAngle={210} endAngle={-30}>
+      <RadialBarChart
+        innerRadius="66%"
+        outerRadius="100%"
+        data={utilizationData}
+        startAngle={210}
+        endAngle={-30}
+      >
         <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-        <RadialBar background={{ fill: "var(--track)" }} dataKey="value" cornerRadius={20} fill={chartColors.yellow} />
+        <RadialBar
+          background={{ fill: "var(--track)" }}
+          dataKey="value"
+          cornerRadius={20}
+          fill={chartColors.yellow}
+        />
       </RadialBarChart>
     </ResponsiveContainer>
   );
 }
 
-export function EarningChart({ data = weeklyBookings }: { data?: typeof weeklyBookings }) {
-  const earnings = data.map((d) => ({ day: d.day, earnings: d.deliveries * 118 }));
+export function EarningChart({
+  data = weeklyBookings,
+}: {
+  data?: typeof weeklyBookings;
+}) {
+  const earnings = data.map((d) => ({
+    day: d.day,
+    earnings: d.deliveries * 118,
+  }));
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={earnings} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+      <BarChart
+        data={earnings}
+        margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+      >
         <CartesianGrid {...grid} />
         <XAxis dataKey="day" {...axis} />
         <YAxis {...axis} />
         <Tooltip content={<ChartTip prefix="₹" />} />
-        <Bar dataKey="earnings" name="Earnings" fill={chartColors.yellow} radius={[5, 5, 0, 0]} maxBarSize={28} />
+        <Bar
+          dataKey="earnings"
+          name="Earnings"
+          fill={chartColors.yellow}
+          radius={[5, 5, 0, 0]}
+          maxBarSize={28}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

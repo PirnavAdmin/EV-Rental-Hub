@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useAdminNotifications } from "../context/AdminNotificationsContext";
+import { NotificationDropdown } from "../pages/admin/AdminNotifications";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight, Bell, ChevronDown, Headphones, LifeBuoy, LogOut, Menu, Phone, RefreshCcw,
@@ -22,7 +24,7 @@ export function ProtectedRoute({ role, children }: { role: Role; children: React
 const rolePath: Record<Role, string> = { customer: "/customer", delivery: "/delivery", admin: "/admin" };
 
 export default function DashboardLayout({ role }: { role: Role }) {
-  const { db, delivery, session, logout, online, toast, resetDemo, markNotification } = useApp();
+  const { db, delivery, session, logout, online, toast, resetDemo, adminBootstrap } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -51,10 +53,12 @@ export default function DashboardLayout({ role }: { role: Role }) {
     return () => { document.body.style.overflow = ""; };
   }, [sidebarOpen]);
 
-  const unread = useMemo(() => db.notifications.filter((n) => !n.read && (n.audience === "all" || n.audience === role)).length, [db.notifications, role]);
+  const { unread, rows: notices, inbox } = useAdminNotifications();
+  const countKnown = notices && inbox.every(n => n.read !== null);
 
   const badgeFor = (to: string): { n: number; alert?: boolean } | null => {
     if (role === "admin") {
+      if (to === "/admin/notifications" && unread) return { n: unread, alert: true };
       if (to === "/admin/kyc") { const n = db.customers.filter((c) => c.kycStatus === "Pending").length; return n ? { n } : null; }
       if (to === "/admin/complaints") { const n = db.complaints.filter((c) => c.status !== "Resolved").length; return n ? { n, alert: true } : null; }
       if (to === "/admin/requests") { const n = db.requests.filter((r) => r.status === "Pending").length; return n ? { n } : null; }
@@ -68,8 +72,6 @@ export default function DashboardLayout({ role }: { role: Role }) {
       return null;
     }
     if (to === "/customer/bookings") { const n = db.bookings.filter((b) => b.customerId === session?.userId && ["Active", "Upcoming"].includes(b.status)).length; return n ? { n } : null; }
-    if (to === "/customer/requests") { const n = db.requests.filter((r) => r.customer === session?.name && r.status === "Pending").length; return n ? { n } : null; }
-    if (to === "/customer/notifications") { return unread ? { n: unread, alert: true } : null; }
     return null;
   };
 
@@ -88,7 +90,8 @@ export default function DashboardLayout({ role }: { role: Role }) {
     setSearch("");
   };
 
-  const displayName = session?.name || "Demo user";
+  const profile = role === "admin" ? db.admins.find(a => a.id === session?.userId) : undefined;
+  const displayName = profile?.name || session?.name || meta.label;
 
   return (
     <div className="dash-shell">
@@ -164,26 +167,15 @@ export default function DashboardLayout({ role }: { role: Role }) {
           <div className="topbar-actions">
             <span className={`topbar-chip ${online ? "" : "offline"}`}><i /> {online ? "Demo online" : "Offline"}</span>
             <ThemeToggle />
-            <div className="notif-wrap" ref={notifRef}>
-              <button className="icon-btn topbar-bell" onClick={() => setNotifOpen((v) => !v)} aria-label="Open notifications">
+            {role === "admin" ? <div className="notif-wrap" ref={notifRef}>
+              <button className="icon-btn topbar-bell" onClick={() => setNotifOpen(v => !v)}
+                aria-label={countKnown ? `Open notifications, ${unread} unread` : "Open notifications"} aria-expanded={notifOpen}>
                 <Bell size={17} />
-                {unread > 0 && <span className="bell-dot" />}
+                {unread > 0 && <span className="notification-count" aria-label={unread + " unread"}>{unread}</span>}
               </button>
-              {notifOpen && (
-                <div className="notif-drawer">
-                  <div className="notif-drawer-head"><h4>Notifications</h4><Link to={`/${role}/notifications`} onClick={() => setNotifOpen(false)}>View all</Link></div>
-                  <div className="notif-drawer-body">
-                    {db.notifications.filter((n) => n.audience === "all" || n.audience === role).slice(0, 6).map((n) => (
-                      <button key={n.id} className={`notice ${n.read ? "read" : "unread"}`} onClick={() => markNotification(n.id)}>
-                        <span className="notice-icon rental"><Bell size={14} /></span>
-                        <span className="notice-copy"><strong>{n.title}</strong><p>{n.body}</p><small>{n.time}</small></span>
-                        {!n.read && <i className="unread-dot" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              {notifOpen && <NotificationDropdown close={() => setNotifOpen(false)} />}
+            </div> : <Link className="icon-btn" aria-label={role === "delivery" ? "Assigned tasks" : "Open notifications"}
+              to={role === "delivery" ? "/delivery/tasks" : "/customer/notifications"}><Bell size={17} /></Link>}
             <div className="profile-wrap" ref={profileRef}>
               <button className="profile-trigger" onClick={() => setProfileOpen((v) => !v)} aria-label="Open profile menu" aria-expanded={profileOpen}>
                 <span className="avatar">{displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}</span>
@@ -192,10 +184,10 @@ export default function DashboardLayout({ role }: { role: Role }) {
               </button>
               {profileOpen && (
                 <div className="profile-menu">
-                  <div className="profile-menu-head"><strong>{displayName}</strong><small>{session?.phone} · {session?.email || meta.label}</small></div>
+                  <div className="profile-menu-head"><strong>{displayName}</strong><small>{profile?.phone || session?.phone} · {profile?.email || session?.email || meta.label}</small></div>
                   <Link to={`/${role}/profile`}><User size={14} /> My profile</Link>
                   <Link to={role === "admin" ? "/admin/settings" : `/${role}/profile`}><Settings size={14} /> Settings</Link>
-                  <Link to={`/${role}/notifications`}><Bell size={14} /> Notifications {unread > 0 && <span className="side-badge alert" style={{ marginLeft: "auto" }}>{unread}</span>}</Link>
+                  {role !== "delivery" && <Link to={role === "admin" ? "/admin/notifications" : "/customer/notifications"}><Bell size={14} /> Notifications {unread > 0 && <span className="side-badge alert" style={{ marginLeft: "auto" }}>{unread}</span>}</Link>}
                   <Link to={role === "customer" ? "/customer/support" : role === "admin" ? "/admin/complaints" : "/delivery/complaints"}><Headphones size={14} /> Support</Link>
                   <div className="profile-switch">
                     {(["customer", "delivery", "admin"] as Role[]).filter((r) => r !== role).map((r) => (
@@ -209,6 +201,15 @@ export default function DashboardLayout({ role }: { role: Role }) {
           </div>
         </header>
         <div className="page-content">
+          {role === "admin" && adminBootstrap.error && (
+            <div className="info-strip" role="alert">
+              <ShieldAlert size={16} />
+              <span>Dashboard refresh failed. {adminBootstrap.error} Other modules can still load independently.</span>
+              <button className="btn btn-ghost btn-sm" disabled={adminBootstrap.loading} onClick={() => void adminBootstrap.refresh()}>
+                <RefreshCcw size={14} /> Retry
+              </button>
+            </div>
+          )}
           <Outlet />
         </div>
       </div>

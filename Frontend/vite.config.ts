@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     proxy: {
-      "^/api/(delivery|customer|auth)(/|$)": {
+      "^/api/(delivery|customer|auth|admin)(/|$)": {
         target: loadEnv(mode, __dirname, "VITE_").VITE_API_BASE_URL,
         changeOrigin: true,
         headers: { "ngrok-skip-browser-warning": "true" },

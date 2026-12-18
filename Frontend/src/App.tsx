@@ -1,4 +1,7 @@
+import { AdminNotificationsProvider } from "./context/AdminNotificationsContext";
+import { AdminSettingsProvider } from "./context/AdminSettingsContext";
 import { CustomerDriversProvider } from "./context/CustomerDrivers";
+import { CustomerDashboardProvider } from "./context/CustomerDashboard";
 import { PaymentCheckout } from "./pages/customer/PaymentCheckout";
 import { CustomerBillingProvider } from "./context/CustomerPaymentsContext";
 import React from "react";
@@ -77,8 +80,8 @@ function NotFound() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AppProvider>
-        <HashRouter>
+      <HashRouter>
+        <AppProvider>
           <ScrollManager />
           <Routes>
             <Route element={<PublicLayout />}>
@@ -95,7 +98,7 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
 
             <Route path="/customer" element={<ProtectedRoute role="customer"><CustomerBillingProvider>
-              <CustomerDriversProvider><DashboardLayout role="customer" /><PaymentCheckout /></CustomerDriversProvider>
+              <CustomerDriversProvider><CustomerDashboardProvider><DashboardLayout role="customer" /><PaymentCheckout /></CustomerDashboardProvider></CustomerDriversProvider>
             </CustomerBillingProvider></ProtectedRoute>}>
               <Route index element={<CustomerOverview />} />
               <Route path="browse" element={<BrowseBikesDashboard />} />
@@ -135,7 +138,11 @@ export default function App() {
               <Route path="profile" element={<DeliveryProfile />} />
             </Route>
 
-            <Route path="/admin" element={<ProtectedRoute role="admin"><DashboardLayout role="admin" /></ProtectedRoute>}>
+            <Route path="/admin" element={<ProtectedRoute role="admin">
+              <AdminSettingsProvider>
+                <AdminNotificationsProvider><DashboardLayout role="admin" /></AdminNotificationsProvider>
+              </AdminSettingsProvider>
+            </ProtectedRoute>}>
               <Route index element={<AdminOverview />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="fleet" element={<AdminFleetMap />} />
@@ -161,8 +168,8 @@ export default function App() {
             </Route>
           </Routes>
           <ToastStack />
-        </HashRouter>
-      </AppProvider>
+        </AppProvider>
+      </HashRouter>
     </ErrorBoundary>
   );
 }
