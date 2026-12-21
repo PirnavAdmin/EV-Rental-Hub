@@ -1,15 +1,93 @@
 import { fleetMetrics } from "../../utils/fleet";
 import { paymentMetrics } from "../../utils/paymentMetrics";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FileText, Gauge, Loader2, Package, RefreshCcw, Truck, Users, Wallet } from "lucide-react";
 import { bookingMetrics } from "../../utils/bookingMetrics";
 import { ChartCard, MonthlyBookingChart, PerformanceChart, RevenueChart } from "../../components/charts";
-import { DataTable, EmptyState, PageHeader, SearchInput, StatCard } from "../../components/ui";
+import { DataTable, EmptyState, Modal, PageHeader, SearchInput, StatCard } from "../../components/ui";
 import { useApp } from "../../context/AppContext";
 import { adminApi, ApiError, getAuthToken, type AdminReport } from "../../services/adminApi";
 import { downloadReports, type ReportFormat } from "./reportExport";
 
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+export function AdminExportButton() {
+  const { session, logout, toast } = useApp();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, [session?.userId, session?.role]);
+
+  if (session?.role !== "admin") return null;
+  const cancel = () => {
+    pending.current?.abort();
+    pending.current = null;
+    setBusy(false);
+    setOpen(false);
+    setError("");
+  };
+  const confirm = async () => {
+    if (pending.current) return;
+    const token = getAuthToken();
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const { blob, filename } = await adminApi.exportAdminData(controller.signal);
+      if (controller.signal.aborted || token !== getAuthToken()) return;
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      try {
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setOpen(false);
+      toast("success", "Administrative export", "Export download started successfully.");
+    } catch (e) {
+      if (controller.signal.aborted || token !== getAuthToken()) return;
+      if (e instanceof ApiError && e.status === 401) {
+        logout();
+        toast("warning", "Session expired", "Sign in again to export administrative data.");
+        return;
+      }
+      setError(e instanceof TypeError ? "Export interrupted. Check your connection, CORS settings or API tunnel."
+        : e instanceof Error && e.name === "TimeoutError" ? "The export timed out. Please retry."
+        : e instanceof Error ? e.message : "Export failed. Please retry.");
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(false);
+      }
+    }
+  };
+
+  return <>
+    <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setOpen(true)}>
+      {busy ? <><Loader2 size={14} className="spin"/> Preparing export...</> : <><Download size={14}/> Export Data</>}
+    </button>
+    <Modal open={open} onClose={cancel} title="Export Administrative Data" size="sm" icon={Download}
+      footer={<>
+        <button type="button" className="btn btn-ghost" onClick={cancel}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>
+          {busy ? <><Loader2 size={14} className="spin"/> Preparing export...</> : "Confirm Export"}
+        </button>
+      </>}>
+      <p>Download the available administrative data from EV Rental Hub. This export may contain sensitive records and includes data outside the current page filters. Store the file securely.</p>
+      {error && <div className="info-strip" role="alert">{error}</div>}
+    </Modal>
+  </>;
+}
 
 export function AdminReports() {
   const { session, logout, toast, adminRiders, db, adminFleet, adminBookings, adminPayments } = useApp();
@@ -81,9 +159,9 @@ export function AdminReports() {
 
   return <>
     <PageHeader eyebrow="People" title="Work reports" subtitle="Daily rider shift summaries, distance and earnings."
-      actions={<button className="btn btn-primary" disabled={loading} onClick={() => {refresh(n => n + 1); void adminFleet.refresh();}}>
+      actions={<><AdminExportButton/><button className="btn btn-primary" disabled={loading} onClick={() => {refresh(n => n + 1); void adminFleet.refresh();}}>
         <RefreshCcw size={15}/>{error ? "Retry" : "Refresh Reports"}
-      </button>}/>
+      </button></>}/>
     {loading ? <div className="card card-body" role="status"><Loader2 className="spin" size={16}/> Loading reports...</div>
       : error ? <div className="card card-body" role="alert">{error}</div>
       : !rows.length ? <EmptyState title="No work reports" message="No rider reports were returned." icon={FileText}/>

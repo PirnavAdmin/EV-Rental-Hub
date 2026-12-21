@@ -46,6 +46,7 @@ export class ApiError extends Error {
 
 export async function apiFetch<T>(
   path: string, init: RequestInit = {}, connection?: { base: string; token?: string },
+  readFile?: (response: Response) => Promise<T>,
 ): Promise<T> {
   const admin = path.startsWith("/admin/");
   if (!connection && (admin || path === "/auth/login")) {
@@ -69,7 +70,14 @@ export async function apiFetch<T>(
 
   const res = await fetch(`${connection?.base ?? customerConnection.base}${path}`, { ...init, headers });
   const contentType = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-  const text = await res.text();
+  if (readFile && res.ok && !res.headers.has("ngrok-error-code")) {
+    if (res.status === 206 || res.headers.has("Content-Range") || /rel="?next/i.test(res.headers.get("Link") ?? "")) {
+      throw new Error("The export response was incomplete.");
+    }
+    return readFile(res);
+  }
+  const binaryError = readFile && contentType && !contentType.startsWith("text/") && !contentType.includes("json");
+  const text = binaryError ? "" : await res.text();
   const tunnelError = res.headers.get("ngrok-error-code") || (!res.ok && text.match(/ERR_NGROK_\d+/)?.[0]);
   if (connection && tunnelError) {
     const reason = tunnelError === "ERR_NGROK_3200" ? "The API tunnel is offline" : "API tunnel error";
@@ -90,7 +98,7 @@ export async function apiFetch<T>(
     }
   }
 
-  if (admin && res.status === 401) throw new ApiError(401, "Administrator session expired. Sign in again.");
+  if (admin && !readFile && res.status === 401) throw new ApiError(401, "Administrator session expired. Sign in again.");
   if (connection && /^\s*</.test(text)) {
     throw new ApiError(res.status, "Unexpected gateway response. Check the ngrok tunnel and API URL.");
   }
@@ -116,6 +124,19 @@ export async function apiFetch<T>(
 
   if (connection && (res.status === 206 || res.headers.has("Content-Range") || /rel="?next/i.test(res.headers.get("Link") ?? ""))) {
     throw new Error("The API returned an incomplete response.");
+  }
+  if (admin && token === getAuthToken() && /^(POST|PUT|PATCH|DELETE)$/i.test(init.method ?? "") &&
+      payload?.ok !== false && payload?.success !== false) {
+    overviewRevision++;
+    if (/^\/admin\/(bikes|hubs|battery|riders|tasks|bookings|repairs|inspections|attendance)(?:[/?]|$)/.test(path)) {
+      window.dispatchEvent(new Event("admin-fleet-map-invalidated"));
+    }
+    window.dispatchEvent(new Event("admin-analytics-invalidated"));
+    // Give module-specific refreshes the first chance to start the shared read.
+    window.clearTimeout(overviewTimer);
+    overviewTimer = window.setTimeout(() => {
+      if (token === getAuthToken()) window.dispatchEvent(new Event("admin-overview-invalidated"));
+    }, 150);
   }
   return payload as T;
 }
@@ -2021,13 +2042,173 @@ export function readAdminDashboardOverview(raw: unknown): AdminDashboardOverview
     }
   }
 
+  if (!Object.values(kpis).some(value => value != null) && !hasRecent && !hasHubs) {
+    throw new Error("The dashboard overview returned no usable data.");
+  }
   return {
     kpis, recentBookings, hubStockHealth,
     sections: { kpis: hasKpis, recentBookings: hasRecent, hubStockHealth: hasHubs },
   };
 }
 
-let overviewInFlight: { token: string; promise: Promise<AdminDashboardOverviewResponse> } | null = null;
+export interface AdminFleetMapRecord {
+  id: string;
+  type: "hub" | "available" | "rented" | "maintenance";
+  title: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+}
+
+export function validFleetLocation(point: { lat: number; lng: number }) {
+  return Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 &&
+    Number.isFinite(point.lng) && Math.abs(point.lng) <= 180 &&
+    (point.lat !== 0 || point.lng !== 0);
+}
+
+function readFleetMap(raw: unknown): AdminFleetMapRecord[] {
+  if (!Array.isArray(raw)) throw new Error("Expected a list of fleet locations. The response was empty or invalid.");
+  const records: AdminFleetMapRecord[] = [];
+  const seen = new Set<string>();
+  const text = (v: unknown) => typeof v === "string" ? v.trim() : "";
+  const coordinate = (v: unknown) => typeof v === "number" ? v :
+    /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text(v)) ? Number(v) : NaN;
+  let recognized = false;
+  for (const row of raw) {
+    const type: unknown = row?.type;
+    // The controller generates rider positions from list order. Never retain them.
+    if (type === "rider") { recognized = true; continue; }
+    if (type !== "hub" && type !== "available" && type !== "rented" && type !== "maintenance") continue;
+    recognized = true;
+    const sourceId = text(row.id);
+    const id = type === "maintenance" ? sourceId.replace(/^att-/, "") : sourceId;
+    const key = (type === "hub" ? "hub:" : "bike:") + id;
+    const point = { lat: coordinate(row.lat), lng: coordinate(row.lng) };
+    if (!id || seen.has(key) || !validFleetLocation(point)) continue;
+    seen.add(key);
+    // Build admin links locally rather than following the public href in the response.
+    records.push({ id, type, title: text(row.title), subtitle: text(row.subtitle), ...point });
+  }
+  if (raw.length && !recognized) throw new Error("Unrecognized fleet map response.");
+  return records;
+}
+
+export async function getAdminFleetMap(type: string = "all", area: string = "All", signal?: AbortSignal) {
+  const params = new URLSearchParams({ type, area });
+  const timeout = AbortSignal.timeout(20000);
+  const raw = await apiFetch<unknown>(`/admin/fleet-map?${params.toString()}`, {
+    method: "GET", headers: { Accept: "*/*" },
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  return readFleetMap(raw);
+}
+
+export interface AnalyticsCount {
+  name: string;
+  value: number;
+}
+
+export interface AdminAnalytics {
+  range: string;
+  grossRevenue: number | null;
+  averageRentalValue: number | null;
+  fleetCount: number | null;
+  availableFleet: number | null;
+  bookingCompletionRate: number | null;
+  kycCoverageRate: number | null;
+  complaintResolutionRate: number | null;
+  lowStockCount: number | null;
+  riderOnlineRate: number | null;
+  fleetBreakdown: AnalyticsCount[] | null;
+  batteryDistribution: { range: string; bikes: number }[] | null;
+  complaintMix: AnalyticsCount[] | null;
+}
+
+function readAdminAnalytics(raw: unknown, range: string): AdminAnalytics {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Analytics returned an empty or invalid response.");
+  }
+  const row = raw as Record<string, unknown>;
+  if (row.range != null && row.range !== range) throw new Error("Analytics returned a different date range.");
+  const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+  const count = (v: unknown) => Number.isSafeInteger(v) ? number(v) : null;
+  const rate = (v: unknown) => (number(v) ?? Infinity) <= 100 ? number(v) : null;
+  function groups(value: unknown, label = "name", key = "value"): AnalyticsCount[] | null {
+    if (!Array.isArray(value)) return null;
+    const result: AnalyticsCount[] = [];
+    const seen = new Set<string>();
+    for (const item of value) {
+      const name = typeof item?.[label] === "string" ? item[label].trim() : "";
+      const total = count(item?.[key]);
+      // A partial distribution would give misleading shares.
+      if (!name || seen.has(name) || total == null) return null;
+      seen.add(name);
+      result.push({ name, value: total });
+    }
+    return result;
+  }
+  const fields = {
+    grossRevenue: number(row.grossRevenue),
+    averageRentalValue: number(row.averageRentalValue),
+    fleetCount: count(row.fleetCount),
+    availableFleet: count(row.availableFleet),
+    bookingCompletionRate: rate(row.bookingCompletionRate),
+    kycCoverageRate: rate(row.kycCoverageRate),
+    complaintResolutionRate: rate(row.complaintResolutionRate),
+    lowStockCount: count(row.lowStockCount),
+    riderOnlineRate: rate(row.riderOnlineRate),
+    fleetBreakdown: groups(row.fleetBreakdown),
+    batteryDistribution: groups(row.batteryDistribution, "range", "bikes")
+      ?.map(({ name, value }) => ({ range: name, bikes: value })) ?? null,
+    complaintMix: groups(row.complaintMix),
+  };
+  if (Object.values(fields).every(v => v == null)) throw new Error("No usable analytics fields were returned.");
+  return { range, ...fields };
+}
+
+let analyticsRead: { token: string; range: string; controller: AbortController; promise: Promise<AdminAnalytics> } | undefined;
+
+export async function getAdminAnalytics(range: string = "6m"): Promise<AdminAnalytics> {
+  const token = getAuthToken();
+  if (!token) throw new ApiError(401, "Sign in as an administrator.");
+  if (analyticsRead?.token === token && analyticsRead.range === range) return analyticsRead.promise;
+  analyticsRead?.controller.abort();
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+  async function read() {
+    // Share the dashboard write revision. Discard snapshots overtaken by a mutation.
+    while (true) {
+      const revision = overviewRevision;
+      const raw = await apiFetch<unknown>(`/admin/analytics?range=${encodeURIComponent(range)}`, {
+        method: "GET", headers: { Accept: "*/*" }, signal,
+      });
+      signal.throwIfAborted();
+      if (getAuthToken() !== token) throw new DOMException("Session changed", "AbortError");
+      if (revision === overviewRevision) return readAdminAnalytics(raw, range);
+    }
+  }
+  const promise = read().finally(() => {
+    if (analyticsRead?.controller === controller) analyticsRead = undefined;
+  });
+  analyticsRead = { token, range, controller, promise };
+  return promise;
+}
+
+export interface BackendHealth {
+  status?: string;
+  connected?: boolean;
+}
+
+export function getBackendHealth(signal: AbortSignal) {
+  // The development proxy routes /health to localhost. Use the configured API origin.
+  return apiFetch<BackendHealth | null>("/health", {
+    signal, cache: "no-store", headers: { Accept: "*/*" },
+  }, { base: apiAssetBase + "/api" });
+}
+
+let overviewRevision = 0;
+let overviewTimer: number | undefined;
+let overviewInFlight: { token: string; signal: AbortSignal; promise: Promise<AdminDashboardOverviewResponse> } | null = null;
 const overviewListeners = new Set<(data: AdminDashboardOverviewResponse) => void>();
 
 /** Subscribes to every successful Dashboard Overview read, including module refresh calls. */
@@ -2038,13 +2219,32 @@ export function subscribeAdminOverview(listener: (data: AdminDashboardOverviewRe
 
 export async function getAdminDashboardOverview(signal?: AbortSignal): Promise<AdminDashboardOverviewResponse> {
   const token = getAuthToken() ?? "";
-  if (overviewInFlight && overviewInFlight.token === token) return overviewInFlight.promise;
+  if (overviewInFlight && overviewInFlight.token === token && !overviewInFlight.signal.aborted) return overviewInFlight.promise;
   const timeout = AbortSignal.timeout(20000);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const promise = apiFetch<unknown>("/admin/dashboard/overview", {
-    method: "GET", headers: { Accept: "*/*" }, signal: requestSignal,
-  }).then(raw => {
-    const data = readAdminDashboardOverview(raw);
+  const readLatest = async () => {
+    // A write during a read requires one subsequent snapshot, never parallel reads.
+    while (true) {
+      requestSignal.throwIfAborted();
+      if (token !== getAuthToken()) throw new DOMException("Session changed", "AbortError");
+      window.clearTimeout(overviewTimer);
+      const revision = overviewRevision;
+      let raw: unknown;
+      try {
+        raw = await apiFetch<unknown>("/admin/dashboard/overview", {
+          method: "GET", headers: { Accept: "*/*" }, signal: requestSignal,
+        });
+      } catch (error) {
+        if (revision === overviewRevision || requestSignal.aborted ||
+            (error instanceof ApiError && [401, 403].includes(error.status))) throw error;
+        continue;
+      }
+      requestSignal.throwIfAborted();
+      if (token !== getAuthToken()) throw new DOMException("Session changed", "AbortError");
+      if (revision === overviewRevision) return readAdminDashboardOverview(raw);
+    }
+  };
+  const promise = readLatest().then(data => {
     overviewListeners.forEach(listener => {
       try { listener(data); } catch { /* listener errors must not fail the request */ }
     });
@@ -2052,7 +2252,7 @@ export async function getAdminDashboardOverview(signal?: AbortSignal): Promise<A
   }).finally(() => {
     if (overviewInFlight?.promise === promise) overviewInFlight = null;
   });
-  overviewInFlight = { token, promise };
+  overviewInFlight = { token, signal: requestSignal, promise };
   return promise;
 }
 
@@ -2153,6 +2353,131 @@ export function readAdminBootstrap(raw: unknown): AdminBootstrapResponse {
 
 const rebalancingHubs = new Set<string>();
 
+export interface AdminExportFile {
+  blob: Blob;
+  filename: string;
+}
+
+// ExportAll returns BootstrapResponse. Only copy business fields, never entire
+// customer, rider, task, booking, settings or admin objects.
+const exportFields = {
+  bikes: "id name brand model category regNo battery range health hourly daily weekly monthly deposit area hubId status odo chargingTime topSpeed load rating reviews color year",
+  hubs: "id name area chargingPoints totalPoints batteryStock swapAvailable hours status",
+  customers: "id area joined kycStatus membership trips spend status bikeId",
+  riders: "id zone rating status tasksDone earningsToday deliveriesToday vehicle joined employmentType dailyCharge isAvailable",
+  bookings: "id customerId bikeId bikeName start end plan amount deposit status paymentStatus fulfilment hubId createdAt withDriver driverId driverCharge",
+  payments: "id bookingId amount method status date type",
+  tasks: "id type bikeName riderId status time amount bookingId updatedAt",
+  repairs: "id bikeId bikeName severity status cost date",
+  complaints: "id category priority status date bikeName",
+  inspections: "id bikeId bikeName date score status",
+  parts: "id name category sku stock reorder price supplier",
+  requests: "id type status date",
+  notifications: "id type time read audience createdUtc",
+  attendance: "id rider date checkIn checkOut status hours",
+  reports: "id rider date deliveries pickups distance earnings rating",
+  offers: "id title code discount active color",
+  membershipPlans: "id name price period discount popular",
+  admins: "id role",
+  settings: "id company city deliveryFee securityDeposit lateFee autoApproveKyc maintenanceMode",
+} satisfies Record<Exclude<keyof AdminBootstrapResponse, "version">, string>;
+
+function exportSnapshot(source: Record<string, unknown>) {
+  const output: Record<string, unknown> = {};
+  if (source.error || source.success === false || source.ok === false) {
+    throw new Error(String(source.error || source.message || "Export failed.").slice(0, 300));
+  }
+  for (const [section, fields] of Object.entries(exportFields)) {
+    const records = source[section];
+    if (records == null) continue;
+    const keys = fields.split(" ");
+    const select = (record: unknown) => {
+      if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("Invalid export record.");
+      const row = record as Record<string, unknown>;
+      const entries = keys.filter(key => Object.prototype.hasOwnProperty.call(row, key) &&
+        (row[key] === null || ["number", "boolean", "string"].includes(typeof row[key])));
+      if (!entries.length) throw new Error("No recognized fields in " + section + ".");
+      return Object.fromEntries(entries.map(key => [key, row[key]]));
+    };
+    if (section === "settings") output[section] = select(records);
+    else if (Array.isArray(records)) output[section] = records.map(select);
+    else throw new Error("Invalid export section: " + section);
+  }
+  if (!Object.keys(output).length) {
+    throw new Error(typeof source.message === "string" && source.message.trim()
+      ? source.message.slice(0, 300) : "The export contained no recognized administrative data.");
+  }
+  if (typeof source.version === "number") output.version = source.version;
+  return new Blob([JSON.stringify(output, null, 2)], { type: "application/json" });
+}
+
+function exportFilename(disposition: string, extension: string) {
+  const encoded = /(?:^|;)\s*filename\*\s*=\s*UTF-8'[^']*'([^;]+)/i.exec(disposition);
+  const plain = /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(disposition);
+  let name = plain?.[1] || plain?.[2] || "";
+  if (encoded) {
+    try { name = decodeURIComponent(encoded[1].trim()); } catch { /* use plain filename */ }
+  }
+  const base = (name.split(/[\\/]/).pop() ?? "").normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, "")
+    .replace(/^\.+|\.[^.]*$/g, "").replace(/\./g, "_").trim().slice(0, 110).trim();
+  const fallback = "EV-Rental-Hub-Export-" + new Date().toISOString().slice(0, 10);
+  return (base && !/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base) ? base : fallback) + "." + extension;
+}
+
+async function readAdminExport(response: Response): Promise<AdminExportFile> {
+  const mime = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() ?? "";
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const file = await response.blob();
+  if (!file.size) throw new Error("The export response was empty.");
+  const prefix = (await file.slice(0, 512).text()).trimStart();
+  if (mime === "text/html" || prefix.startsWith("<") || prefix.includes("ERR_NGROK_")) {
+    throw new Error(prefix.includes("ERR_NGROK_3200") ? "API tunnel offline (ERR_NGROK_3200)." : "The server returned a web page instead of an export.");
+  }
+
+  // Decode the documented snapshot even if a gateway labels it text/plain.
+  if (mime === "application/json" || mime === "text/json" || mime.endsWith("+json") || prefix.startsWith("{")) {
+    let raw: unknown;
+    try { raw = JSON.parse(await file.text()); }
+    catch { throw new Error("The server returned invalid JSON. Please retry the export."); }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Unexpected administrative export format.");
+    return { blob: exportSnapshot(raw as Record<string, unknown>), filename: exportFilename(disposition, "json") };
+  }
+
+  // Only accept recognizable server files. Never save an arbitrary error body.
+  const binary = mime === "application/octet-stream";
+  const spreadsheet = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if ((mime === "application/pdf" || binary) && prefix.startsWith("%PDF-") &&
+      (await file.slice(-1024).text()).includes("%%EOF")) {
+    return { blob: file.slice(0, file.size, "application/pdf"), filename: exportFilename(disposition, "pdf") };
+  }
+  if ((mime === "application/zip" || mime === spreadsheet || binary) && prefix.startsWith("PK\u0003\u0004")) {
+    const tail = await file.slice(-65557).text();
+    if (!tail.includes("PK\u0005\u0006")) throw new Error("Incomplete export archive.");
+    const xlsx = tail.includes("xl/workbook.xml");
+    if (mime === spreadsheet && !xlsx) throw new Error("Invalid spreadsheet export.");
+    return { blob: file.slice(0, file.size, xlsx ? spreadsheet : "application/zip"), filename: exportFilename(disposition, xlsx ? "xlsx" : "zip") };
+  }
+  if (mime === "text/csv" && prefix.split(/\r?\n/)[0].includes(",")) {
+    if (/password|token|\botp\b|licen[cs]e.?number/i.test(prefix.split(/\r?\n/)[0])) throw new Error("Export contains restricted columns.");
+    return { blob: file, filename: exportFilename(disposition, "csv") };
+  }
+  if (mime === "text/plain" && prefix.trim()) throw new Error(prefix.slice(0, 300));
+  throw new Error("Unsupported or invalid export response.");
+}
+
+export async function exportAdminData(signal?: AbortSignal): Promise<AdminExportFile> {
+  const token = getAuthToken();
+  const timeout = AbortSignal.timeout(60000);
+  const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const file = await apiFetch<AdminExportFile>("/admin/export", {
+    method: "GET", headers: { Accept: "*/*" }, signal: request,
+  }, undefined, readAdminExport);
+  request.throwIfAborted();
+  if (token !== getAuthToken()) throw new ApiError(401, "The admin session changed. Please retry.");
+  return file;
+}
+
 export const adminApi = {
   getAdminInventory,
   getAdminRepairs,
@@ -2181,8 +2506,10 @@ export const adminApi = {
   getAdminBootstrap,
   getAdminDashboardOverview,
   getOverview: getAdminDashboardOverview,
-  getAnalytics: (range = "6m") => apiFetch<any>(`/admin/analytics?range=${encodeURIComponent(range)}`),
-  exportAll: () => apiFetch<DB>("/admin/export"),
+  getAdminFleetMap,
+  getAdminAnalytics,
+  getAnalytics: getAdminAnalytics,
+  exportAdminData,
 
   updateAdminBike,
 

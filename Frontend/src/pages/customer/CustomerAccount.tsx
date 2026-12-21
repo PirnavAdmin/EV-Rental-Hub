@@ -1,12 +1,17 @@
-import { useRentalFleet } from "../../components/bikes";
+import { ResetAccessButton } from "../auth/AuthControls";
+import { BikeImage, useRentalFleet } from "../../components/bikes";
 import { PaymentCategoryChart } from "../../components/charts";
 import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
-import { PaymentTrend, dateBounds, downloadSummary } from "./paymentSummary";
-import type { CustomerPayment } from "../../services/customerApi";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { rentalDuration, PaymentTrend, dateBounds, downloadSummary } from "./paymentSummary";
 import {
-  AlertTriangle, ArrowRight, BatteryCharging, Bell, Check, CheckCircle2, ChevronDown, CreditCard, Crown,
+  getCustomerPaymentById, updateCustomerPaymentStatus,
+  validPaymentId, type CustomerPayment, type CustomerPaymentDetails,
+} from "../../services/customerApi";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ApiError, getAuthToken } from "../../services/adminApi";
+import {
+  Eye, RefreshCw, X, AlertTriangle, ArrowRight, BatteryCharging, Bell, Check, CheckCircle2, ChevronDown, CreditCard, Crown,
   Download, FileCheck2, FileText, Gift, Headphones, Info, LifeBuoy, LockKeyhole, Mail, MapPin, MessageSquare, Phone,
   Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, Truck, Gauge, UploadCloud, User, Wallet, Zap,
 } from "lucide-react";
@@ -27,6 +32,7 @@ function useCustomer() {
 
 export function CustomerPayments() {
   const billing = useCustomerPayments();
+  const { toast, logout, session } = useApp();
   const { rows, loading, error, updated, complete, ledger, paid, pending, classified, sum } = billing;
   const [tab, setTab] = useState("");
   const [query, setQuery] = useState("");
@@ -35,9 +41,169 @@ export function CustomerPayments() {
   const [range, setRange] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [selected, setSelected] = useState("");
-  const receipt = rows.find(p => p.id === selected);
-  const booking = receipt && ledger?.bookings.get(receipt.bookingId);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const linkedId: unknown = location.state?.paymentId;
+  const [selected, setSelected] = useState(() => validPaymentId(linkedId) ? linkedId : "");
+  const request = useRef<AbortController | null>(null);
+  const [detail, setDetail] = useState<CustomerPaymentDetails | null>(null);
+  const [detailError, setDetailError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState("");
+  const [reportId, setReportId] = useState<string | null>(null);
+  const payment = rows.find(p => p.id === selected);
+  const bookingId = payment?.bookingId;
+  const booking = bookingId ? ledger?.bookings.get(bookingId) : undefined;
+  const owner = ledger?.customerName;
+  const { syncPayment } = billing;
+  const receipt = detail?.id === selected && (!detail.bookingId || detail.bookingId === bookingId) &&
+    (!detail.customer || detail.customer === owner) ? detail : null;
+  const confirmed = receipt?.status === "Paid" || receipt?.status === "Successful" || receipt?.status === "Refunded";
+  const summaryRow: CustomerPayment | null = receipt ? { ...receipt, customer: receipt.customer ?? owner ?? "",
+    bookingId: receipt.bookingId || bookingId || "" } : null;
+  const openDetails = (id: string) => {
+    if (mutation.current) return;
+    checking.current = false;
+    if (id && (!validPaymentId(id) || (id === selected && request.current))) return;
+    request.current?.abort();
+    request.current = null;
+    if (linkedId && id !== linkedId) navigate(location.pathname, { replace: true, state: null });
+    setDetail(null);
+    setDetailError("");
+    setPaymentError("");
+    setReportId(null);
+    setSelected(id);
+    setRevision(n => n + 1);
+  };
+
+  const applyPayment = useCallback((row: CustomerPaymentDetails) => {
+    if ((row.customer && row.customer !== owner) || (row.bookingId && row.bookingId !== bookingId)) {
+      throw new Error("Payment ownership could not be verified.");
+    }
+    setDetail(row);
+    if (row.customer && row.bookingId) syncPayment({ ...row, customer: row.customer, bookingId: row.bookingId });
+  }, [bookingId, owner, syncPayment]);
+
+  const mutation = useRef<AbortController | null>(null);
+  const checking = useRef(false);
+  useEffect(() => () => { mutation.current?.abort(); }, []);
+  useEffect(() => {
+    if (validPaymentId(linkedId) && !mutation.current) {
+      setSelected(linkedId);
+      setPaymentError("");
+      setReportId(null);
+    }
+  }, [linkedId, location.key]);
+
+  const canReport = complete && session?.role === "customer" && booking?.customerId === session.userId &&
+    receipt?.status === "Pending" && payment?.status === "Pending" && receipt.customer === owner &&
+    receipt.bookingId === bookingId && receipt.amount != null && receipt.amount === payment.amount;
+
+  const handlePaymentStatusUpdate = async (id: string) => {
+    if (mutation.current || request.current || !canReport || id !== selected || !validPaymentId(id)) return;
+    const controller = new AbortController();
+    mutation.current = controller;
+    const token = getAuthToken();
+    setUpdatingPaymentId(id);
+    setPaymentError("");
+    let sent = false;
+    let acknowledged = false;
+    const timer = window.setTimeout(() => controller.abort(), 20000);
+    const submit = async () => {
+      const current = await getCustomerPaymentById(id, controller.signal);
+      if (controller.signal.aborted || token !== getAuthToken()) return;
+      if (current.status !== "Pending" || current.customer !== owner || current.bookingId !== bookingId ||
+          current.amount !== receipt.amount || current.method !== receipt.method) {
+        applyPayment(current);
+        throw new Error("Payment information changed. Review the latest details before continuing.");
+      }
+      sent = true;
+      await updateCustomerPaymentStatus(id, { status: "Failed" }, controller.signal);
+      acknowledged = true;
+    };
+    try {
+      if (navigator.locks) {
+        await navigator.locks.request("evhub-customer-payment", { ifAvailable: true }, async lock => {
+          if (!lock) throw new Error("Another payment operation is in progress.");
+          await submit();
+        });
+      } else await submit();
+    } catch (err) {
+      if (token !== getAuthToken()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Unable to update payment status.";
+      setPaymentError(message);
+      toast("warning", "Payment update could not be confirmed", message);
+    } finally {
+      window.clearTimeout(timer);
+      mutation.current = null;
+      setUpdatingPaymentId(null);
+      if (sent && token === getAuthToken()) {
+        // Reconcile even after a lost response. Never repeat the PATCH.
+        checking.current = acknowledged;
+        setDetail(null);
+        setDetailError("");
+        window.dispatchEvent(new Event("customer-billing-updated"));
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (checking.current && !loading && (!payment || error)) {
+      checking.current = false;
+      toast("warning", "Update received", "Payment history could not confirm the latest status. Refresh before continuing.");
+    }
+  }, [payment, loading, error, toast]);
+
+  useEffect(() => {
+    setDetail(null);
+    setDetailError("");
+    if (!validPaymentId(selected) || !bookingId || !owner) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    const start = window.setTimeout(async () => {
+      const timeout = window.setTimeout(() => {
+        if (!signal.aborted) setDetailError("Payment details timed out. Please retry.");
+        controller.abort();
+      }, 20000);
+      try {
+        const row = await getCustomerPaymentById(selected, signal);
+        if (signal.aborted) return;
+        applyPayment(row);
+        if (checking.current) {
+          checking.current = false;
+          if (row.status === "Failed") toast("success", "Payment status updated successfully.", "The payment is marked Failed.");
+          else setPaymentError("Update received, but the latest payment does not confirm the change.");
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        if (err instanceof ApiError && err.status === 401) {
+          logout();
+          toast("warning", "Session expired", "Sign in again to view payment details.");
+          return;
+        }
+        setDetailError(err instanceof TypeError ? "Could not connect. Check your network, CORS or the API tunnel."
+          : err instanceof Error ? err.message : "Unable to retrieve payment details.");
+      } finally {
+        if (checking.current && request.current === controller) {
+          checking.current = false;
+          setPaymentError("Update received, but the latest details could not be loaded. Refresh before continuing.");
+        }
+        window.clearTimeout(timeout);
+        if (request.current === controller) request.current = null;
+      }
+    }, 0);
+    return () => {
+      window.clearTimeout(start);
+      controller.abort();
+      if (request.current === controller) request.current = null;
+    };
+  }, [selected, bookingId, owner, revision, updated, applyPayment, logout, toast]);
   const methods = [...new Set(rows.flatMap(p => p.method ? [p.method] : []))];
   const types = [...new Set(rows.flatMap(p => p.type ? [p.type] : []))];
   const statuses = [...new Set(rows.flatMap(p => p.status ? [p.status] : []))];
@@ -63,7 +229,7 @@ export function CustomerPayments() {
     { label: "Last paid", amount: last?.amount, hint: last?.date ? formatDate(last.date) : "Unavailable", icon: CreditCard, accent: "accent-blue" },
   ];
   const refresh = () => {
-    setSelected(""); setTab(""); setQuery(""); setMethod(""); setCategory(""); setRange("");
+    openDetails(""); setTab(""); setQuery(""); setMethod(""); setCategory(""); setRange("");
     billing.refresh();
   };
   return (
@@ -129,7 +295,7 @@ export function CustomerPayments() {
                 { key: "action", label: "Actions", render: p => <div className="table-actions">
                   {(p.status === "Pending" || p.status === "Failed") && p.type === "Rental" &&
                     <button className="btn btn-primary" onClick={() => billing.setCheckout(p.bookingId)}>Pay now</button>}
-                  <button className="icon-btn" onClick={() => setSelected(p.id)} aria-label={"View details " + p.id} title="View details"><FileText size={13} /></button>
+                  <button className="icon-btn" disabled={!validPaymentId(p.id) || (p.id === selected && !detailError && !receipt)} onClick={() => openDetails(p.id)} aria-label={"View Payment Details " + p.id} title="View Payment Details"><Eye size={14} /></button>
                 </div> },
               ]} />}
           {ledger && <div className="card" style={{ marginTop: 14 }}>
@@ -161,21 +327,93 @@ export function CustomerPayments() {
           <div className="info-strip"><ShieldCheck size={15} /><span>Requests are recorded without transferring funds. Official invoices are unavailable. Statements are personal summaries.</span></div>
         </aside>
       </div>
-      <Modal open={Boolean(receipt)} onClose={() => setSelected("")} title="Payment details" subtitle="Personal summary · not an official receipt" size="sm" icon={FileText}
-        footer={<><button className="btn btn-ghost" onClick={() => setSelected("")}>Close</button>
-          <button className="btn btn-primary" disabled={!complete} onClick={() => receipt && downloadSummary([receipt])}><Download size={14} /> Download summary</button></>}>
-        {receipt && booking && <div className="bs-lines">
-          {Object.entries({
-            "Payment ID": receipt.id, "Customer ID": booking.customerId, "Booking ID": receipt.bookingId,
-            "Bike ID": booking.bikeId, Model: booking.bikeName, Plan: booking.plan,
-            "Rental start": booking.start, "Rental end": booking.end, Category: receipt.type,
-            "Booking amount": money(booking.amount), "Booking deposit": money(booking.deposit),
-            Method: receipt.method, Date: receipt.date, Status: receipt.status,
-          }).map(([label, value]) => <div key={label}><span>{label}</span><b>{value ?? "—"}</b></div>)}
-          <div className="total"><span>Payment amount</span><b>{money(receipt.amount)}</b></div>
-          <p className="muted tiny">Transaction reference, tax breakdown, due date and invoice number unavailable.</p>
+      <Modal open={!!selected} onClose={() => openDetails("")} title="Payment details"
+        subtitle="Personal summary only" size="lg" icon={FileText}
+        footer={<>
+          <button className="btn btn-ghost" disabled={!!updatingPaymentId} onClick={() => openDetails("")}><X size={14}/> Close</button>
+          <button className="btn btn-primary" disabled={!!updatingPaymentId || (!receipt && !detailError && loading)} onClick={() => payment ? openDetails(selected) : billing.refresh()}>
+            <RefreshCw size={14}/> {detailError || (!payment && !loading) ? "Retry" : "Refresh Details"}
+          </button>
+          {summaryRow && complete && confirmed && <button className="btn btn-ghost" onClick={() => downloadSummary([summaryRow])}>
+            <Download size={14}/> Download summary
+          </button>}
+          {receipt && canReport &&
+            <button className="btn btn-danger" disabled={updatingPaymentId !== null} onClick={() => setReportId(receipt.id)}>
+              <RefreshCw size={14} className={updatingPaymentId ? "spin" : ""}/>
+              {updatingPaymentId === receipt.id ? "Updating payment status..." : "Report failed payment"}
+            </button>}
+        </>}>
+        {paymentError && <div role="alert" className="form-error boxed" style={{ marginBottom: 12 }}>
+          <span>{paymentError}</span>
+        </div>}
+        {detailError || (!payment && !loading) ? <div role="alert" className="form-error boxed">
+          <span>{detailError || error || "Payment details are unavailable."}</span>
+        </div> : !receipt ? <div role="status" className="skeleton-loader">
+          <RefreshCw size={16} className="spin"/> Loading payment details...
+        </div> : <div className="grid-2" style={{overflowWrap:"anywhere"}}>
+          <section className="card card-pad">
+            <h3>Payment overview</h3>
+            <div className="detail-list">
+              <div><span>Payment ID</span><b>{receipt.id}</b></div>
+              <div><span>Booking ID</span>{bookingId ? <Link className="link-btn" to="/customer/bookings" state={{ detailsId: bookingId }}>{bookingId} - View booking details</Link> : <b>Unavailable</b>}</div>
+              <div><span>Customer</span><b>{receipt.customer ?? owner ?? "Unavailable"}</b></div>
+              <div><span>Payment type</span><b>{receipt.type ?? "Unavailable"}</b></div>
+              <div><span>Payment amount</span><b>{receipt.amount == null ? "Unavailable" : money(receipt.amount)}</b></div>
+              <div><span>Payment status</span>{receipt.status ? <StatusBadge status={receipt.status}/> : <b>Unavailable</b>}</div>
+            </div>
+            <h3>Transaction information</h3>
+            <div className="detail-list">
+              <div><span>Payment method</span><b>{receipt.method ?? "Unavailable"}</b></div>
+              <div><span>Payment date</span><b>{receipt.date ? formatDate(receipt.date) : "Unavailable"}</b></div>
+            </div>
+            <p className="muted tiny">The payment API does not return a transaction ID, transaction reference or last updated date.</p>
+            {receipt.status === "Refunded" && <>
+              <h3>Refund information</h3>
+              <p className="info-strip">Marked refunded by the backend. Refund amount, date and reference are not returned by this API.</p>
+            </>}
+          </section>
+          <section className="card card-pad">
+            <h3>Associated booking</h3>
+            {booking && <>
+              {booking.bikeImage && <BikeImage src={booking.bikeImage} alt={booking.bikeName ?? "Bike"}/>}
+              <div className="detail-list">
+                {Object.entries({
+                  "Booking ID": receipt.bookingId || bookingId,
+                  "Bike name": booking.bikeName,
+                  "Rental plan": booking.plan,
+                  "Rental duration": rentalDuration(booking),
+                  "Rental start": booking.start,
+                  "Rental end": booking.end,
+                  "Booking status": booking.status,
+                  "Pickup location": booking.hubId,
+                  "Delivery location": ["Home delivery", "Doorstep delivery"].includes(booking.fulfilment ?? "") ? booking.address : null,
+                }).map(([label, value]) => value ? <div key={label}><span>{label}</span>
+                  {label === "Booking status" ? <StatusBadge status={String(value)}/> :
+                    label === "Rental start" || label === "Rental end" ? <b>{formatDate(String(value))}</b> : <b>{value}</b>}
+                </div> : null)}
+              </div>
+              <h3>Booking charges</h3>
+              <div className="detail-list">
+                <div><span>Booking amount</span><b>{money(booking.amount)}</b></div>
+                <div><span>Security deposit</span><b>{money(booking.deposit)}</b></div>
+                {booking.driverCharge != null && <div><span>Driver charges</span><b>{money(booking.driverCharge)}</b></div>}
+              </div>
+              <p className="muted tiny">The payment API returns one payment amount and no amount breakdown. These booking figures come from your verified booking and may overlap. They are not added to the payment amount.</p>
+            </>}
+            {!booking && <>
+              <p className="muted">No verified booking details for this payment.</p>
+              <div className="detail-list">
+                <div><span>Booking ID</span><b>{receipt.bookingId || "Unavailable"}</b></div>
+              </div>
+            </>}
+          </section>
         </div>}
       </Modal>
+      <ConfirmModal open={reportId !== null} onClose={() => setReportId(null)}
+        onConfirm={() => { if (reportId) void handlePaymentStatusUpdate(reportId); }}
+        title="Report a failed payment?"
+        message={`Payment ${reportId ?? ""} will be marked Failed. Confirm only if your payment provider reported failure. This does not cancel a transfer or issue a refund.`}
+        confirmLabel="Confirm failure" tone="danger" />
     </>
   );
 }
@@ -511,9 +749,9 @@ function ProfileSettings() {
             {[{ key: "ride" as const, label: "Ride reminders", desc: "Return dates and battery alerts" }, { key: "offers" as const, label: "Offers & rewards", desc: "Membership and coupon updates" }, { key: "whatsapp" as const, label: "WhatsApp updates", desc: "Simulated channel preference" }].map((p) => <div className="pref-row" key={p.key}><div><strong>{p.label}</strong><small>{p.desc}</small></div><Toggle checked={prefs[p.key]} onChange={(v) => setPrefs({ ...prefs, [p.key]: v })} /></div>)}
             <div className="pref-row"><div><strong>Install EV Hub app</strong><small>Add the PWA to your home screen</small></div><button className="btn btn-primary btn-sm" onClick={installApp}>{canInstall ? "Install now" : "How to install"}</button></div>
           </div></div>
-          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Security & access</h3><p>Demo authentication controls</p></div><LockKeyhole size={16} className="muted" /></div><div className="card-body">
-            <div className="detail-list"><div><span>Authentication</span><b>Simulated OTP · {session?.phone}</b></div><div><span>Role</span><b style={{ textTransform: "capitalize" }}>{session?.role}</b></div><div><span>Session storage</span><b>Local browser only</b></div><div><span>Last login</span><b>Today (demo)</b></div></div>
-            <div className="row" style={{ marginTop: 10 }}><button className="btn btn-ghost btn-sm" onClick={() => toast("info", "Reset password", "Self-service password reset is unavailable. Contact customer support.")}><LockKeyhole size={13} /> Reset password</button><button className="btn btn-ghost btn-sm" onClick={() => setLogoutOpen(true)}>Sign out</button></div>
+          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Security & access</h3><p>Account access</p></div><LockKeyhole size={16} className="muted" /></div><div className="card-body">
+            <div className="detail-list"><div><span>Authentication</span><b>Email and password</b></div><div><span>Role</span><b style={{ textTransform: "capitalize" }}>{session?.role}</b></div><div><span>Session storage</span><b>Local browser only</b></div><div><span>Last login</span><b>Today (demo)</b></div></div>
+            <div className="row" style={{ marginTop: 10 }}><ResetAccessButton className="btn btn-ghost btn-sm"><LockKeyhole size={13} /> Reset password</ResetAccessButton><button className="btn btn-ghost btn-sm" onClick={() => setLogoutOpen(true)}>Sign out</button></div>
           </div></div>
         </div>
         <aside className="stack">

@@ -79,6 +79,166 @@ function method(value: unknown) {
   return text(value)?.match(/^(UPI|Debit Card|Credit Card|Card|Net ?Banking|Cash|Wallet|Bank Transfer|EMI|NEFT|IMPS)\b/i)?.[0] ?? null;
 }
 
+export function validPaymentId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && id === id.trim() &&
+    !/^(?:null$|undefined$|\.{1,2}$|BK-|CUS-|C-\d+$)/i.test(id) && !/[\\/\x00-\x1f\x7f]/.test(id);
+}
+
+// GET /api/customer/payments/{id} returns CustomerPaymentDto (Swagger:
+// id, customer, bookingId, amount, method, status, date, type).
+// The API marks the string fields nullable, so the parser keeps null.
+export interface CustomerPaymentDetails {
+  id: string;
+  customer: string | null;
+  bookingId: string | null;
+  amount: number | null;
+  method: string | null;
+  status: string | null;
+  date: string | null;
+  type: string | null;
+}
+
+const genericError = (message: string) =>
+  /^(Check the submitted details\.|Session expired\. Sign in again\.|Invalid email, phone or password\.|Access denied\. Check account permissions\.|API resource not found\.|Server error\. Try again later\.|A conflicting record exists\. Check payment history\.|Too many requests\. Try again later\.|API service unavailable\.|Request failed \(\d+\))$/.test(message);
+
+const detailFallback: Record<number, string> = {
+  400: "Invalid payment ID.",
+  401: "Authentication required. Sign in again.",
+  403: "You cannot access this payment.",
+  404: "Payment not found.",
+  429: "Too many payment requests. Please wait before retrying.",
+  500: "Payment service error. Try again later.",
+  502: "Payment service unavailable. Try again later.",
+  503: "Payment service unavailable. Try again later.",
+};
+
+function dateOrTime(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? value.trim() : null;
+}
+
+// Accept a plain date or a timestamp, but keep only a valid calendar day.
+function dayOf(value: unknown) {
+  if (typeof value !== "string") return null;
+  const timestamp = dateOrTime(value);
+  if (!timestamp) return null;
+  return date(timestamp.slice(0, 10));
+}
+
+function parsePaymentDetails(payload: unknown, id: string): CustomerPaymentDetails {
+  const row = asRecord(payload);
+  if (!row) throw new Error("Unexpected payment details format.");
+  const base = asRecord(row.data) ?? asRecord(row.result) ?? row;
+  for (const part of [row, base]) {
+    if (part.success === false || part.ok === false || part.error) {
+      throw new Error(text(part.message) ?? text(part.error) ?? "Payment details are unavailable.");
+    }
+  }
+  if (asText(base.id) !== id) throw new Error("The response did not match the selected payment.");
+  return {
+    id,
+    customer: asText(base.customer),
+    bookingId: asText(base.bookingId),
+    amount: amount(base.amount),
+    method: method(base.method),
+    status: asText(base.status),
+    date: dayOf(base.date),
+    type: asText(base.type),
+  };
+}
+
+export async function getCustomerPaymentById(paymentId: string, signal?: AbortSignal): Promise<CustomerPaymentDetails> {
+  const id = typeof paymentId === "string" ? paymentId.trim() : "";
+  signal?.throwIfAborted();
+  if (!validPaymentId(id)) throw new ApiError(400, "A valid payment ID is required.");
+  const token = getAuthToken();
+  const endpoint = `/payments/${encodeURIComponent(id)}`;
+  let result: unknown;
+  try {
+    result = await customerRequest<unknown>(endpoint, signal);
+    signal?.throwIfAborted();
+  } catch (error) {
+    if (error instanceof ApiError && genericError(error.message)) {
+      throw new ApiError(error.status, detailFallback[error.status] ?? error.message);
+    }
+    throw error;
+  }
+  if (token !== getAuthToken()) throw new ApiError(401, "Your session changed. Sign in again.");
+  if (typeof result === "string") {
+    if (result.includes("ERR_NGROK_3200")) throw new Error("The payment API tunnel is offline (ERR_NGROK_3200).");
+    throw new Error(result.trim() ? "Unexpected payment details format." : "Payment details are unavailable.");
+  }
+  if (!result) throw new Error("Payment details are unavailable.");
+  const details = parsePaymentDetails(result, id);
+  if ([details.amount, details.type, details.date, details.method, details.status].every(value => value == null)) {
+    throw new Error("Payment details are unavailable.");
+  }
+  return details;
+}
+
+// Restrict customer reports to failed attempts. Settlement belongs to the server.
+export interface UpdateCustomerPaymentStatusRequest {
+  status: "Failed";
+}
+
+const patchFallback: Record<number, string> = {
+  400: "The backend rejected the payment status.",
+  401: "Authentication required. Sign in again.",
+  403: "You cannot update this payment.",
+  404: "Payment not found.",
+  409: "The backend does not allow this status change.",
+  422: "The payment status failed validation.",
+  429: "Too many requests. Try again later.",
+  500: "Payment service error. Try again later.",
+  502: "Payment service unavailable. Try again later.",
+  503: "Payment service unavailable. Try again later.",
+};
+
+// Returns the updated payment when the backend sends it, or null for an empty
+// successful response. Never invents a status: the caller must refresh.
+export async function updateCustomerPaymentStatus(
+  paymentId: string,
+  payload: UpdateCustomerPaymentStatusRequest,
+  signal?: AbortSignal,
+): Promise<CustomerPaymentDetails | null> {
+  paymentId = text(paymentId) ?? "";
+  const status = payload?.status;
+  if (!validPaymentId(paymentId)) throw new ApiError(400, "A valid payment ID is required.");
+  if (typeof status !== "string" || !status.trim() || status !== status.trim()) {
+    throw new ApiError(400, "Payment status is required.");
+  }
+  if (status !== "Failed") {
+    throw new ApiError(400, "This payment status cannot be changed from the app.");
+  }
+  const token = getAuthToken();
+  const body: UpdateCustomerPaymentStatusRequest = { status };
+  let result: unknown;
+  try {
+    result = await customerRequest<unknown>(
+      `/payments/${encodeURIComponent(paymentId)}/status`, signal, body, "PATCH");
+  } catch (error) {
+    if (error instanceof ApiError && genericError(error.message)) {
+      throw new ApiError(error.status, patchFallback[error.status] ?? error.message);
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("The request timed out. The update outcome is unknown. Refresh the payment before you retry.");
+    }
+    if (error instanceof TypeError) throw new Error("Could not connect to the payment API.");
+    throw error;
+  }
+  if (token !== getAuthToken()) throw new ApiError(401, "Session changed.");
+  if (typeof result === "string") {
+    if (result.includes("ERR_NGROK_3200")) throw new Error("The payment API tunnel is offline (ERR_NGROK_3200).");
+    if (/^\s*</.test(result)) throw new Error("Unexpected payment status response.");
+    return null;
+  }
+  if (result == null) return null;
+  const updated = parsePaymentDetails(result, paymentId);
+  if (updated.status !== status) throw new Error("The backend returned a different payment status. Refresh the payment details.");
+  return updated;
+}
+
 export async function getCustomerPayments(signal?: AbortSignal) {
   const rows = await customerRequest<CustomerPayment[]>("/payments", signal);
   if (!Array.isArray(rows)) throw new Error("Unexpected customer payments response.");
@@ -98,6 +258,37 @@ export function getCustomerBookings(customerId: string, signal?: AbortSignal) {
 
 export function getCustomerBookingHistory(customerId: string, signal?: AbortSignal) {
   return fetchBookingRecords("/bookings/history", customerId, signal);
+}
+
+export type CustomerBookingDetails = BillingBooking & { otp: null };
+
+const bookingErrors: Record<number, string> = {
+  400: "Invalid booking ID.", 401: "Sign in again to view bookings.", 403: "Booking access denied.",
+  404: "Booking not found.", 429: "Too many requests. Please try again later.",
+  500: "Booking service error.", 502: "Booking service unavailable.", 503: "Booking service unavailable.",
+};
+
+export async function getCustomerBookingById(bookingId: string, signal?: AbortSignal): Promise<CustomerBookingDetails> {
+  const id = text(bookingId);
+  if (!id || /^(?:null$|undefined$|history$|\.{1,2}$|PAY-|CUS-|DP-|TSK-|BIKE-)|[\\/\x00-\x1f]/i.test(id)) {
+    throw new ApiError(400, bookingErrors[400]);
+  }
+  const token = getAuthToken();
+  try {
+    const raw = asRecord(await customerRequest<unknown>("/bookings/" + encodeURIComponent(id), signal));
+    if (token !== getAuthToken()) throw new ApiError(401, bookingErrors[401]);
+    const row = parseBooking(raw);
+    if (!raw || !row || row.id !== id || !row.customerId) throw new Error("Booking details are unavailable.");
+    return {
+      ...row, customerId: row.customerId, customerName: text(raw.customerName), otp: null,
+      amount: amount(raw.amount), deposit: amount(raw.deposit), driverCharge: amount(raw.driverCharge),
+      bikeImage: row.bikeImage ? imageUrl(row.bikeImage) || null : null,
+    };
+  } catch (err) {
+    if (err instanceof ApiError && genericError(err.message)) throw new ApiError(err.status, bookingErrors[err.status] ?? err.message);
+    if (err instanceof TypeError) throw new Error("Could not reach the booking service. Check your connection, CORS or API tunnel.");
+    throw err;
+  }
 }
 
 async function fetchBookingRecords(path: "/bookings" | "/bookings/history", customerId: string, signal?: AbortSignal): Promise<BillingBooking[]> {
@@ -376,6 +567,7 @@ export async function createCustomerPayment(
 
 // Keep only customer-facing fields. In particular, never spread the raw rider object.
 export interface CustomerDriver {
+  dailyCharge: number | null;
   id: string;
   name: string;
   phone: string | null;
@@ -387,25 +579,65 @@ export interface CustomerDriver {
   isAvailable: boolean;
 }
 
+export type CustomerDriverDetails = CustomerDriver;
+
+export function driverAvailable(driver: CustomerDriver) {
+  return driver.status === "Online" && driver.isAvailable === true;
+}
+
+function mapDriverDetails(value: unknown): CustomerDriverDetails {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Driver details are unavailable.");
+  const row = value as Record<string, unknown>;
+  const id = text(row.id);
+  const name = text(row.name);
+  const status = text(row.status);
+  if (!id || !name || !status || typeof row.isAvailable !== "boolean") throw new Error("Driver details are unavailable.");
+  const phone = text(row.phone);
+  const charge = amount(row.dailyCharge);
+  return {
+    id, name, status, isAvailable: row.isAvailable, vehicle: text(row.vehicle), zone: text(row.zone),
+    employmentType: text(row.employmentType), dailyCharge: charge != null && charge >= 0 ? charge : null,
+    phone: phone && /^\+?[\d -]{8,20}$/.test(phone) ? phone : null,
+    rating: typeof row.rating === "number" && row.rating >= 0 && row.rating <= 5 ? row.rating : null,
+  };
+}
+
+const driverErrors: Record<number, string> = {
+  400: "Invalid driver ID.", 401: "Sign in again to access drivers.", 403: "Driver access denied.",
+  404: "Driver not found.", 429: "Too many requests. Try again later.",
+  500: "Driver service error.", 502: "Driver service unavailable.", 503: "Driver service unavailable.",
+};
+
+export async function getCustomerDriverById(driverId: string, signal?: AbortSignal): Promise<CustomerDriverDetails> {
+  const id = text(driverId);
+  if (!id || /^(?:null$|undefined$|\.{1,2}$|BK-|CUS-|TSK-)|[\\/\x00-\x1f]/i.test(id)) {
+    throw new ApiError(400, driverErrors[400]);
+  }
+  const token = getAuthToken();
+  try {
+    const result = await customerRequest<unknown>("/drivers/" + encodeURIComponent(id), signal);
+    if (token !== getAuthToken()) throw new ApiError(401, driverErrors[401]);
+    const driver = mapDriverDetails(result);
+    if (driver.id !== id) throw new Error("The returned driver does not match the selection.");
+    return driver;
+  } catch (err) {
+    if (err instanceof ApiError && genericError(err.message)) throw new ApiError(err.status, driverErrors[err.status] ?? err.message);
+    if (err instanceof TypeError) throw new Error("Could not reach the driver service. Check your connection, CORS or the API tunnel.");
+    throw err;
+  }
+}
+
 export async function getCustomerDrivers(availableOnly = true, signal?: AbortSignal): Promise<CustomerDriver[]> {
   const query = new URLSearchParams({ availableOnly: String(availableOnly) });
   const rows = await customerRequest<CustomerDriver[]>("/drivers?" + query, signal);
   if (!Array.isArray(rows)) throw new Error("Invalid driver list. Please retry.");
   const seen = new Set<string>();
   const drivers: CustomerDriver[] = [];
-  for (const row of rows) {
-    if (!text(row?.id) || !text(row.name) || !text(row.status) || typeof row.isAvailable !== "boolean" || seen.has(row.id)) {
-      throw new Error("Driver information is incomplete or duplicated. Refresh availability.");
-    }
-    seen.add(row.id);
-    if (availableOnly && (!row.isAvailable || row.status !== "Online")) continue;
-    const phone = text(row.phone);
-    drivers.push({
-      id: row.id, name: row.name, zone: text(row.zone), vehicle: text(row.vehicle),
-      employmentType: text(row.employmentType), status: row.status, isAvailable: row.isAvailable,
-      phone: phone && /^\+?[\d -]{8,20}$/.test(phone) ? phone : null,
-      rating: typeof row.rating === "number" && row.rating >= 0 && row.rating <= 5 ? row.rating : null,
-    });
+  for (const value of rows) {
+    const driver = mapDriverDetails(value);
+    if (seen.has(driver.id)) throw new Error("Duplicate driver information. Refresh availability.");
+    seen.add(driver.id);
+    if (!availableOnly || driverAvailable(driver)) drivers.push(driver);
   }
   return drivers;
 }

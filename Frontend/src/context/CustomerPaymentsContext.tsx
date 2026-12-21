@@ -13,7 +13,7 @@ type State = {
   error?: string;
   updated?: Date;
 };
-const Billing = createContext<(State & { refresh: () => void; checkout: string | null; setCheckout: (id: string | null) => void }) | null>(null);
+const Billing = createContext<(State & { syncPayment: (payment: CustomerPayment) => void; refresh: () => void; checkout: string | null; setCheckout: (id: string | null) => void }) | null>(null);
 const formatter = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0 });
 export const money = (amount?: number | null) => amount == null ? "—" : formatter.format(amount);
 export const isPaid = (row: CustomerPayment) => row.status === "Paid" || row.status === "Successful";
@@ -125,8 +125,24 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
     };
   }, [id, revision, logout, toast, history, includeLedger]);
 
+  const syncPayment = useCallback((payment: CustomerPayment) => {
+    setState(previous => {
+      const ledger = previous.ledger;
+      if (!ledger || ledger.customerName !== payment.customer ||
+          !ledger.payments.some(p => p.id === payment.id && p.bookingId === payment.bookingId)) return previous;
+      const payments = ledger.payments.map(p => p.id === payment.id ? payment : p)
+        .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || b.id.localeCompare(a.id));
+      const blocked = new Set(ledger.blocked);
+      if (payment.status !== "Failed") blocked.add(payment.bookingId);
+      else if (ledger.complete && !payments.some(p => p.bookingId === payment.bookingId && p.status !== "Failed")) {
+        blocked.delete(payment.bookingId);
+      }
+      return { ...previous, ledger: { ...ledger, payments, blocked } };
+    });
+  }, []);
+
   const current = state.history === history ? state : { loading: true };
-  return <Billing.Provider value={{ ...current, profile, refresh, checkout, setCheckout }}>{children}</Billing.Provider>;
+  return <Billing.Provider value={{ ...current, profile, syncPayment, refresh, checkout, setCheckout }}>{children}</Billing.Provider>;
 }
 
 export const useBookingBilling = () => useContext(Billing);

@@ -315,3 +315,63 @@ export function repairCosts(rows: readonly { date: string; cost: number }[]) {
   const spend = [...monthly].sort(([a], [b]) => a.localeCompare(b)).map(([month, paise]) => ({ month, cost: paise / 100 }));
   return { totalPaise, spend };
 }
+
+/** Group recorded creation dates by Monday without inventing missing weeks. */
+export function weeklyBookingTrend(rows: readonly { createdAt: string }[]) {
+  const weeks = new Map<string, number>();
+  for (const row of rows) {
+    const day = row.createdAt.slice(0, 10);
+    const date = new Date(day + "T00:00:00Z");
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) continue;
+    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+    const start = date.toISOString().slice(0, 10);
+    weeks.set(start, (weeks.get(start) ?? 0) + 1);
+  }
+  return [...weeks.keys()].sort().slice(-8).map(month => ({ month, value: weeks.get(month)! }));
+}
+
+/** Six calendar months including the current month, using the app's India business date. */
+export function analyticsPeriod(now = new Date()) {
+  const end = now.toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
+  const first = new Date(end.slice(0, 7) + "-01T00:00:00Z");
+  first.setUTCMonth(first.getUTCMonth() - 5);
+  const start = first.toISOString().slice(0, 10);
+  const valid = (date: string) => {
+    const day = date.slice(0, 10);
+    const stamp = new Date(day + "T00:00:00Z");
+    return Number.isFinite(stamp.getTime()) && stamp.toISOString().slice(0, 10) === day;
+  };
+  return { start, end, valid, includes: (date: string) => valid(date) && date >= start && date.slice(0, 10) <= end };
+}
+
+export function analyticsCollections(rows: readonly import("../data/seed").Payment[]) {
+  const weeks = new Map<string, number>();
+  const months = new Map<string, Map<string, number>>();
+  for (const payment of rows) {
+    if (payment.status !== "Paid") continue;
+    const monday = new Date(payment.date + "T00:00:00Z");
+    if (!Number.isFinite(monday.getTime())) continue;
+    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+    const week = monday.toISOString().slice(0, 10);
+    const amount = Math.round(payment.amount * 100);
+    weeks.set(week, (weeks.get(week) ?? 0) + amount);
+    const month = payment.date.slice(0, 7);
+    const types = months.get(month) ?? new Map<string, number>();
+    types.set(payment.type, (types.get(payment.type) ?? 0) + amount);
+    months.set(month, types);
+  }
+  return {
+    weekly: [...weeks].sort(([a], [b]) => a.localeCompare(b)).map(([month, value]) => ({ month, revenue: value / 100 })),
+    stacked: [...months].sort(([a], [b]) => a.localeCompare(b)).map(([month, types]) => ({
+      month, ...Object.fromEntries([...types].map(([type, amount]) => [type, amount / 100])),
+    })),
+  };
+}
+
+export function analyticsCounts(labels: string[]) {
+  const totals = new Map<string, number>();
+  for (const label of labels) {
+    if (label) totals.set(label, (totals.get(label) ?? 0) + 1);
+  }
+  return [...totals].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+}

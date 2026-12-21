@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Bike, Check, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Moon, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
+import { AlertTriangle, Bike, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Moon, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
 import { useApp, type Toast } from "../context/AppContext";
 
 export function Logo({ compact = false, invert = false }: { compact?: boolean; invert?: boolean }) {
@@ -127,42 +127,13 @@ export function ConfirmModal({
   );
 }
 
-export function OtpModal({
-  open, onClose, code, title = "Verify handover OTP", subtitle = "Enter the 4-digit handover code shared with the customer.", onVerify, successMessage = "OTP verified. Handover recorded in demo mode.",
-}: { open: boolean; onClose: () => void; code: string; title?: string; subtitle?: string; onVerify: () => void; successMessage?: string }) {
-  const [digits, setDigits] = useState(["", "", "", ""]);
-  const [error, setError] = useState("");
-  const { toast } = useApp();
-  useEffect(() => { if (open) { setDigits(["", "", "", ""]); setError(""); } }, [open]);
-  const setDigit = (i: number, val: string) => {
-    const clean = val.replace(/\D/g, "").slice(-1);
-    const next = [...digits];
-    next[i] = clean;
-    setDigits(next);
-    if (clean && i < 3) {
-      const el = document.getElementById(`otp-${i + 1}`) as HTMLInputElement | null;
-      el?.focus();
-    }
-  };
-  const submit = () => {
-    if (digits.join("") !== code) { setError("That OTP does not match. Use the demo handover code shown below."); return; }
-    onVerify();
-    toast("success", "OTP verified", successMessage);
-    onClose();
-  };
-  return (
-    <Modal open={open} onClose={onClose} title={title} subtitle={subtitle} size="sm" icon={ShieldCheck}
-      footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={submit}><Check size={16} /> Verify OTP</button></>}>
-      <div className="otp-boxes">
-        {digits.map((d, i) => (
-          <input key={i} id={`otp-${i}`} inputMode="numeric" maxLength={1} value={d} aria-label={`OTP digit ${i + 1}`}
-            onChange={(e) => setDigit(i, e.target.value)} onKeyDown={(e) => { if (e.key === "Backspace" && !digits[i] && i > 0) (document.getElementById(`otp-${i - 1}`) as HTMLInputElement)?.focus(); }} />
-        ))}
-      </div>
-      {error && <div className="form-error">{error}</div>}
-      <div className="demo-hint"><Info size={14} /> Simulated OTP handover · Demo code <b>{code}</b></div>
-    </Modal>
-  );
+export function HandoverOtpInput({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  return <Field label="Customer verification OTP" required error={value && value.length !== 4 ? "Enter all four digits." : undefined} hint="Ask the customer for the four-digit handover code.">
+    <input type="password" inputMode="numeric" autoComplete="off" maxLength={4}
+      pattern="[0-9]{4}" required value={value} onChange={e => {
+        if (/^\d{0,4}$/.test(e.target.value)) onChange(e.target.value);
+      }}/>
+  </Field>;
 }
 
 export function ToastStack() {

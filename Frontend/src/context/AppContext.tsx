@@ -4,7 +4,7 @@ import { useAdminFleet } from "./useAdminFleet";
 import type { AdminBootstrapResponse, CreateSwapTaskRequest } from "../services/adminApi";
 import { useAdminComplaints, useAdminRequests } from "./useAdminSupport";
 import { loginCustomer } from "../services/customerApi";
-import { getDeliveryDashboard, getDeliveryRequests, loginDeliveryPerson, type DeliveryRequest } from "../services/deliveryApi";
+import { updateDeliveryTaskStatus, nextDeliveryStatuses, type UpdateDeliveryTaskStatusRequest, rejectDeliveryTask, type DeliveryDecision, acceptDeliveryTask, canDecideDeliveryTask, getDeliveryProfile, getDeliveryDashboard, getDeliveryBookingDetails, type DeliveryBookingDetails, getDeliveryTaskDetails, type DeliveryTaskDetails, getDeliveryRequests, loginDeliveryPerson, type DeliveryRequest } from "../services/deliveryApi";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   seedData, type Customer, type DB,
@@ -18,12 +18,25 @@ interface AttendanceState {
 
 import { type AdminAttendanceRecord, type AdminTask, type AdminTaskStatus, type RiderDutyStatus, type CreateAdminRiderRequest, type AdminRider, type CreateAdminCustomerRequest, type UpdateAdminCustomerRequest, type AdminDashboardOverviewResponse, adminApi, getAdminDashboardOverview, subscribeAdminOverview, TOKEN_KEY, ApiError, clearAuthToken, getAuthToken, setAuthToken } from "../services/adminApi";
 
-type DeliverySession = Awaited<ReturnType<typeof loginDeliveryPerson>>;
+type TaskAction = { kind: Exclude<DeliveryDecision, "status">; notes: string }
+  | { kind: "status"; payload: UpdateDeliveryTaskStatusRequest };
+
+type DeliverySession = Awaited<ReturnType<typeof loginDeliveryPerson>> & { requests?: DeliveryRequest[]; history?: DeliveryRequest[] };
+
+function mergeTask(state: DeliverySession, task: DeliveryTaskDetails): DeliverySession {
+  const patch = (row: DeliveryRequest): DeliveryRequest => row.taskId !== task.taskId ? row : {
+    ...row, status: task.status ?? row.status, notes: task.notes ?? row.notes,
+    bookingId: task.bookingId, time: task.time ?? row.time, amount: task.amount ?? row.amount,
+  };
+  return {
+    ...state, requests: state.requests?.map(patch), history: state.history?.map(patch),
+    dashboard: { ...state.dashboard, activeRequests: state.dashboard.activeRequests.map(patch).filter(row => !["Cancelled", "Completed", "Delivered"].includes(row.status)) },
+  };
+}
 
 const DB_KEY = "evhub_db_v3";
 const SESSION_KEY = "evhub_session";
 const THEME_KEY = "evhub_theme";
-export const DEMO_OTP = "123456";
 
 type ToastKind = "success" | "error" | "info" | "warning";
 export interface Toast { id: number; kind: ToastKind; title: string; message?: string }
@@ -60,6 +73,9 @@ interface AppContextValue {
   setDb: React.Dispatch<React.SetStateAction<DB>>;
   session: Session | null;
   delivery: Omit<DeliverySession, "token"> | null;
+  decideTask: (action: TaskAction, task: DeliveryTaskDetails) => Promise<void>;
+  decidingTask: string | null;
+  loadDeliveryDetail: (kind: "task" | "booking", id: string, signal: AbortSignal) => Promise<DeliveryBookingDetails | DeliveryTaskDetails>;
   loadDeliveryTasks: (history: boolean) => Promise<DeliveryRequest[]>;
   theme: "light" | "dark";
   toggleTheme: () => void;
@@ -83,7 +99,6 @@ interface AppContextValue {
   addInspection: (input: { bikeId: string; score: number; notes: string; status: "Passed" | "Needs attention" | "Failed" }) => void;
   addRepair: (input: { bikeId: string; issue: string; severity: string; cost: number }) => void;
   updateRepair: (id: string, status: "Reported" | "In repair" | "Quality check" | "Resolved") => void;
-  updateTask: (id: string, status: "Accepted" | "In progress" | "Completed" | "Pending") => void;
   adminAttendance: AttendanceState & { refresh: () => Promise<void> };
   adminTasks: {
     rows: AdminTask[]; loading: boolean; error?: string; saving: boolean;
@@ -98,7 +113,6 @@ interface AppContextValue {
   adminRiders: { rows: AdminRider[]; loading: boolean; error?: string; saving: boolean; refresh: () => Promise<void> };
   inviteRider: (input: CreateAdminRiderRequest) => Promise<boolean>;
   changeRiderStatus: (id: string, status: RiderDutyStatus) => Promise<boolean>;
-  exportAdminData: () => Promise<DB>;
   resetDemo: () => void;
   online: boolean;
   installApp: () => Promise<void>;
@@ -121,7 +135,7 @@ const loadDb = (): DB => {
   try {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as DB;
+      const parsed = JSON.parse(raw, (key, value) => key === "password" ? undefined : value) as DB;
       if (parsed?.version === 3 && Array.isArray(parsed.bikes)) return parsed;
     }
   } catch {
@@ -226,6 +240,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBootstrapState(prev => prev.missing.includes(key)
       ? { ...prev, missing: prev.missing.filter(section => section !== key) } : prev);
   }, [isAdmin, emptyAdminDb]);
+  const deliveryRevision = useRef(0);
+  const decisionLock = useRef<{ id: string } | null>(null);
+  const [decidingTask, setDecidingTask] = useState<string | null>(null);
   const [deliverySession, setDeliverySession] = useState<DeliverySession | null>(null);
   const loginAttempt = useRef(0);
   const [theme, setTheme] = useState<"light" | "dark">(initialTheme);
@@ -236,7 +253,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(DB_KEY, JSON.stringify(localDb, (key, value) => key === "documents" ? [] : value));
+      localStorage.setItem(DB_KEY, JSON.stringify(localDb, (key, value) => key === "password" ? undefined : key === "documents" ? [] : value));
     } catch {
       /* storage may be full */
     }
@@ -339,6 +356,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    decisionLock.current = null;
+    setDecidingTask(null);
     ++loginAttempt.current;
     bootstrapRequest.current?.abort();
     bootstrapRequest.current = null;
@@ -421,11 +440,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isAdmin) return;
     const token = getAuthToken();
-    return subscribeAdminOverview(data => {
+    const invalidate = () => void refreshAdminOverview();
+    window.addEventListener("admin-overview-invalidated", invalidate);
+    const unsubscribe = subscribeAdminOverview(data => {
       if (token !== getAuthToken()) return;
       setOverviewState({ data, loading: false, refreshing: false, error: undefined, updatedAt: Date.now(), stale: false });
     });
-  }, [isAdmin, session?.userId]);
+    return () => {
+      window.removeEventListener("admin-overview-invalidated", invalidate);
+      unsubscribe();
+    };
+  }, [isAdmin, session?.userId, refreshAdminOverview]);
 
   const loadAdminData = useCallback(async (snapshot?: AdminBootstrapResponse, skipFleet = false) => {
     if (!isAdmin) return;
@@ -496,9 +521,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (active()) setLoading(false);
     }
     const [, latestPayments] = await Promise.all([bookings, payments, fleetRequest]);
-    void refreshAdminOverview();
     if (active()) return latestPayments;
-  }, [isAdmin, logout, toast, emptyAdminDb, refreshBikes, initializeFleet, refreshAdminOverview]);
+  }, [isAdmin, logout, toast, emptyAdminDb, refreshBikes, initializeFleet]);
   const refreshAdminData = useCallback(() => loadAdminData(), [loadAdminData]);
 
   useEffect(() => {
@@ -611,7 +635,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel("evhub-bookings");
     channel.onmessage = event => {
-      if (event.data === "payment" || event.data === "cancelled" || event.data === "returned") window.dispatchEvent(new Event(
+      if ((session.role === "customer" && event.data === "delivery-status") || event.data === "payment" || event.data === "cancelled" || event.data === "returned") window.dispatchEvent(new Event(
         session.role === "customer" ? "customer-billing-updated" : "delivery-bookings-updated"
       ));
     };
@@ -634,7 +658,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       pending = true;
       try {
+        const revision = deliveryRevision.current;
         const dashboard = await getDeliveryDashboard(deliveryToken, deliveryId);
+        if (revision !== deliveryRevision.current) return;
         if (active) setDeliverySession(prev => prev?.token === deliveryToken
           ? { ...prev, dashboard, profile: dashboard.profile } : prev);
         warned = false;
@@ -665,11 +691,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [deliveryToken, deliveryId, session?.role, logout, toast]);
 
+  const loadDeliveryDetail = useCallback(async (kind: "task" | "booking", id: string, signal: AbortSignal) => {
+    if (session?.role !== "delivery" || !deliveryToken || deliveryId !== session.userId) {
+      throw new ApiError(401, "Sign in as a delivery person to view details.");
+    }
+    const attempt = loginAttempt.current;
+    try {
+      const details = kind === "task"
+        ? await getDeliveryTaskDetails(id, deliveryToken, deliveryId, signal)
+        : await getDeliveryBookingDetails(id, deliveryToken, signal);
+      if (attempt !== loginAttempt.current) throw new DOMException("Session changed", "AbortError");
+      if ("taskId" in details && !signal.aborted) {
+        setDeliverySession(prev => prev?.token === deliveryToken ? mergeTask(prev, details) : prev);
+      }
+      return details;
+    } catch (err) {
+      if (!signal.aborted && attempt === loginAttempt.current && err instanceof ApiError && err.status === 401) {
+        logout();
+        toast("error", "Delivery session expired", "Sign in again to view details.");
+      }
+      throw err;
+    }
+  }, [session?.role, session?.userId, deliveryToken, deliveryId, logout, toast]);
+
   const loadDeliveryTasks = useCallback(async (history: boolean) => {
     if (!deliveryToken || !deliveryId) throw new Error("Sign in to access delivery requests.");
     const attempt = loginAttempt.current;
     try {
-      return await getDeliveryRequests(deliveryToken, deliveryId, history);
+      const revision = deliveryRevision.current;
+      const rows = await getDeliveryRequests(deliveryToken, deliveryId, history);
+      if (revision === deliveryRevision.current && attempt === loginAttempt.current) {
+        setDeliverySession(prev => prev?.token === deliveryToken ? { ...prev, [history ? "history" : "requests"]: rows } : prev);
+      }
+      return rows;
     } catch (err) {
       if (attempt === loginAttempt.current && err instanceof ApiError && [401, 403].includes(err.status)) {
         logout();
@@ -678,6 +732,127 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       throw err;
     }
   }, [deliveryToken, deliveryId, logout, toast]);
+
+  const decideTask = useCallback(async (action: TaskAction, task: DeliveryTaskDetails) => {
+    if (!deliveryToken || session?.role !== "delivery" || session.userId !== deliveryId || task.riderId !== deliveryId) {
+      throw new ApiError(403, "You cannot change this assignment.");
+    }
+    if (action.kind !== "status" && !canDecideDeliveryTask(task.status)) throw new ApiError(409, "This task is no longer pending.");
+    if (decisionLock.current) throw new Error("A task decision is already in progress.");
+    const attempt = loginAttempt.current;
+    const current = () => attempt === loginAttempt.current;
+    const lock = { id: task.taskId };
+    decisionLock.current = lock;
+    setDecidingTask(task.taskId);
+    const rejecting = action.kind === "reject";
+    const updating = action.kind === "status";
+    const outcome = action.kind === "status"
+      ? action.payload.status === "Delivered" ? "Delivery task completed" : "Task status updated"
+      : rejecting ? "Task rejected" : "Task accepted";
+    const release = () => {
+      if (decisionLock.current === lock) {
+        decisionLock.current = null;
+        setDecidingTask(null);
+      }
+    };
+    let confirmed: DeliveryTaskDetails;
+    let verifiedByRead = false;
+    try {
+      const response = action.kind === "status"
+        ? await updateDeliveryTaskStatus(task.taskId, action.payload, deliveryToken, deliveryId, task)
+        : await (rejecting ? rejectDeliveryTask : acceptDeliveryTask)(task.taskId, action.notes, deliveryToken, deliveryId);
+      if (!current()) return release();
+      verifiedByRead = response === null;
+      confirmed = response ?? await getDeliveryTaskDetails(task.taskId, deliveryToken, deliveryId);
+      const expected = action.kind === "status" ? action.payload.status : rejecting ? "Cancelled" : "Accepted";
+      if (confirmed.status !== expected) {
+        throw new Error("The latest task status does not confirm this action.");
+      }
+    } catch (error) {
+      if (current() && error instanceof ApiError && error.status === 401) {
+        logout();
+        toast("error", "Session expired", "Sign in again to check the task status.");
+      } else if (current() && rejecting && error instanceof ApiError && [403, 404].includes(error.status)) {
+        // A reassigned task can disappear before the post-decision GET. Absence alone
+        // cannot confirm rejection. Refresh the rider's own lists and remove stale actions.
+        const revision = ++deliveryRevision.current;
+        const [requests, history, dashboard] = await Promise.allSettled([
+          getDeliveryRequests(deliveryToken, deliveryId, false),
+          getDeliveryRequests(deliveryToken, deliveryId, true),
+          getDeliveryDashboard(deliveryToken, deliveryId),
+        ]);
+        if (current() && revision === deliveryRevision.current) {
+          if ([requests, history, dashboard].some(r => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401)) {
+            logout();
+            toast("warning", "Session expired", "Sign in again to check the task status.");
+            release();
+            throw error;
+          }
+          setDeliverySession(prev => prev?.token === deliveryToken ? {
+            ...prev,
+            requests: requests.status === "fulfilled" ? requests.value : prev.requests,
+            history: history.status === "fulfilled" ? history.value : prev.history,
+            dashboard: dashboard.status === "fulfilled" ? dashboard.value : prev.dashboard,
+          } : prev);
+          toast("warning", "Rejection could not be confirmed", error.message);
+        }
+      }
+      release();
+      throw error;
+    }
+    if (!current()) return release();
+    const revision = ++deliveryRevision.current;
+    setDeliverySession(prev => prev?.token === deliveryToken ? mergeTask(prev, confirmed) : prev);
+    toast("success", outcome + " successfully.");
+
+    // Broadcast an invalidation only. Admin tabs use their own credentials.
+    if (typeof BroadcastChannel === "function") {
+      try {
+        const channel = new BroadcastChannel("evhub-bookings");
+        channel.postMessage(updating ? "delivery-status" : rejecting ? "delivery-rejected" : "delivery-accepted");
+        channel.close();
+      } catch { /* A blocked channel must not turn a confirmed mutation into a failure. */ }
+    }
+
+    // Refresh failures must never retry the confirmed mutation.
+    const refresh = async () => {
+      const [requests, detail, dashboard, profile, booking, history] = await Promise.allSettled([
+        getDeliveryRequests(deliveryToken, deliveryId, false),
+        verifiedByRead ? Promise.resolve(confirmed) : getDeliveryTaskDetails(task.taskId, deliveryToken, deliveryId),
+        getDeliveryDashboard(deliveryToken, deliveryId),
+        getDeliveryProfile(deliveryToken, deliveryId),
+        confirmed.bookingId ? getDeliveryBookingDetails(confirmed.bookingId, deliveryToken) : Promise.resolve(null),
+        rejecting || updating ? getDeliveryRequests(deliveryToken, deliveryId, true) : Promise.resolve(null),
+      ]);
+      if (!current() || revision !== deliveryRevision.current) return;
+      const results = [requests, detail, dashboard, profile, booking, history];
+      if (results.some(r => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401)) {
+        logout();
+        toast("warning", outcome, "Sign in again to refresh your assignments.");
+        return;
+      }
+      const latest = detail.status === "fulfilled" && detail.value.status &&
+        (detail.value.status === confirmed.status || nextDeliveryStatuses(confirmed.status).includes(detail.value.status))
+        ? detail.value : confirmed;
+      setDeliverySession(prev => {
+        if (prev?.token !== deliveryToken) return prev;
+        const summary = dashboard.status === "fulfilled" ? dashboard.value : prev.dashboard;
+        return mergeTask({
+          ...prev, dashboard: summary,
+          profile: profile.status === "fulfilled" ? profile.value : summary.profile,
+          requests: requests.status === "fulfilled" ? requests.value : prev.requests,
+          history: history.status === "fulfilled" && history.value ? history.value : prev.history,
+        }, latest);
+      });
+      if (results.some(r => r.status === "rejected") || (detail.status === "fulfilled" && latest !== detail.value)) {
+        toast("warning", outcome, "Some details could not be refreshed. Reload the task to check the latest data.");
+      }
+    };
+    // Let the modal close on confirmation, keeping conflicting actions locked through refresh.
+    void refresh().catch(() => {
+      if (current()) toast("warning", outcome, "The latest task information could not be loaded.");
+    }).finally(release);
+  }, [deliveryToken, deliveryId, session?.role, session?.userId, logout, toast]);
 
   const routeUser = session ? rolePath[session.role] : "/login";
 
@@ -891,11 +1066,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return saveTask(() => adminApi.createSwapTask(input), "Battery swap task created successfully.");
   }, [db.bikes, riderList.rows, saveTask, toast]);
 
-  const updateTask = useCallback((id: string, status: AdminTaskStatus) => {
-    if (isAdmin) void updateAdminTask(id, status);
-    else toast("warning", "Task unchanged", "Use the authorized delivery request workflow.");
-  }, [isAdmin, updateAdminTask, toast]);
-
   const updatePartStock = useCallback(
     (id: string, delta: number) => {
       if (session?.role !== "delivery") return;
@@ -952,6 +1122,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAdmin, logout, toast]);
 
+  useEffect(() => {
+    if (!isAdmin || typeof BroadcastChannel !== "function") return;
+    const channel = new BroadcastChannel("evhub-bookings");
+    channel.onmessage = ({ data }) => {
+      if (data !== "delivery-accepted" && data !== "delivery-rejected" && data !== "delivery-status") return;
+      void refreshTasks();
+      void refreshRiders();
+      void refreshAdminOverview();
+      void refreshAdminData();
+    };
+    return () => channel.close();
+  }, [isAdmin, refreshTasks, refreshRiders, refreshAdminOverview, refreshAdminData]);
+
   const refreshDashboard = useCallback(async () => {
     if (!isAdmin || bootstrapRequest.current) return;
     const token = getAuthToken();
@@ -967,7 +1150,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const supportLoad = supportRequest.current;
     const complaintLoad = complaintRequest.current;
     setBootstrapState(prev => ({ ...prev, loading: true, error: undefined }));
-    void refreshAdminOverview();
     try {
       let snapshot: AdminBootstrapResponse = {};
       let failure: string | undefined;
@@ -1026,7 +1208,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (bootstrapRequest.current === controller) bootstrapRequest.current = null;
     }
   }, [isAdmin, logout, toast, emptyAdminDb, loadAdminData, refreshAttendance, refreshTasks, refreshRiders,
-    supportRequest, complaintRequest, loadRequests, loadComplaints, refreshAdminOverview]);
+    supportRequest, complaintRequest, loadRequests, loadComplaints]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -1103,18 +1285,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return saveRider(() => adminApi.updateAdminRiderStatus(id, status), true);
   }, [riderList, saveRider]);
 
-  const exportAdminData = useCallback(async () => {
-    if (isAdminConnected()) {
-      try {
-        const data = await adminApi.exportAll();
-        return { ...data, customers: db.customers };
-      } catch {
-        /* fallback to current state */
-      }
-    }
-    return db;
-  }, [db, isAdminConnected]);
-
   const resetDemo = useCallback(() => {
     ++loginAttempt.current;
     if (isAdminConnected()) return;
@@ -1147,25 +1317,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? { ...db, riders: [deliverySession.profile], tasks: [] }
         : db,
       delivery: deliverySession && {
-        profile: deliverySession.profile, dashboard: deliverySession.dashboard, expiresAt: deliverySession.expiresAt,
+        requests: deliverySession.requests, history: deliverySession.history, profile: deliverySession.profile, dashboard: deliverySession.dashboard, expiresAt: deliverySession.expiresAt,
       },
       syncAdminSection, adminBootstrap: { ...bootstrapState, refresh: refreshDashboard },
       adminOverview: { ...overviewState, refresh: refreshAdminOverview },
-      loadDeliveryTasks, setDb, session, theme, toggleTheme, toasts, toast, dismissToast,
+      decideTask, decidingTask, loadDeliveryDetail, loadDeliveryTasks, setDb, session, theme, toggleTheme, toasts, toast, dismissToast,
       adminRiders: { ...riderList, saving: savingRider, refresh: refreshRiders },
       adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, adminCustomers: { loading, error, related, saving }, loginWithBackend, logout, refreshAdminData, payBooking,
       extendBooking,
       submitKyc, approveKyc, syncAdminKyc,
       setMembership,
-      addInspection, addRepair, updateRepair, updateTask,
+      addInspection, addRepair, updateRepair,
       adminAttendance: { ...attendance, refresh:refreshAttendance },
       adminTasks: { ...taskList, saving: savingTask, refresh: refreshTasks, update: updateAdminTask, createSwap: createSwapTask },
       updatePartStock,
       addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus,
-      exportAdminData, resetDemo, online, installApp,
+      resetDemo, online, installApp,
       canInstall: Boolean(installPrompt), routeUser,
     }),
-    [syncAdminSection, bootstrapState, overviewState, refreshAdminOverview, refreshDashboard, db, adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, attendance, refreshAttendance, taskList, savingTask, refreshTasks, updateAdminTask, riderList, savingRider, refreshRiders, deliverySession, loadDeliveryTasks, session, theme, toasts, toggleTheme, toast, dismissToast, loading, error, related, saving, loginWithBackend, logout, refreshAdminData, payBooking, extendBooking, submitKyc, approveKyc, syncAdminKyc, setMembership, addInspection, addRepair, updateRepair, updateTask, createSwapTask, updatePartStock, addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus, exportAdminData, resetDemo, online, installApp, installPrompt, routeUser],
+    [syncAdminSection, bootstrapState, overviewState, refreshAdminOverview, refreshDashboard, db, adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, attendance, refreshAttendance, taskList, savingTask, refreshTasks, updateAdminTask, riderList, savingRider, refreshRiders, deliverySession, decideTask, decidingTask, loadDeliveryDetail, loadDeliveryTasks, session, theme, toasts, toggleTheme, toast, dismissToast, loading, error, related, saving, loginWithBackend, logout, refreshAdminData, payBooking, extendBooking, submitKyc, approveKyc, syncAdminKyc, setMembership, addInspection, addRepair, updateRepair, createSwapTask, updatePartStock, addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus, resetDemo, online, installApp, installPrompt, routeUser],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

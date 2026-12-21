@@ -1,3 +1,4 @@
+import { getBackendHealth } from "../services/adminApi";
 import { useAdminNotifications } from "../context/AdminNotificationsContext";
 import { NotificationDropdown } from "../pages/admin/AdminNotifications";
 import { useEffect, useRef, useState } from "react";
@@ -27,6 +28,28 @@ export default function DashboardLayout({ role }: { role: Role }) {
   const { db, delivery, session, logout, online, toast, resetDemo, adminBootstrap } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
+  const [healthy, setHealthy] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (role !== "admin" || !online) return;
+    const controller = new AbortController();
+    const check = async () => {
+      try {
+        const result = await getBackendHealth(AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+        if (!controller.signal.aborted) setHealthy(result?.status === "healthy" && result.connected !== false);
+      } catch {
+        if (!controller.signal.aborted) setHealthy(false);
+      }
+    };
+    const start = window.setTimeout(check, 0);
+    const interval = window.setInterval(check, 60000);
+    return () => {
+      controller.abort();
+      window.clearTimeout(start);
+      window.clearInterval(interval);
+    };
+  }, [role, online]);
+  const connectionLabel = !online ? "Offline" : role !== "admin" ? "Demo online"
+    : healthy == null ? "Checking API" : healthy ? "API online" : "API unavailable";
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -104,7 +127,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
         <div className="sidebar-role">
           <span className="sidebar-role-icon"><RoleIcon size={16} /></span>
           <div><small>{meta.label}</small><b>{meta.accent}</b></div>
-          <span className="live-dot" title="Demo workspace online" />
+          <span className="live-dot" title={connectionLabel} />
         </div>
         <div className="sidebar-scroll">
           {groups.map((group) => (
@@ -153,7 +176,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
         </div>
       </aside>
       <div className="dash-main">
-        {!online && <div className="offline-bar"><WifiOff size={13} /> Offline mode · showing locally stored demo data</div>}
+        {!online && <div className="offline-bar"><WifiOff size={13} /> {role === "admin" ? "Backend offline" : <>Offline mode · showing locally stored demo data</>}</div>}
         <header className="topbar">
           <button className="icon-btn topbar-burger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={18} /></button>
           <div className="topbar-title">
@@ -165,7 +188,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={role === "admin" ? "Search fleet, people…" : "Search bikes, bookings…"} aria-label="Search workspace" />
           </form>
           <div className="topbar-actions">
-            <span className={`topbar-chip ${online ? "" : "offline"}`}><i /> {online ? "Demo online" : "Offline"}</span>
+            <span className={`topbar-chip ${online && (role !== "admin" || healthy !== false) ? "" : "offline"}`}><i /> {connectionLabel}</span>
             <ThemeToggle />
             {role === "admin" ? <div className="notif-wrap" ref={notifRef}>
               <button className="icon-btn topbar-bell" onClick={() => setNotifOpen(v => !v)}

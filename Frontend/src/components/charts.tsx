@@ -159,15 +159,30 @@ const axis = {
 } as const;
 
 export function PaymentCategoryChart({
-  data,
+  data = [], stacked,
 }: {
-  data: {
+  stacked?: { month: string; [key: string]: string | number }[];
+  data?: {
     type: string;
     paid: number | null;
     pending: number | null;
     refunded: number | null;
   }[];
 }) {
+  if (stacked) {
+    const keys = [...new Set(stacked.flatMap(row => Object.keys(row)))].filter(key => key !== "month");
+    const colors = [chartColors.yellow, chartColors.green, "#6366f1", "#f97316", "#06b6d4", "#ec4899", "#64748b"];
+    return <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={stacked}>
+        <CartesianGrid {...grid} />
+        <XAxis dataKey="month" {...axis} />
+        <YAxis {...axis} width={72} />
+        <Tooltip content={<ChartTip prefix="INR " />} />
+        <Legend />
+        {keys.map((key, i) => <Bar key={key} dataKey={key} stackId="paid" fill={colors[i % colors.length]} />)}
+      </BarChart>
+    </ResponsiveContainer>;
+  }
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
@@ -188,8 +203,11 @@ export function RevenueChart({
   compact = false,
   data = revenueData,
   label = "Revenue",
+  line = false, compareCosts = false,
 }: {
   compact?: boolean;
+  line?: boolean;
+  compareCosts?: boolean;
   data?: {
     month: string;
     revenue: number;
@@ -198,6 +216,19 @@ export function RevenueChart({
   }[];
   label?: string;
 }) {
+  if (line) return (
+    <ResponsiveContainer width="100%" height={compact ? 190 : 270}>
+      <LineChart data={data}>
+        <CartesianGrid {...grid} />
+        <XAxis dataKey="month" {...axis} minTickGap={22} />
+        <YAxis {...axis} width={72} tickFormatter={v => v.toLocaleString("en-IN", { notation: "compact" })} />
+        <Tooltip content={<ChartTip prefix="INR " />} />
+        <Legend />
+        {compareCosts && <Line dataKey="cost" name="Repairs (INR)" stroke={chartColors.green} strokeWidth={2}/>}
+        <Line dataKey="revenue" name={label} stroke={chartColors.yellowDark} strokeWidth={2.5} />
+      </LineChart>
+    </ResponsiveContainer>
+  );
   return (
     <ResponsiveContainer width="100%" height={compact ? 190 : 270}>
       <AreaChart
@@ -389,8 +420,9 @@ export function BatteryChart({
 }
 
 export function GrowthChart({
-  customers,
+  customers, area = false,
 }: {
+  area?: boolean;
   customers?: { joined: string }[];
 }) {
   if (!customers || customers.some((c) => !c.joined))
@@ -401,12 +433,14 @@ export function GrowthChart({
     const month = joined.slice(0, 7);
     totals.set(month, (totals.get(month) ?? 0) + 1);
   }
+  const Container = area ? AreaChart : LineChart;
+  const Series = area ? Area : Line;
   const customerGrowthData = [...totals.keys()]
     .sort()
     .map((month) => ({ month, newUsers: totals.get(month) }));
   return (
     <ResponsiveContainer width="100%" height={240}>
-      <LineChart
+      <Container
         data={customerGrowthData}
         margin={{ top: 8, right: 8, left: -22, bottom: 0 }}
       >
@@ -419,26 +453,29 @@ export function GrowthChart({
           iconSize={8}
           wrapperStyle={{ fontSize: 12 }}
         />
-        <Line
+        <Series
           type="monotone"
           dataKey="newUsers"
-          name="New riders"
+          fill={area ? chartColors.yellow : "none"}
+          fillOpacity={0.28}
+          name={area ? "New customers" : "New riders"}
           stroke={chartColors.yellowDark}
           strokeWidth={2.5}
           dot={{ r: 3 }}
         />
-      </LineChart>
+      </Container>
     </ResponsiveContainer>
   );
 }
 
-export function ComplaintsPie({ rows }: { rows: { category: string }[] }) {
+export function ComplaintsPie({ rows = [], groups, solid }: { rows?: { category: string }[]; groups?: {name: string; value: number}[]; solid?: boolean }) {
   const counts = new Map<string, number>();
   for (const row of rows) {
     const category = row.category || "Unspecified";
     counts.set(category, (counts.get(category) ?? 0) + 1);
   }
-  if (!counts.size) return <p className="muted">No complaint data available.</p>;
+  for (const item of groups ?? []) if (item.value > 0) counts.set(item.name, item.value);
+  if (!counts.size) return <p className="muted">No distribution available.</p>;
   const colors = [chartColors.yellow, chartColors.green, chartColors.dark, chartColors.red, chartColors.muted];
   const complaintData = Array.from(counts, ([name,value], i) => ({name,value,color:colors[i % colors.length]}));
   return (
@@ -448,7 +485,7 @@ export function ComplaintsPie({ rows }: { rows: { category: string }[] }) {
           data={complaintData}
           dataKey="value"
           nameKey="name"
-          innerRadius={58}
+          innerRadius={solid ? 0 : 58}
           outerRadius={84}
           paddingAngle={3}
           stroke="none"

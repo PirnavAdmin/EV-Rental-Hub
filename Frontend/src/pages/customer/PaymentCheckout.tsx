@@ -1,3 +1,4 @@
+import { AssignedDriverDetails } from "../../components/DriverSelection";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CreditCard, Loader2, ShieldCheck } from "lucide-react";
@@ -6,7 +7,7 @@ import { useApp } from "../../context/AppContext";
 import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
 import { ApiError, getAuthToken, TOKEN_KEY } from "../../services/adminApi";
 import {
-  createCustomerPayment, eligibleRental, loadCustomerBilling, rentalMethods, rentalTotal,
+  validPaymentId, createCustomerPayment, eligibleRental, loadCustomerBilling, rentalMethods, rentalTotal,
   type BillingBooking, type CustomerPayment,
 } from "../../services/customerApi";
 
@@ -175,7 +176,9 @@ export function PaymentCheckout() {
       subtitle="Create a pending record. No funds are transferred here."
       footer={outcome ? <>
         <Link className="btn btn-ghost" to="/customer" onClick={close}>Back to dashboard</Link>
-        <Link className="btn btn-ghost" to="/customer/bookings" onClick={close}>View booking</Link>
+        <Link className="btn btn-ghost" to="/customer/bookings" state={{ detailsId: outcome.booking.id }} onClick={close}>View booking</Link>
+        {record && validPaymentId(record.id) && <Link className="btn btn-ghost" to="/customer/payments"
+          state={{ paymentId: record.id }} onClick={close}>View payment details</Link>}
         <Link className="btn btn-primary" to="/customer/payments" onClick={close}>View payment history</Link>
       </> : <>
         <button className="btn btn-ghost" disabled={busy} onClick={close}>Close</button>
@@ -196,6 +199,7 @@ export function PaymentCheckout() {
         {booking && <div className="bs-lines">
           <div><span>Booking ID</span><b>{booking.id}</b></div>
           <div><span>Bike</span><b>{booking.bikeName ?? "—"} · {booking.bikeId ?? "—"}</b></div>
+          <AssignedDriverDetails id={booking.driverId}/>
           <div><span>Plan</span><b>{booking.plan ?? "—"}</b></div>
           <div><span>Rental period</span><b>{booking.start ?? "—"} – {booking.end ?? "—"}</b></div>
           <div><span>Rental amount</span><b>{money(booking.amount)}</b></div>

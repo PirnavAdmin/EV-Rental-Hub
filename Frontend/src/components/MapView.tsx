@@ -12,6 +12,9 @@ export interface MapMarker {
   subtitle?: string;
   type?: MapMarkerType;
   href?: string;
+  linkLabel?: string;
+  details?: string[];
+  image?: string;
 }
 
 const pinLabels: Record<MapMarkerType, string> = {
@@ -21,8 +24,10 @@ const pinLabels: Record<MapMarkerType, string> = {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c] as string);
 
 export default function MapView({
-  markers, height = 380, center = [17.4435, 78.39], zoom = 12, route, className = "", compact = false, onSelect,
+  markers, height = 380, center = [17.4435, 78.39], zoom = 12, route, className = "", compact = false, onSelect, fleetView = false, resetView,
 }: {
+  fleetView?: boolean;
+  resetView?: number;
   onSelect?: (lat:number, lng:number) => void;
   markers: MapMarker[]; height?: number | string; center?: [number, number]; zoom?: number; route?: [number, number][]; className?: string; compact?: boolean;
 }) {
@@ -33,7 +38,7 @@ export default function MapView({
   useEffect(() => {
     if (!containerRef.current) return;
     const map = L.map(containerRef.current, {
-      center,
+      center: fleetView && markers.length ? [markers[0].lat, markers[0].lng] : center,
       zoom,
       scrollWheelZoom: false,
       zoomControl: false,
@@ -93,12 +98,14 @@ export default function MapView({
           <div class="map-popup-type"><span class="map-popup-dot pin-bg-${type}"></span>${esc(pinLabels[type])}</div>
           <strong>${esc(m.title)}</strong>
           ${m.subtitle ? `<p>${esc(m.subtitle)}</p>` : ""}
+          ${m.image && /^(?:https?:\/\/|\/images\/)/i.test(m.image) ? `<img src="${esc(m.image)}" alt="" referrerpolicy="no-referrer" />` : ""}
+          ${m.details?.map(line => `<div>${esc(line)}</div>`).join("") ?? ""}
           <div class="map-popup-links">
             <a href="${directions}" target="_blank" rel="noopener noreferrer">Directions ↗</a>
-            ${m.href ? `<a href="${esc(m.href)}">View details</a>` : ""}
+            ${m.href ? `<a href="${esc(m.href)}">${esc(m.linkLabel || "View details")}</a>` : ""}
           </div>
         </div>`;
-      L.marker([m.lat, m.lng], { icon, title: m.title }).bindPopup(popup).addTo(group);
+      L.marker([m.lat, m.lng], { icon, title: m.title }).bindPopup(popup, fleetView ? { maxHeight: 290, maxWidth: 245 } : {}).addTo(group);
       bounds.push([m.lat, m.lng]);
     });
     if (route && route.length > 1) {
@@ -106,8 +113,9 @@ export default function MapView({
       route.forEach((p) => bounds.push(p));
     }
     if (bounds.length && !onSelect) map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 14, animate: false });
+    else if (fleetView && !bounds.length) map.setView(center, zoom, { animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markers, route, onSelect]);
+  }, [markers, route, onSelect, resetView, fleetView]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -123,8 +131,15 @@ export default function MapView({
       <div hidden={!!onSelect} style={onSelect ? {display:"none"} : undefined} className="map-legend">
         <span><i className="lg-yellow" /> Hub</span>
         <span><i className="lg-green" /> Available</span>
-        <span><i className="lg-dark" /> Rented</span>
-        <span><i className="lg-red" /> Attention</span>
+        {fleetView ? <>
+          <span><i className="pin-bg-rented" /> Rented</span>
+          <span><i className="pin-bg-reserved" /> Reserved</span>
+          <span><i className="lg-red" /> Maintenance</span>
+          <span><i className="pin-bg-bike" /> Unknown</span>
+        </> : <>
+          <span><i className="lg-dark" /> Rented</span>
+          <span><i className="lg-red" /> Attention</span>
+        </>}
       </div>
     </div>
   );

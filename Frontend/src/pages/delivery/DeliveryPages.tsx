@@ -7,13 +7,12 @@ import {
   ShieldCheck, Star, Truck, User, Wallet, Wrench, Zap,
 } from "lucide-react";
 import { currency, formatDate, useApp } from "../../context/AppContext";
-import { BatteryRing, DataTable, EmptyState, Modal, OtpModal, PageHeader, ProgressBar, SearchInput, StatusBadge, Tabs } from "../../components/ui";
+import { BatteryRing, DataTable, EmptyState, Modal, PageHeader, ProgressBar, SearchInput, StatusBadge, Tabs } from "../../components/ui";
 import { BatteryChart, ChartCard, EarningChart, PerformanceChart } from "../../components/charts";
-import { TaskActionButtons, useRider } from "./DeliveryOverview";
-import type { Task } from "../../data/seed";
+import { DeliveryDetailsButtons, taskBadge, useRider } from "./DeliveryOverview";
 
 function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { title: string; subtitle: string; types?: string[]; eyebrow?: string }) {
-  const { loadDeliveryTasks } = useApp();
+  const { delivery, loadDeliveryTasks } = useApp();
   const rider = useRider();
   const [tab, setTab] = useState("open");
   const [search, setSearch] = useState("");
@@ -40,7 +39,7 @@ function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { ti
     };
   }, [loadDeliveryTasks, history]);
 
-  const tasks = (rows ?? []).filter(t => !types || types.includes(t.type));
+  const tasks = ((history ? delivery?.history : delivery?.requests) ?? rows ?? []).filter(t => !types || types.includes(t.type));
   const shown = tasks.filter((t) => {
     if (search && !`${t.taskId} ${t.customer} ${t.bikeName} ${t.address}`.toLowerCase().includes(search.toLowerCase())) return false;
     if (tab === "open") return !["Completed", "Delivered", "Cancelled"].includes(t.status);
@@ -56,12 +55,13 @@ function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { ti
         </div>
         <span className="muted tiny">{shown.length} tasks</span>
       </div>
-      {error ? <div className="form-error boxed" role="alert">{error}</div> : !rows ? <p role="status">Loading requests…</p> : shown.length ? <div className="grid-2">{shown.map((t) => (
-        <div className="task-card" key={t.taskId}>
-          <div className="task-top"><span className={`task-type-icon ${t.type === "Swap" ? "swap" : t.type === "Return" ? "return" : ""}`}>{t.type === "Swap" ? <BatteryCharging size={15} /> : t.type === "Delivery" ? <Truck size={15} /> : <Package size={15} />}</span><div><strong>{t.type} · {t.bikeName}</strong><small>{t.taskId} · {t.customer}</small></div><StatusBadge status={t.status} /></div>
+      {error ? <div className="form-error boxed" role="alert">{error}</div> : !rows ? <p role="status">Loading requests…</p> : shown.length ? <div className="grid-2">{shown.map((t, index) => (
+        <div className="task-card" key={t.taskId || "missing-" + index}>
+          <div className="task-top"><span className={`task-type-icon ${t.type === "Swap" ? "swap" : t.type === "Return" ? "return" : ""}`}>{t.type === "Swap" ? <BatteryCharging size={15} /> : t.type === "Delivery" ? <Truck size={15} /> : <Package size={15} />}</span><div><strong>{t.type} · {t.bikeName}</strong><small>{t.taskId} · {t.customer}</small></div>{taskBadge(t.status)}</div>
           <div className="task-meta"><span><MapPin size={11} /> {t.address}</span><span><Clock3 size={11} /> {t.time}</span><span><Wallet size={11} /> {currency(t.amount)}</span></div>
           {t.notes && <p className="muted tiny" style={{ marginBottom: 8 }}>{t.notes}</p>}
           <div className="task-foot">
+            <DeliveryDetailsButtons task={t}/>
             <a href={`tel:${t.phone}`} className="btn btn-ghost"><Phone size={11} /> Contact</a>
           </div>
         </div>
@@ -74,7 +74,7 @@ export function DeliveryTasks() {
   return <TaskWorkspace title="Assigned tasks" subtitle="View assigned requests and delivery history." />;
 }
 export function DeliveryHandovers() {
-  return <TaskWorkspace eyebrow="Pickups & delivery" title="Handover tasks" subtitle="Doorstep deliveries and hub pickups assigned to you, verified by OTP." types={["Delivery", "Pickup"]} />;
+  return <TaskWorkspace eyebrow="Pickups & delivery" title="Handover tasks" subtitle="Doorstep deliveries and hub pickups assigned to you. Enter a customer code when prompted." types={["Delivery", "Pickup"]} />;
 }
 export function DeliveryReturns() {
   const { toast } = useApp();
@@ -220,14 +220,12 @@ export function DeliveryPerformance() {
 }
 
 export function DeliveryBattery() {
-  const { db, updateTask, toast } = useApp();
-  const rider = useRider();
-  const [otpTask, setOtpTask] = useState<Task | null>(null);
-  const swaps = db.tasks.filter((t) => t.riderId === rider.id && t.type === "Swap");
+  const { db, delivery, toast } = useApp();
+  const swaps = (delivery?.dashboard.activeRequests ?? []).filter(t => t.type === "Swap");
   const low = db.bikes.filter((b) => b.battery < 70);
   return (
     <>
-      <PageHeader eyebrow="Battery operations" title="Battery & swap requests" subtitle="Monitor fleet charge levels and complete assigned battery swaps with OTP verification." actions={<button className="btn btn-primary btn-sm" onClick={() => toast("success", "Swap stock requested", "The demo hub has reserved one additional 60V pack.")}><BatteryCharging size={14} /> Request hub stock</button>} />
+      <PageHeader eyebrow="Battery operations" title="Battery & swap requests" subtitle="Monitor fleet charge levels and manage assigned battery swaps." actions={<button className="btn btn-primary btn-sm" onClick={() => toast("success", "Swap stock requested", "The demo hub has reserved one additional 60V pack.")}><BatteryCharging size={14} /> Request hub stock</button>} />
       <div className="grid-3" style={{ marginBottom: 14 }}>
         {[{ label: "Swap requests", value: swaps.filter((t) => t.status !== "Completed").length, icon: BatteryCharging, accent: "yellow" }, { label: "Low battery bikes", value: low.length, icon: AlertTriangle, accent: "red" }, { label: "Hub packs available", value: db.hubs.reduce((n, h) => n + h.swapAvailable, 0), icon: Zap, accent: "green" }].map((s) => (
           <div className={`stat-card accent-${s.accent}`} key={s.label}><span className="stat-icon"><s.icon size={16} /></span><div className="stat-copy"><span className="stat-label">{s.label}</span><b className="stat-value">{s.value}</b><span className="stat-foot"><span>Demo fleet</span></span></div></div>
@@ -237,7 +235,7 @@ export function DeliveryBattery() {
         <div>
           <div className="card"><div className="card-head"><div><h3>Assigned swap requests</h3><p>Doorstep battery replacement tasks</p></div><span className="chip">{swaps.length} total</span></div><div className="card-body"><div className="task-list">
             {swaps.map((t) => (
-              <div className="task-card" key={t.id}><div className="task-top"><span className="task-type-icon swap"><BatteryCharging size={14} /></span><div><strong>{t.bikeName}</strong><small>{t.customer} · {t.id}</small></div><StatusBadge status={t.status} /></div><div className="task-meta"><span><MapPin size={11} /> {t.address}</span><span><Clock3 size={11} /> {t.time}</span><span><Wallet size={11} /> {currency(t.amount)}</span></div><div className="task-foot"><span className="muted tiny">OTP: <b>{t.otp}</b></span><div className="row"><button className="btn btn-ghost" onClick={() => toast("info", "Fresh pack reserved", "A 60V demo pack is reserved at the nearest hub.")}>Reserve pack</button><TaskActionButtons task={t} onOtp={setOtpTask} /></div></div></div>
+              <div className="task-card" key={t.taskId}><div className="task-top"><span className="task-type-icon swap"><BatteryCharging size={14} /></span><div><strong>{t.bikeName}</strong><small>{t.customer} · {t.taskId}</small></div>{taskBadge(t.status)}</div><div className="task-meta"><span><MapPin size={11} /> {t.address}</span><span><Clock3 size={11} /> {t.time}</span><span><Wallet size={11} /> {t.amount == null ? null : currency(t.amount)}</span></div><div className="task-foot"><button className="btn btn-ghost" onClick={() => toast("info", "Fresh pack reserved", "A 60V demo pack is reserved at the nearest hub.")}>Reserve pack</button><DeliveryDetailsButtons task={t}/></div></div>
             ))}
             {!swaps.length && <div className="info-strip green"><CheckCircle2 size={15} /><span>No swap requests assigned right now.</span></div>}
           </div></div></div>
@@ -249,10 +247,9 @@ export function DeliveryBattery() {
           <div className="card"><div className="card-head"><div><h3>Battery health</h3><p>Distribution across the fleet</p></div></div><div className="card-body"><BatteryChart height={200} /></div></div>
           <div className="card"><div className="card-head"><div><h3>Hub stock</h3><p>Swap-ready packs</p></div><Link to="/delivery/parts" className="link-btn">Parts</Link></div><div className="card-body">{db.hubs.map((h) => <div className="metric-row" key={h.id}><span><MapPin size={12} /> {h.area}</span><b className="green-text">{h.swapAvailable} / {h.batteryStock}</b></div>)}</div></div>
           <div className="card"><div className="card-body"><BatteryRing value={78} size={88} label="Avg fleet" /><p className="muted tiny" style={{ marginTop: 8 }}>Average demo fleet battery is 78%. Alert operations if a vehicle falls below 30% before a long task.</p></div></div>
-          <div className="info-strip green"><ShieldCheck size={15} /><span>Swap completion requires the customer OTP in this demo. Pack health checks are simulated.</span></div>
+          <div className="info-strip green"><ShieldCheck size={15} /><span>Pack health checks are simulated.</span></div>
         </div>
       </div>
-      <OtpModal open={Boolean(otpTask)} onClose={() => setOtpTask(null)} code={otpTask?.otp || "0000"} title="Complete battery swap" subtitle="Verify the customer handover code to close this swap task." onVerify={() => otpTask && updateTask(otpTask.id, "Completed")} />
     </>
   );
 }

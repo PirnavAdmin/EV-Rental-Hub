@@ -1,8 +1,8 @@
-import { DriverSelection } from "../../components/DriverSelection";
+import { AssignedDriverDetails, DriverSelection } from "../../components/DriverSelection";
 import { money, total, useCustomerPayments } from "../../context/CustomerPaymentsContext";
-import { PaymentTrend, downloadSummary } from "./paymentSummary";
+import { PaymentDetailsLink, rentalDays, rentalDuration, PaymentTrend, downloadSummary } from "./paymentSummary";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   RefreshCcw, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, Download, FileText,
   Headphones, MapPin, Navigation, Plus, RotateCcw, Route as RouteIcon, ShieldCheck,
@@ -15,7 +15,7 @@ import { BatteryRing, ConfirmModal, DataTable, EmptyState, Modal, PageHeader, Se
 import { ChartCard, MonthlyBookingChart } from "../../components/charts";
 import { ExploreBikesEmbedded } from "../public/Bikes";
 import { ApiError } from "../../services/adminApi";
-import { cancelCustomerBooking, eligibleRental, rentalTotal, type BillingBooking } from "../../services/customerApi";
+import { getCustomerBookingById, type CustomerBookingDetails, cancelCustomerBooking, eligibleRental, rentalTotal, type BillingBooking } from "../../services/customerApi";
 import type { CustomerBike as Bike } from "../../services/customerApi";
 
 export function BrowseBikesDashboard() {
@@ -30,15 +30,6 @@ export function BrowseBikesDashboard() {
 
 const unavailable = "Unavailable";
 const showDate = (date: string | null) => date ? formatDate(date) : unavailable;
-const rentalDays = (row: BillingBooking) => {
-  if (!row.start || !row.end || row.end < row.start) return null;
-  return Math.max(1, (Date.parse(row.end) - Date.parse(row.start)) / 86400000);
-};
-const duration = (row: BillingBooking) => {
-  const days = rentalDays(row);
-  if (days == null) return unavailable;
-  return days + (days === 1 ? " day" : " days");
-};
 const totalDue = (row: BillingBooking) => row.amount === 0 && row.deposit === 0 ? 0 : rentalTotal(row);
 
 function BookingState({ history = false }: { history?: boolean }) {
@@ -54,17 +45,71 @@ function BookingState({ history = false }: { history?: boolean }) {
     </div>;
 }
 
-function InvoiceModal({ booking, bike, onClose }: { booking: BillingBooking; bike?: Bike; onClose: () => void }) {
-  const { bookingPayments, complete } = useCustomerPayments();
+function InvoiceModal({ id, bikes, onClose }: { id: string; bikes: Bike[]; onClose: () => void }) {
+  const { session, toast, logout } = useApp();
+  const customerId = session?.role === "customer" ? session.userId : null;
+  const [booking, setBooking] = useState<CustomerBookingDetails | null>(null);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!customerId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const refresh = () => {
+      controller.abort();
+      setBooking(null);
+      setError("");
+      setRevision(n => n + 1);
+    };
+    window.addEventListener("customer-billing-updated", refresh);
+    const timer = window.setTimeout(() => {
+      controller.abort();
+      setError("Booking details timed out. Please retry.");
+    }, 20000);
+    queueMicrotask(async () => {
+      if (signal.aborted) return;
+      try {
+        const result = await getCustomerBookingById(id, signal);
+        if (signal.aborted) return;
+        if (result.customerId !== customerId) throw new ApiError(403, "Booking access denied.");
+        setBooking(result);
+      } catch (err) {
+        if (signal.aborted) return;
+        if (err instanceof ApiError && err.status === 401) logout();
+        const message = err instanceof Error ? err.message : "Booking details are unavailable.";
+        setError(message);
+        toast("warning", "Could not load booking", message);
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener("customer-billing-updated", refresh);
+    };
+  }, [id, customerId, revision, logout, toast]);
+
+  const { bookingPayments, complete, loading, error: billingError } = useCustomerPayments();
+  if (!customerId) return null;
+  if (!booking || booking.customerId !== customerId) return <Modal open onClose={onClose} title={"Booking " + id} size="md" icon={FileText}
+    footer={<>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+      {error && <button type="button" className="btn btn-primary" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button>}
+    </>}>
+    {error ? <div className="form-error boxed" role="alert">{error}</div> :
+      <div role="status"><RefreshCcw className="spin" size={16}/> Loading booking details...</div>}
+  </Modal>;
+  const bike = bikes.find(item => item.id === booking.bikeId);
   const payments = bookingPayments(booking.id);
   const details = [
-    ["Customer", booking.customerName], ["Bike", booking.bikeName], ["Bike ID", booking.bikeId],
+    ["Customer", booking.customerName], ["Customer ID", booking.customerId], ["Bike", booking.bikeName], ["Bike ID", booking.bikeId],
     ["Brand and model", bike && [bike.brand, bike.model].filter(Boolean).join(" ")],
     ["Registration", bike?.regNo], ["Booked on", showDate(booking.createdAt)],
-    ["Pickup", showDate(booking.start)], ["Return", showDate(booking.end)], ["Duration", duration(booking)],
+    ["Pickup", showDate(booking.start)], ["Return", showDate(booking.end)], ["Duration", rentalDuration(booking)],
     ["Plan", booking.plan], ["Fulfilment", booking.fulfilment], ["Location", booking.address], ["Hub", booking.hubId],
     ["Driver required", booking.withDriver == null ? null : booking.withDriver ? "Yes" : "No"],
-    ["Driver", [booking.driverName, booking.driverId].filter(Boolean).join(" ")],
+    ["Driver", [booking.driverName, booking.driverId].filter(Boolean).join(" ") || "No driver assigned"],
     ["Driver charge", money(booking.driverCharge)], ["Rental amount", money(booking.amount)],
     ["Security deposit", money(booking.deposit)], ["Total incl. deposit", money(totalDue(booking))],
   ];
@@ -72,16 +117,20 @@ function InvoiceModal({ booking, bike, onClose }: { booking: BillingBooking; bik
     footer={<button className="btn btn-ghost" disabled={!complete || !payments.length} onClick={() => downloadSummary(payments)}>
       <Download size={14} /> Download payment summary
     </button>}>
+    <div style={{ height: 130, overflow: "hidden" }}>
+      <BikeImage src={booking.bikeImage || bike?.image || ""} alt={booking.bikeName ?? "Bike"}/>
+    </div>
     <div className="detail-list" style={{ overflowWrap: "anywhere" }}>
       <div><span>Booking status</span><StatusBadge status={booking.status ?? unavailable} /></div>
       <div><span>Payment status</span><StatusBadge status={booking.paymentStatus ?? unavailable} /></div>
+      <AssignedDriverDetails id={booking.driverId}/>
       {details.map(([label, value]) => <div key={label}><span>{label}</span><b>{value || unavailable}</b></div>)}
     </div>
-    {payments.map(p => <div className="between" key={p.id}><span>{p.id} {p.method}</span><StatusBadge status={p.status ?? unavailable} /><b>{money(p.amount)}</b></div>)}
-    {!payments.length && <p>No verified payment records available.</p>}
+    {payments.map(p => <div className="between" key={p.id}><span>{p.id} {p.method}</span><StatusBadge status={p.status ?? unavailable} /><b>{money(p.amount)}</b><PaymentDetailsLink id={p.id}/></div>)}
+    {!payments.length && <p>{loading ? "Loading payment history..." : billingError || "No verified payment records available."}</p>}
     <p className="muted tiny">The download is a personal summary. Official invoices, receipts and feedback submission are unavailable.</p>
     <div className="row" style={{ flexWrap: "wrap" }}>
-      <Link className="btn btn-ghost btn-sm" to="/customer/payments">View payment details</Link>
+      <Link className="btn btn-ghost btn-sm" to="/customer/payments" state={payments.length === 1 ? { paymentId: payments[0].id } : undefined}>{payments.length === 1 ? "View payment details" : "View payments"}</Link>
       <Link className="btn btn-ghost btn-sm" to="/customer/support">Contact support</Link>
       <button className="btn btn-ghost btn-sm" disabled>Download invoice</button>
       <button className="btn btn-ghost btn-sm" disabled>Download receipt</button>
@@ -111,7 +160,16 @@ function BookingList({ history }: { history: boolean }) {
   const [rebook, setRebook] = useState<Bike | null>(null);
   const invalidRange = !!from && !!until && from > until;
   const [oldest, setOldest] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const linkedId: unknown = location.state?.detailsId;
   const [invoice, setInvoice] = useState("");
+  useEffect(() => {
+    if (typeof linkedId === "string" && linkedId.trim()) {
+      setInvoice(linkedId.trim());
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [linkedId, navigate, location.pathname, location.search]);
   const [cancelId, setCancelId] = useState("");
   const [busy, setBusy] = useState(false);
   const cancellation = useRef<AbortController | null>(null);
@@ -129,7 +187,7 @@ function BookingList({ history }: { history: boolean }) {
   const daysTotal = classified && !days.includes(null) ? days.reduce<number>((n, d) => n + (d ?? 0), 0) : null;
   const refunds = ledger?.payments.filter(p => p.status === "Refunded") ?? [];
   const refundCount = ledger?.complete && ledger.payments.every(p => p.status) ? refunds.length : null;
-  const selected = rows.find(b => b.id === invoice);
+
   const search = query.trim().toLowerCase();
   const shown = rows.filter(b => {
     const bike = fleet.get(b.bikeId ?? "");
@@ -256,7 +314,7 @@ function BookingList({ history }: { history: boolean }) {
             {!history && b.bikeId && <Link to={"/bikes/" + encodeURIComponent(b.bikeId)} className="icon-btn" title="Rent again" aria-label="Rent again"><RotateCcw size={13} /></Link>}
           </div> },
         ]} />
-      {selected && <InvoiceModal booking={selected} bike={fleet.get(selected.bikeId ?? "")} onClose={() => setInvoice("")} />}
+      {invoice && <InvoiceModal key={invoice} id={invoice} bikes={bikes} onClose={() => setInvoice("")} />}
       <ConfirmModal open={!!cancelId} onClose={() => setCancelId("")} onConfirm={cancel} title="Cancel this booking?"
         message={"Cancel booking " + cancelId + "? Check payment history separately for any refund."} confirmLabel="Cancel booking" />
     </>}
@@ -312,7 +370,7 @@ export function CustomerActiveRental() {
           <div className="card"><div className="card-head"><h3>Rental details</h3></div><div className="card-body">
             <div className="detail-list">
               <div><span>Booking ID</span><b>{booking.id}</b></div>
-              <div><span>Duration</span><b>{duration(booking)}</b></div>
+              <div><span>Duration</span><b>{rentalDuration(booking)}</b></div>
               <div><span>Fulfilment</span><b>{booking.fulfilment}</b></div>
               <div><span>Hub</span><b>{booking.hubId ?? unavailable}</b></div>
               <div><span>Payment</span><StatusBadge status={booking.paymentStatus ?? unavailable} /></div>
@@ -344,6 +402,8 @@ export function CustomerActiveRental() {
           </div>
           {ledger && eligibleRental(booking) && !ledger.blocked.has(booking.id) &&
             <button className="btn btn-primary btn-block" onClick={() => setCheckout(booking.id)}>Pay now</button>}
+          {ledger?.payments.filter(p => p.bookingId === booking.id).map(p =>
+            <div className="between" key={p.id}><span>{p.id}</span><PaymentDetailsLink id={p.id}/></div>)}
           <Link to="/customer/payments" className="info-strip">View payments</Link>
         </div></div>
         <div className="card card-pad">
@@ -353,7 +413,7 @@ export function CustomerActiveRental() {
           </div>
         </div>
       </div>
-      {details && <InvoiceModal booking={booking} bike={bike} onClose={() => setDetails(false)} />}
+      {details && <InvoiceModal key={booking.id} id={booking.id} bikes={bikes} onClose={() => setDetails(false)} />}
     </div>}
   </>;
 }
@@ -368,7 +428,8 @@ export function CustomerTracking() {
       {assigned.map(b => <div key={b.id} className="rider-profile-card">
         <div className="rider-top"><span className="avatar green"><Truck size={18} /></span>
           <div><h3>{b.driverName ?? b.driverId}</h3><p>Assigned · {b.driverId} · {b.fulfilment}</p></div>
-          <Link className="link-btn" to="/customer/bookings">{b.id}</Link>
+          <AssignedDriverDetails id={b.driverId}/>
+          <Link className="link-btn" to="/customer/bookings" state={{ detailsId: b.id }}>{b.id}</Link>
         </div>
       </div>)}
       <DriverSelection />

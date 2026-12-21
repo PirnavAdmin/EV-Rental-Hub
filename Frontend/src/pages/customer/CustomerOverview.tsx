@@ -1,3 +1,4 @@
+import { PaymentDetailsLink } from "./paymentSummary";
 import { useState } from "react";
 import { DriverSelection } from "../../components/DriverSelection";
 import { money } from "../../context/CustomerPaymentsContext";
@@ -205,7 +206,7 @@ export default function CustomerOverview() {
                 </div>
                 <div className="row">
                   <Link to="/customer/tracking" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Driver details</Link>
-                  <Link to="/customer/active" className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
+                  <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
                 </div>
               </div>
               <p className="muted tiny" style={{ marginTop: 8 }}>
@@ -262,7 +263,7 @@ export default function CustomerOverview() {
                   {b.bikeImage
                     ? <BikeImage src={b.bikeImage} alt={b.bikeName ?? "Bike"} />
                     : <span className="bike-image-fallback" aria-label="Bike image unavailable"><BikeIcon size={18} /></span>}
-                  <div><strong>{b.bikeName ?? b.bikeId ?? "Bike"}</strong><small>{b.id} · {b.start ? shortDate(b.start) : "—"} – {b.end ? shortDate(b.end) : "—"}</small></div>
+                  <div><strong>{b.bikeName ?? b.bikeId ?? "Bike"}</strong> <Link className="link-btn" to="/customer/bookings" state={{ detailsId: b.id }}>Details</Link><small>{b.id} · {b.start ? shortDate(b.start) : "—"} – {b.end ? shortDate(b.end) : "—"}</small></div>
                   <div style={{ textAlign: "right" }}><b>{money(b.amount)}</b><br /><StatusBadge status={b.status ?? "—"} /></div>
                 </div>
               )) : <p className="muted small" style={{ padding: "10px 0" }}>No bookings on this account yet.</p>}
@@ -347,6 +348,7 @@ export default function CustomerOverview() {
                   <div className="between" key={payment.id}>
                     <span className="small">{payment.date ? formatDate(payment.date) : payment.id} · {payment.status ?? "—"}</span>
                     <b className="small">{money(payment.amount)}</b>
+                    <PaymentDetailsLink id={payment.id}/>
                   </div>
                 ))}
               </>

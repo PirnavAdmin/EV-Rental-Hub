@@ -1,6 +1,25 @@
 import { RevenueChart } from "../../components/charts";
 import { money, total, useCustomerPayments } from "../../context/CustomerPaymentsContext";
-import type { CustomerPayment } from "../../services/customerApi";
+import { Eye } from "lucide-react";
+import { Link } from "react-router-dom";
+import { validPaymentId, type BillingBooking, type CustomerPayment } from "../../services/customerApi";
+
+export function PaymentDetailsLink({ id }: { id: string }) {
+  if (!validPaymentId(id)) return null;
+  return <Link className="icon-btn" to="/customer/payments" state={{ paymentId: id }}
+    aria-label={"View Payment Details " + id} title="View Payment Details"><Eye size={14}/></Link>;
+}
+
+export const rentalDays = (row: BillingBooking) => {
+  if (!row.start || !row.end || row.end < row.start) return null;
+  return Math.max(1, (Date.parse(row.end) - Date.parse(row.start)) / 86400000);
+};
+export const rentalDuration = (row: BillingBooking) => {
+  const days = rentalDays(row);
+  if (days == null) return "Unavailable";
+  return days + (days === 1 ? " day" : " days");
+};
+
 
 export function PaymentTrend({ rentalOnly = false }: { rentalOnly?: boolean }) {
   const billing = useCustomerPayments();

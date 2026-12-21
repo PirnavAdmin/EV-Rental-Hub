@@ -299,7 +299,10 @@ export function useRentalFleet(enabled = true) {
           if (active) setLoading(false);
         });
     }, 0);
-    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("evhub-fleet") : null;
+    const channel =
+      typeof BroadcastChannel === "function"
+        ? new BroadcastChannel("evhub-fleet")
+        : null;
     if (channel) channel.onmessage = refresh;
     window.addEventListener("customer-fleet-changed", refresh);
     return () => {

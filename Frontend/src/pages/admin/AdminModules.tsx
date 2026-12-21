@@ -1,52 +1,235 @@
-import { repairCosts } from "../../utils/dashboardDataMapper";
-import { fleetMetrics, located, lowBattery, markerType, percent } from "../../utils/fleet";
+import { AdminExportButton } from "./AdminReports";
+import { imageUrl } from "../../utils/bikeImage";
+import { analyticsCollections, analyticsCounts, analyticsPeriod, repairCosts } from "../../utils/dashboardDataMapper";
+import { average, fleetMetrics, lowBattery, markerType, percent } from "../../utils/fleet";
 import { paymentMetrics } from "../../utils/paymentMetrics";
 import { bookingMetrics, bookingMoney } from "../../utils/bookingMetrics";
-import { type AdminRepair, type AdminInspection, type AdminBatteryOverview, type AdminTask, type AdminTaskStatus, adminTaskStatuses, isRiderDutyStatus, riderDutyStatuses, type RiderDutyStatus, type CreateAdminRiderRequest, type AdminRider, ApiError, adminApi, adminAttendanceStatuses, createAdminAttendance, getAdminAttendance, getAdminCustomerById, getAdminKyc, getAuthToken, isAdminAttendanceStatus, type CreateAdminAttendanceRequest, type CreateAdminCustomerRequest, type UpdateAdminCustomerRequest } from "../../services/adminApi";
+import { validFleetLocation, type AdminFleetMapRecord, type AdminAnalytics as AnalyticsData, type AdminRepair, type AdminInspection, type AdminBatteryOverview, type AdminTask, type AdminTaskStatus, adminTaskStatuses, isRiderDutyStatus, riderDutyStatuses, type RiderDutyStatus, type CreateAdminRiderRequest, type AdminRider, ApiError, adminApi, adminAttendanceStatuses, createAdminAttendance, getAdminAttendance, getAdminCustomerById, getAdminKyc, getAuthToken, isAdminAttendanceStatus, type CreateAdminAttendanceRequest, type CreateAdminCustomerRequest, type UpdateAdminCustomerRequest } from "../../services/adminApi";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   AlertTriangle, BatteryCharging, Bike as BikeIcon, CalendarCheck, Check, CheckCircle2, ChevronLeft, ChevronRight,
   ClipboardCheck, ClipboardList, Clock3, Download, FileCheck2, FileText, Gauge, Info, MapPin,
-  Loader2, Minus, Package, PackageMinus, PackagePlus, Plus, RefreshCcw, Save, ShieldCheck, Sparkles, Star,
+  Loader2, Minus, Package, PackageMinus, PackagePlus, Plus, RefreshCcw, Save, ShieldCheck, RefreshCw, Star,
   Truck, User, Users, Wallet, Wrench, X, Zap,
 } from "lucide-react";
 import { currency, formatDate, useApp } from "../../context/AppContext";
-import { DataTable, DemoNotice, EmptyState, Field, Modal, PageHeader, ProgressBar, SearchInput, StatCard, StatusBadge, Tabs } from "../../components/ui";
-import MapView from "../../components/MapView";
-import { BatteryChart, ChartCard, ComplaintsPie, FleetDonut, GrowthChart, MaintenanceChart, PerformanceChart, RevenueChart, MonthlyBookingChart } from "../../components/charts";
+import { DataTable, EmptyState, Field, Modal, PageHeader, ProgressBar, SearchInput, StatCard, StatusBadge, Tabs } from "../../components/ui";
+import MapView, { type MapMarker } from "../../components/MapView";
+import { PaymentCategoryChart, BatteryChart, ChartCard, ComplaintsPie, FleetDonut, GrowthChart, MaintenanceChart, PerformanceChart, RevenueChart, MonthlyBookingChart } from "../../components/charts";
 import type { Booking, Customer, Part, Payment } from "../../data/seed";
 import { repairStages, type CreateInventoryRequest } from "../../services/adminApi";
 
 export { AdminBikes } from "./AdminBikes";
 import { ChargeBike } from "./ChargeBike";
 
+function fleetMapError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.message.includes("ERR_NGROK_")) return error.message;
+    const messages: Record<number, string> = {
+      400: "Invalid fleet type or area.", 401: "Sign in again to view fleet locations.",
+      403: "Access to fleet locations denied.", 404: "Fleet map endpoint unavailable.",
+      500: "Fleet map service error. Please retry.",
+    };
+    return (messages[error.status] ?? "Fleet map unavailable.") + " (" + error.status + ")";
+  }
+  if (error instanceof TypeError) return "Cannot reach the fleet map. Check the network, CORS or API tunnel.";
+  if (error instanceof Error && error.name === "TimeoutError") return "Fleet map request timed out.";
+  return error instanceof Error ? error.message : "Fleet map unavailable.";
+}
+
 export function AdminFleetMap() {
-  const { db, adminRiders } = useApp();
+  const { db, adminRiders, adminFleet, adminBootstrap, session, logout, toast } = useApp();
   const [type, setType] = useState("all");
   const [area, setArea] = useState("All");
+  const [search, setSearch] = useState("");
+  const [reset, setReset] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [snapshot, setSnapshot] = useState<{ key: string; rows: AdminFleetMapRecord[]; time: number }>();
+  const owner = session?.role === "admin" ? session.userId : undefined;
+  const key = JSON.stringify([owner, type, area]);
+  const current = snapshot?.key === key ? snapshot : undefined;
+  const refresh = useRef<() => void>(() => {});
+  const refreshBikes = adminFleet.refresh;
+
+  useEffect(() => {
+    if (!owner) return;
+    const token = getAuthToken();
+    const controller = new AbortController();
+    const active = () => !controller.signal.aborted && token === getAuthToken();
+    let pending = false;
+    let dirty = false;
+    const load = async (reloadBikes = false) => {
+      if (!active() || pending) return;
+      pending = true;
+      setLoading(true);
+      setError("");
+      try {
+        do {
+          dirty = false;
+          const rows = await adminApi.getAdminFleetMap(type, area, controller.signal);
+          if (!active()) return;
+          if (!dirty && reloadBikes && type !== "hubs") {
+            await refreshBikes();
+            reloadBikes = false;
+          }
+          if (active() && !dirty) setSnapshot({ key, rows, time: Date.now() });
+        } while (dirty && active());
+      } catch (e) {
+        if (!active()) return;
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setSnapshot(undefined);
+        if (e instanceof ApiError && e.status === 401) {
+          logout();
+          toast("warning", "Session expired", fleetMapError(e));
+        } else setError(fleetMapError(e));
+      } finally {
+        pending = false;
+        if (active()) setLoading(false);
+      }
+    };
+    const invalidate = () => {
+      if (pending) dirty = true;
+      else void load();
+    };
+    refresh.current = () => void load(true);
+    setError("");
+    setLoading(true);
+    const start = window.setTimeout(() => void load(), 0);
+    window.addEventListener("admin-fleet-map-invalidated", invalidate);
+    const fleet = typeof BroadcastChannel === "function" ? new BroadcastChannel("evhub-fleet") : null;
+    const bookings = typeof BroadcastChannel === "function" ? new BroadcastChannel("evhub-bookings") : null;
+    if (fleet) fleet.onmessage = e => { if (e.data === "refresh") invalidate(); };
+    if (bookings) bookings.onmessage = e => { if (["returned", "cancelled"].includes(e.data)) invalidate(); };
+    return () => {
+      window.clearTimeout(start);
+      controller.abort();
+      window.removeEventListener("admin-fleet-map-invalidated", invalidate);
+      fleet?.close();
+      bookings?.close();
+    };
+  }, [owner, key, type, area, refreshBikes, logout, toast]);
+
+  const bikes = adminFleet.rows;
+  const hubs = db.hubs;
+  const areas = [...new Set([...bikes, ...hubs].map(row => row.area).filter(a => a && a !== "All"))].sort();
+  if (area !== "All" && !areas.includes(area)) areas.push(area);
   const markers = useMemo(() => {
-    const list: import("../../components/MapView").MapMarker[] = [];
-    if (type === "all" || type === "hubs") db.hubs.filter(h => area === "All" || h.area === area).forEach((h) => list.push({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.area} · ${h.swapAvailable} swap packs`, type: "hub", href: "/admin/hubs" }));
-    for (const b of db.bikes) {
-      if (type === "hubs" || !located(b) || (area !== "All" && b.area !== area)) continue;
-      if (type === "attention" && !(b.battery < 70 || b.status === "Maintenance")) continue;
-      list.push({ id:b.id, lat:b.lat, lng:b.lng, title:b.name || b.id, type:markerType(b),
-        subtitle:[b.status, b.area, percent(b.battery)].filter(Boolean).join(" · ") });
+    const result: MapMarker[] = [];
+    const byId = new Map(bikes.map(b => [b.id, b]));
+    const hubById = new Map(hubs.map(h => [h.id, h]));
+    const availableByHub = new Map<string, number>();
+    for (const b of bikes) {
+      if (b.status === "Available" && b.hubId) availableByHub.set(b.hubId, (availableByHub.get(b.hubId) ?? 0) + 1);
     }
-    return list;
-  }, [db, type, area]);
-  return (
-    <>
-      <PageHeader eyebrow="Fleet operations" title="Interactive fleet map" subtitle="Recorded locations for hubs and bikes. Vehicles without valid coordinates are omitted." actions={<span className="chip"><ShieldCheck size={12} /> OpenStreetMap</span>} />
-      <div className="toolbar"><div className="toolbar-left"><Tabs active={type} onChange={setType} tabs={[{ id: "all", label: "All markers" }, { id: "hubs", label: "Battery hubs" }, { id: "bikes", label: "Bikes" }, { id: "attention", label: "Needs attention" }]} /><select value={area} onChange={(e) => setArea(e.target.value)}><option value="All">All areas</option>{[...new Set(db.bikes.map((b) => b.area))].map((a) => <option key={a}>{a}</option>)}</select></div><span className="muted tiny">{markers.length} markers</span></div>
-      <div className="card"><div className="card-body" style={{ padding: 10 }}><MapView markers={markers} height={480} zoom={12} /></div></div>
-      <div className="grid-4" style={{ marginTop: 14 }}>
-        {[{ label: "Battery hubs", value: db.hubs.length, icon: BatteryCharging }, { label: "Available bikes", value: db.bikes.filter((b) => b.status === "Available").length, icon: BikeIcon }, { label: "Active riders", value: onlineCount(adminRiders) ?? "-", icon: Truck }, { label: "Vehicles flagged", value: db.bikes.filter((b) => b.battery < 70 || b.status === "Maintenance").length, icon: AlertTriangle }].map((s) => <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} />)}
+    const query = search.toLowerCase().trim();
+    for (const row of current?.rows ?? []) {
+      if (type === "hubs" && row.type !== "hub") continue;
+      if (type === "bikes" && (row.type === "hub" || row.type === "maintenance")) continue;
+      if (type === "attention" && row.type !== "maintenance") continue;
+      if (row.type === "hub") {
+        const h = hubById.get(row.id);
+        if (area !== "All" && h?.area !== area) continue;
+        if (query && ![row.title, row.id, h?.area, h?.address].some(s => s?.toLowerCase().includes(query))) continue;
+        result.push({
+          id: "hub:" + row.id, lat: row.lat, lng: row.lng, title: row.title || h?.name || row.id,
+          type: "hub", subtitle: h?.area || row.subtitle, href: "#/admin/hubs", linkLabel: "View Hub Details",
+          details: [
+            "Hub ID: " + row.id, h?.address || "", h?.status || "", h?.hours || "",
+            h ? "Swap-ready batteries: " + h.swapAvailable + " / " + h.batteryStock : "",
+            h ? "Active charging slots: " + h.chargingPoints + " / " + h.totalPoints : "",
+            !adminFleet.loading && !adminFleet.error ? "Available bikes: " + (availableByHub.get(row.id) ?? 0) : "",
+            row.lat + ", " + row.lng,
+          ].filter(Boolean),
+        });
+        continue;
+      }
+
+      // GetFleetMap offsets bike coordinates and labels reserved bikes as rented.
+      // Use its selection, but only plot the unshifted bike record with the same ID.
+      const b = byId.get(row.id);
+      if (!b || (type === "bikes" && b.status === "Maintenance") || !validFleetLocation(b) || (area !== "All" && b.area !== area)) continue;
+      if (query && ![b.id,b.name,b.regNo,b.brand,b.model,b.area,b.status].some(s => s.toLowerCase().includes(query))) continue;
+      result.push({
+        id: "bike:" + b.id, lat: b.lat, lng: b.lng, title: b.name || row.title || b.id, type: markerType(b),
+        subtitle: [b.status, b.area, b.regNo].filter(Boolean).join(" \u00b7 "),
+        href: "#/admin/bikes?q=" + encodeURIComponent(b.id), linkLabel: "View Bike Details",
+        image: imageUrl(b.image),
+        details: [
+          "Bike ID: " + b.id, [b.brand,b.model].filter(Boolean).join(" "),
+          Number.isFinite(b.battery) ? "Battery: " + percent(b.battery) : "",
+          Number.isFinite(b.health) ? "Health: " + percent(b.health) : "",
+          Number.isFinite(b.range) ? "Range: " + b.range + " km" : "",
+          b.hubId ? "Hub: " + (hubById.get(b.hubId)?.name || b.hubId) : "",
+          b.lat + ", " + b.lng,
+        ].filter(Boolean),
+      });
+    }
+    return result;
+  }, [current, bikes, hubs, type, area, search, adminFleet.loading, adminFleet.error]);
+
+  const ready = !adminFleet.loading && !adminFleet.error;
+  const counts = fleetMetrics(bikes);
+  const statuses = ready && bikes.every(b => b.status !== "Unknown");
+  const hubsReady = adminBootstrap.initialized && !adminBootstrap.missing.includes("hubs") &&
+    hubs.every(h => ["open","active","busy","closed","inactive","offline"].includes(h.status.toLowerCase()));
+  const waiting = !current && loading;
+  const locating = current && type !== "hubs" && adminFleet.loading && !bikes.length;
+  return <>
+    <PageHeader eyebrow="Fleet operations" title="Interactive fleet map"
+      subtitle="Recorded bike and hub locations. The server provides no GPS update times."
+      actions={<>
+        <button className="btn btn-ghost btn-sm" onClick={() => setReset(n => n + 1)}><MapPin size={14}/> Reset view</button>
+        <button className="btn btn-primary btn-sm" disabled={loading || adminFleet.loading} onClick={() => refresh.current()}>
+          <RefreshCw size={14} className={loading ? "spin" : ""}/> {loading && current ? "Refreshing map..." : "Refresh Map"}
+        </button>
+      </>}/>
+    <div className="toolbar fleet-map-filters">
+      <div className="toolbar-left">
+        <select aria-label="Fleet type" value={type} onChange={e => setType(e.target.value)}>
+          <option value="all">All markers</option><option value="bikes">Bikes (excludes maintenance)</option>
+          <option value="hubs">Battery hubs</option><option value="attention">Needs attention</option>
+        </select>
+        <select aria-label="Operating area" value={area} onChange={e => setArea(e.target.value)}>
+          <option value="All">All areas</option>{areas.map(a => <option key={a}>{a}</option>)}
+        </select>
+        <SearchInput value={search} onChange={setSearch} placeholder="Bike, registration, status or hub"/>
       </div>
-      <div className="insight-strip" style={{ marginTop: 14 }}><MapPin size={15} /><span>Locations are reported by the server. Map tiles require internet access.</span></div>
-    </>
-  );
+      {current && <span className="muted tiny">{markers.length} matching markers</span>}
+    </div>
+    {error && <div className="info-strip" role="alert"><AlertTriangle size={15}/>
+      {current && "Previously loaded locations may be outdated. "}{error}
+      <button className="btn btn-ghost btn-sm" disabled={loading} onClick={() => refresh.current()}>Retry</button>
+    </div>}
+    {adminFleet.error && type !== "hubs" && <div role="alert" className="info-strip"><AlertTriangle size={15}/>
+      Bike locations may be unavailable or outdated. {adminFleet.error}</div>}
+    {(waiting || locating) && <div className="skeleton-loader" role="status"><Loader2 size={16} className="spin"/> Loading recorded locations...</div>}
+    {current && <>
+      <div className="info-strip" role="status"><ShieldCheck size={14}/>
+        Last successful map request {new Date(current.time).toLocaleString("en-IN")}.
+        {loading && " Refreshing locations..."}
+        {!locating && !markers.length && (search || type !== "all" || area !== "All" ? " No matching locations." : " No valid locations available.")}
+      </div>
+      <div className="card"><div className="card-body" style={{padding:10}}>
+        <MapView markers={markers} fleetView className="admin-fleet-map" resetView={reset} height="clamp(340px, 60vh, 540px)" zoom={12}/>
+      </div></div>
+    </>}
+    <h3>Fleet-wide totals</h3>
+    <div className="stat-grid">
+      {waiting ? Array.from({length: 9}, (_, i) => <div key={i} className="skeleton-card"/>) : [
+        {label:"Total fleet",value:ready ? bikes.length : null,icon:BikeIcon},
+        {label:"Available bikes",value:statuses ? counts.available : null,icon:CheckCircle2},
+        {label:"Rented bikes",value:statuses ? counts.rented : null,icon:BikeIcon},
+        {label:"Reserved bikes",value:statuses ? counts.reserved : null,icon:CalendarCheck},
+        {label:"Maintenance bikes",value:statuses ? counts.maintenance : null,icon:Wrench},
+        {label:"Low battery bikes",value:ready && bikes.every(b => Number.isFinite(b.battery)) ? counts.low : null,icon:BatteryCharging},
+        {label:"Active hubs",value:hubsReady ? hubs.filter(h => ["open","busy","active"].includes(h.status.toLowerCase())).length : null,icon:MapPin},
+        {label:"Active delivery persons",value:onlineCount(adminRiders),icon:Truck},
+        {label:"Bikes with valid locations",value:ready ? bikes.filter(validFleetLocation).length : null,icon:MapPin},
+      ].map(s => <StatCard key={s.label} label={s.label} value={s.value ?? "\u2014"} icon={s.icon}/>)}
+    </div>
+    <div className="insight-strip"><Info size={15}/>Map filters only affect markers. Generated rider locations are excluded. Map tiles require internet access.</div>
+  </>;
 }
 
 function CustomerLoadState({ kyc }: { kyc?: { error?: string; retry: () => void } }) {
@@ -2684,33 +2867,249 @@ export { AdminNotifications } from "./AdminNotifications";
 
 export { AdminSettings } from "./AdminSettings";
 
+const analyticsRanges = [{ value: "6m", label: "Last 6 months" }];
+
+function analyticsError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.message.includes("ERR_NGROK_")) return error.message;
+    const messages: Record<number, string> = {
+      400: "Invalid analytics date range.", 401: "Sign in again to view analytics.",
+      403: "Administrator access required.", 404: "Analytics endpoint unavailable.",
+      500: "Analytics service error. Please retry.",
+    };
+    return (messages[error.status] ?? "Unable to load analytics.") + " (" + error.status + ")";
+  }
+  if (error instanceof TypeError) return "Cannot reach analytics. Check the network, CORS or API tunnel.";
+  if (error instanceof Error && error.name === "TimeoutError") return "Analytics request timed out.";
+  return error instanceof Error ? error.message : "Analytics unavailable.";
+}
+
 export function AdminAnalytics() {
-  const { db, toast, adminCustomers, adminRiders, adminPayments } = useApp();
-  const fleet = fleetMetrics(db.bikes);
-  const online = onlineCount(adminRiders);
-  const resolution = db.complaints.length ? Math.round(100 * db.complaints.filter(c => c.status === "Resolved").length / db.complaints.length) : null;
-  const onlineRate = online != null && adminRiders.rows.length ? Math.round(100*online/adminRiders.rows.length) : null;
-  const metrics = bookingMetrics(db.bookings);
-  const payments = paymentMetrics(db.payments);
-  const paymentsReady = !adminPayments.loading && !adminPayments.error;
-  const completion = db.bookings.length ? Math.round(metrics.count("Completed") * 100 / db.bookings.length) : null;
-  const coverage = adminCustomers.loading || adminCustomers.error || !db.customers.length || db.customers.some(c => !c.kycStatus)
-    ? null : Math.round(db.customers.filter(c => c.kycStatus === "Verified").length / db.customers.length * 100);
-  return (
-    <>
-      <PageHeader eyebrow="Command centre" title="Analytics & insights" subtitle="A consolidated view of fleet, revenue, customers, payments and service quality." actions={<><select style={{ minHeight: 36, borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface)", fontSize: 11, padding: "0 8px" }}><option>Last 6 months</option><option>This year</option><option>This month</option></select><button className="btn btn-primary btn-sm" onClick={() => toast("success", "Analytics exported", "Demo analytics data prepared for export.")}><Download size={13} /> Export</button></>} />
-      <TaskSummary/>
-      <div className="stat-grid">
-        {[{ label: "Total revenue", value: paymentsReady ? bookingMoney(payments.gross) : "-", icon: Wallet, accent: "yellow" }, { label: "Fleet utilisation", value: fleet.utilization, icon: Truck, accent: "green" }, { label: "Avg. paid rental", value: bookingMoney(metrics.average), icon: CalendarCheck, accent: "blue" }, { label: "Customer NPS", value: "72", delta: "+5", icon: Star, accent: "dark" }].map((s) => <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} accent={s.accent as any} delta={s.delta} />)}
+  const { db, session, logout, toast, adminBootstrap, adminBookings, adminCustomers, adminPayments, adminRiders, adminFleet, adminTasks, adminAttendance } = useApp();
+  const [range, setRange] = useState("6m");
+  const [snapshot, setSnapshot] = useState<{ data: AnalyticsData; time: number; owner: string }>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const owner = session?.role === "admin" ? session.userId : undefined;
+  const current = snapshot?.data.range === range && snapshot.owner === owner ? snapshot : undefined;
+  const data = current?.data;
+  const refresh = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!owner) return;
+    const token = getAuthToken();
+    let mounted = true;
+    let pending = false;
+    const active = () => mounted && token === getAuthToken();
+    const load = async () => {
+      if (pending || !active()) return;
+      pending = true;
+      setLoading(true);
+      setError("");
+      try {
+        const response = await adminApi.getAdminAnalytics(range);
+        if (active()) setSnapshot({ data: response, time: Date.now(), owner });
+      } catch (e) {
+        if (!active()) return;
+        if (e instanceof ApiError && e.status === 401) {
+          logout();
+          toast("warning", "Session expired", analyticsError(e));
+        } else setError(analyticsError(e));
+      } finally {
+        pending = false;
+        if (active()) setLoading(false);
+      }
+    };
+    refresh.current = load;
+    window.addEventListener("admin-analytics-invalidated", load);
+    void load();
+    return () => {
+      mounted = false;
+      window.removeEventListener("admin-analytics-invalidated", load);
+    };
+  }, [owner, range, logout, toast]);
+
+  function exportAnalytics() {
+    if (!current) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(current.data, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "analytics-" + range + ".json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const header = <PageHeader eyebrow="Command centre" title="Analytics & insights"
+    subtitle="Current operations, all-time totals and trends from dated records."
+    actions={<>
+      <select aria-label="Analytics range" value={range} onChange={e => setRange(e.target.value)}
+        style={{ minHeight: 36, borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface)", color: "inherit", fontSize: 11, padding: "0 8px" }}>
+        {analyticsRanges.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <button className="btn btn-ghost btn-sm" disabled={loading} onClick={() => refresh.current()}>
+        <RefreshCw size={14} className={loading ? "spin" : ""}/> {loading ? "Refreshing analytics..." : "Refresh Analytics"}
+      </button>
+      <AdminExportButton/>
+      <button className="btn btn-primary btn-sm" disabled={!data} onClick={exportAnalytics}><Download size={13}/> Analytics JSON</button>
+    </>} />;
+  const warning = error && <div className="info-strip" role="alert">
+    <AlertTriangle size={16}/> {data && "Showing the last successful analytics. Values may be outdated. "}{error}
+    <button className="btn btn-ghost btn-sm" onClick={() => refresh.current()}>Retry</button>
+  </div>;
+  if (!data) return <>{header}{warning}{loading && <div aria-busy="true">
+    <div role="status" className="skeleton-loader"><Loader2 size={16} className="spin"/> Loading analytics and charts...</div>
+    <div className="stat-grid">{Array.from({length: 8}, (_, i) => <div className="skeleton-card" key={i}/>)}</div>
+    <div className="grid-main-side"><div className="skeleton-card"/><div className="skeleton-card"/></div>
+  </div>}</>;
+
+  const period = analyticsPeriod(new Date(current.time));
+  const ready = adminBootstrap.initialized;
+  const bookings = ready && !adminBookings.error && !adminBookings.loading ? db.bookings : null;
+  const customers = ready && !adminCustomers.error && !adminCustomers.loading ? db.customers : null;
+  const payments = ready && !adminPayments.error && !adminPayments.loading ? db.payments : null;
+  const repairs = ready && !adminBootstrap.missing.includes("repairs") ? db.repairs : null;
+  const riders = ready && !adminRiders.error && !adminRiders.loading ? adminRiders.rows : null;
+  const bikes = ready && !adminFleet.error && !adminFleet.loading ? db.bikes : null;
+  const datedBookings = bookings?.filter(b => period.includes(b.createdAt)) ?? [];
+  const registrations = customers?.filter(c => period.includes(c.joined));
+  const datedPayments = payments?.filter(p => period.includes(p.date)) ?? [];
+  const paid = paymentMetrics(datedPayments);
+  const collections = analyticsCollections(datedPayments);
+  const trend = bookingMetrics(datedBookings).trend;
+  const costs = repairCosts(repairs?.filter(r => period.includes(r.date)) ?? []);
+  const breakdown = data.fleetBreakdown ?? [];
+  const fleetCount = (name: string) => breakdown.find(item => item.name === name)?.value;
+  const rented = fleetCount("Rented"), reserved = fleetCount("Reserved");
+  const completeFleet = data.fleetCount != null && breakdown.reduce((n, item) => n + item.value, 0) === data.fleetCount;
+  const usage = completeFleet && data.fleetCount && rented != null && reserved != null
+    ? percent(Math.round((rented + reserved) * 100 / data.fleetCount)) : "\u2014";
+  const fleetColors: Record<string, string> = { Available: "#16a34a", Rented: "#2563eb", Reserved: "#f59e0b", Maintenance: "#dc2626" };
+  const distribution = breakdown.filter(item => item.value > 0).map(item => ({ ...item, color: fleetColors[item.name] ?? "#64748b" }));
+  const status = analyticsCounts(datedBookings.map(b => b.status));
+  const bookingCount = (name: string) => bookings?.every(b => b.status) ? bookings.filter(b => b.status === name).length : null;
+  const gaps = Object.values(data).some(v => v == null) || !bookings || !payments || !customers || !repairs ||
+    bookings.some(b => !period.valid(b.createdAt)) || customers.some(c => !period.valid(c.joined)) ||
+    payments.some(p => p.status === "Paid" && !period.valid(p.date)) || repairs.some(r => !period.valid(r.date));
+  const empty = <p className="muted">No records available.</p>;
+  const missing = "\u2014";
+  const performance = (labels: string[]) => analyticsCounts(labels).slice(0, 8).map(({name, value}) => ({day: name, value}));
+  const tasks = ready && !adminTasks.loading && !adminTasks.error ? adminTasks.rows : null;
+  const deliveries = tasks?.every(t => t.type && t.status) ? tasks.filter(t => t.type === "Delivery") : null;
+  const attendance = ready && !adminAttendance.loading && !adminAttendance.error
+    ? adminAttendance.rows.filter(row => period.includes(row.date)) : [];
+  const stock = ready && !adminBootstrap.missing.includes("parts")
+    ? db.parts.reduce((sum, part) => sum + stockValuePaise(part), 0) / 100 : null;
+  const hubNames = new Map(db.hubs.map(h => [h.id, h.name]));
+  const byHub = (id: string) => hubNames.get(id) || id;
+  const paidType = (type: string) => bookingMoney(paid.categories.find(p => p.day === type)?.value);
+  const comparison = paid.monthly.flatMap(p => {
+    const repairs = costs.spend.find(r => r.month === p.month);
+    return repairs ? [{ ...p, cost: repairs.cost }] : [];
+  });
+  const kpis = [
+    { label: "Booking completion", value: data.bookingCompletionRate },
+    { label: "KYC coverage", value: data.kycCoverageRate },
+    { label: "Complaint resolution", value: data.complaintResolutionRate },
+    { label: "Rider online rate", value: data.riderOnlineRate },
+  ];
+  return <>
+    {header}{warning}
+    <div role="status" className="info-strip"><Info size={15}/>
+      Last successful analytics refresh {new Date(current.time).toLocaleString("en-IN")}.
+      The server returns all-time totals and current rates. Dated charts cover {period.start} to {period.end}.
+    </div>
+    {adminBootstrap.loading ? <div role="status"><Loader2 className="spin" size={14}/> Loading supporting records...</div>
+      : gaps && <div className="info-strip" role="status">Some data is unavailable. Trends include only records with valid dates.</div>}
+    <div className="stat-grid">
+      <StatCard label="Total revenue" value={bookingMoney(data.grossRevenue)} hint="Gross paid collections" icon={Wallet}/>
+      <StatCard label="Fleet utilisation" value={usage} hint="Rented or reserved" icon={Truck} accent="green"/>
+      <StatCard label="Average rental value" value={bookingMoney(data.averageRentalValue)} hint="Gross divided by all payments" icon={CalendarCheck} accent="blue"/>
+      <StatCard label="Outstanding payments" value={bookingMoney(payments ? paymentMetrics(payments).outstanding : null)} icon={Wallet} accent="dark"/>
+      {[
+        ["Total bookings", bookings?.length], ["Active bookings", bookingCount("Active")],
+        ["Completed bookings", bookingCount("Completed")], ["Cancelled bookings", bookingCount("Cancelled")],
+        ["Upcoming bookings", bookingCount("Upcoming")], ["Total customers", customers?.length],
+        ["Delivery persons", riders?.length], ["Low stock items", data.lowStockCount],
+      ].map(([label, value]) => <StatCard key={label} label={String(label)} value={value ?? missing} icon={ClipboardList}/>)}
+    </div>
+    <div className="card" style={{marginBottom: 14}}>
+      <div className="card-head"><h3>Operational KPIs</h3></div>
+      <div className="card-body grid-3">
+        {kpis.map(k => <div key={k.label}><div className="split-label"><span>{k.label}</span><b>{k.value == null ? missing : percent(k.value)}</b></div>
+          {k.value != null && <ProgressBar value={k.value}/>}</div>)}
+        {[["Total fleet",data.fleetCount], ...breakdown.filter(item => item.name !== "Available").map(item => [item.name,item.value])].map(([label,value]) =>
+          <div className="split-label" key={label}><span>{label}</span><b>{value ?? missing}</b></div>)}
+        <div className="split-label"><span>Available fleet</span><b>{data.availableFleet ?? fleetCount("Available") ?? missing}</b></div>
+        <div className="split-label"><span>Average battery health</span><b>{bikes ? average(bikes,"health") : missing}</b></div>
       </div>
-      <div className="grid-main-side"><ChartCard title="Monthly revenue" subtitle="Gross paid transactions by payment month">{paymentsReady && payments.monthly.length ? <RevenueChart compact data={payments.monthly}/> : <p className="muted">No payment trend available.</p>}</ChartCard><ChartCard title="Utilisation" subtitle="Rented or reserved"><div className="donut-center"><FleetDonut data={fleet.distribution} /><div className="donut-center-label"><b>{fleet.utilization}</b><small>Utilised</small></div></div></ChartCard></div>
-      <div className="grid-3" style={{ marginTop: 14 }}><ChartCard title="Bookings" subtitle="By month created"><MonthlyBookingChart data={metrics.trend}/></ChartCard><ChartCard title="Customer growth" subtitle="Registrations by month"><GrowthChart customers={adminCustomers.error || adminCustomers.loading ? undefined : db.customers} /></ChartCard><ChartCard title="Complaint categories" subtitle="Support ticket mix"><ComplaintsPie rows={db.complaints} /></ChartCard></div>
-      <div className="grid-3" style={{ marginTop: 14 }}><ChartCard title="Battery charge" subtitle="Fleet charge distribution"><BatteryChart data={fleetMetrics(db.bikes).ranges} height={200} /></ChartCard><ChartCard title="Delivery performance" subtitle="Completed tasks by rider"><PerformanceChart label="Tasks done" series={adminRiders.rows.flatMap(r => r.tasksDone == null ? [] : [{day:r.name || r.id,value:r.tasksDone}])} /></ChartCard><ChartCard title="Maintenance costs" subtitle="Workshop spend trend"><MaintenanceChart /></ChartCard></div>
-      <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Operational KPIs</h3><p>Current operational records</p></div><span className="chip"><Sparkles size={11} /> Updated now</span></div><div className="card-body"><div className="grid-3">
-        {[{ label: "Available fleet", value: `${db.bikes.filter((b) => b.status === "Available").length} bikes`, bar: db.bikes.length ? 100*fleet.available/db.bikes.length : 0 }, { label: "Booking completion", value: completion == null ? "-" : completion + "%", bar: completion ?? 0 }, { label: "KYC coverage", value: coverage == null ? "-" : coverage + "%", bar: coverage ?? 0 }, { label: "Complaint resolution", value: resolution == null ? "-" : resolution + "%", bar: resolution ?? 0 }, { label: "Low-stock items", value: `${db.parts.filter((p) => p.stock < p.reorder).length} parts`, bar: 30 }, { label: "Rider online rate", value: onlineRate == null ? "-" : onlineRate + "%", bar: onlineRate ?? 0 }].map((k) => <div key={k.label}><div className="split-label"><span>{k.label}</span><b>{k.value}</b></div><div className="data-bar"><i style={{ width: `${k.bar}%` }} /></div></div>)}
-      </div></div></div>
-      <div className="grid-2" style={{ marginTop: 14 }}><ChartCard title="Payment mix" subtitle="Rental, membership and deposits"><PerformanceChart label="Paid (INR)" series={paymentsReady ? payments.categories : []}/></ChartCard><ChartCard title="Hub stock health" subtitle="Swap availability across the network"><div className="card-body" style={{ padding: 0 }}>{db.hubs.map((h) => <div key={h.id} style={{ marginBottom: 8 }}><div className="split-label"><span>{h.name}</span><b>{h.swapAvailable}/{h.batteryStock}</b></div><ProgressBar value={(h.swapAvailable / Math.max(1, h.batteryStock)) * 100} tone={h.swapAvailable < 5 ? "red" : "green"} /></div>)}</div></ChartCard></div>
-      <div style={{ marginTop: 14 }}><DemoNotice /></div>
-    </>
-  );
+    </div>
+    <TaskSummary/>
+    <div className="stat-grid">
+      <StatCard icon={Users} label="Active customers" value={customers?.every(c => c.status) ? customers.filter(c => c.status === "Active").length : missing}/>
+      <StatCard icon={Package} label="Inventory value" value={bookingMoney(stock)}/>
+      <StatCard icon={Truck} label="Completed deliveries" value={deliveries?.filter(t => t.status === "Completed").length ?? missing}/>
+      <StatCard icon={Truck} label="Pending deliveries" value={deliveries?.filter(t => t.status === "Pending").length ?? missing}/>
+    </div>
+    <h3>Last six months</h3>
+    <p className="muted small">Payment types reflect recorded transactions. Rentals can include deposits and driver charges. Collections are gross, before refund adjustments.</p>
+    <div className="stat-grid">
+      <StatCard icon={Wallet} label="Rental payments" value={paidType("Rental")}/>
+      <StatCard icon={Wallet} label="Membership payments" value={paidType("Membership")}/>
+      <StatCard icon={Wrench} label="Maintenance expenses" value={bookingMoney(costs.spend.length ? costs.totalPaise / 100 : null)}/>
+      <StatCard icon={Users} label="New customers" value={customers?.every(c => period.valid(c.joined)) ? registrations?.length : missing}/>
+    </div>
+    <div className="grid-main-side">
+      <ChartCard title="Monthly revenue" subtitle="Gross paid transactions including any deposits">
+        {paid.monthly.length ? <RevenueChart line compact data={paid.monthly} label="Paid (INR)"/> : empty}
+      </ChartCard>
+      <ChartCard title="Fleet utilisation" subtitle="Current status distribution">
+        {completeFleet && distribution.length ? <div className="donut-center"><FleetDonut data={distribution}/>
+          <div className="donut-center-label"><b>{usage}</b><small>Utilised</small></div></div> : empty}
+      </ChartCard>
+    </div>
+    <div className="grid-3" style={{marginTop: 14}}>
+      <ChartCard title="Bookings" subtitle="By month created">{trend.length ? <MonthlyBookingChart data={trend}/> : empty}</ChartCard>
+      <ChartCard title="Customer growth" subtitle="New registrations by month">{registrations?.length ? <GrowthChart area customers={registrations}/> : empty}</ChartCard>
+      <ChartCard title="Complaint categories" subtitle="All support tickets">{data.complaintMix?.length ? <ComplaintsPie groups={data.complaintMix}/> : empty}</ChartCard>
+      <ChartCard title="Battery charge" subtitle="Current fleet charge distribution">{data.batteryDistribution?.some(b => b.bikes) ? <BatteryChart data={data.batteryDistribution} height={200}/> : empty}</ChartCard>
+      <ChartCard title="Delivery performance" subtitle="Completed tasks by rider">
+        <PerformanceChart label="Tasks done" series={riders?.flatMap(r => r.tasksDone == null ? [] : [{day:r.name || r.id, value:r.tasksDone}]) ?? []}/>
+      </ChartCard>
+      <ChartCard title="Maintenance costs" subtitle="Recorded repair expenses by month">{costs.spend.length ? <MaintenanceChart data={costs.spend}/> : empty}</ChartCard>
+      <ChartCard title="Booking status" subtitle="Bookings created in the period">{status.length ? <ComplaintsPie solid groups={status}/> : empty}</ChartCard>
+      <ChartCard title="Popular rental plans" subtitle="By bookings created"><PerformanceChart label="Bookings" series={performance(datedBookings.map(b => b.plan))}/></ChartCard>
+      <ChartCard title="Most rented bikes" subtitle="Completed rentals created in the period"><PerformanceChart label="Completed" series={performance(datedBookings.filter(b => b.status === "Completed").map(b => b.bikeName))}/></ChartCard>
+    </div>
+    <div className="grid-2" style={{marginTop: 14}}>
+      <ChartCard title="Weekly revenue" subtitle="Gross collections by week starting Monday">
+        {collections.weekly.length ? <RevenueChart line compact data={collections.weekly} label="Paid (INR)"/> : empty}
+      </ChartCard>
+      <ChartCard title="Payment mix" subtitle="Paid amounts by recorded type, including bundled charges">
+        {collections.stacked.length ? <PaymentCategoryChart stacked={collections.stacked}/> : empty}
+      </ChartCard>
+      <ChartCard title="Hub stock health" subtitle="Current swap availability">
+        {ready && db.hubs.length ? db.hubs.map(h => <div key={h.id} style={{marginBottom: 8}}>
+          <div className="split-label"><span>{h.name}</span><b>{h.swapAvailable}/{h.batteryStock}</b></div>
+          {h.batteryStock > 0 && <ProgressBar value={h.swapAvailable * 100 / h.batteryStock}/>}
+        </div>) : empty}
+      </ChartCard>
+      <ChartCard title="Bookings by hub" subtitle="Bookings created in the period">
+        <PerformanceChart label="Bookings" series={performance(datedBookings.map(b => byHub(b.hubId)))}/>
+      </ChartCard>
+    </div>
+    <div className="grid-3" style={{marginTop: 14}}>
+      {[
+        {title: "Membership distribution", subtitle: "Current customer plans", label: "Customers", rows: customers?.map(c => c.membership)},
+        {title: "Customer locations", subtitle: "Current areas by customer count", label: "Customers", rows: customers?.map(c => c.area)},
+        {title: "Fleet by hub", subtitle: "Current assigned bikes", label: "Bikes", rows: bikes?.map(b => byHub(b.hubId))},
+        {title: "Attendance", subtitle: "Recorded days in the period", label: "Records", rows: attendance.map(a => a.status)},
+        {title: "Maintenance frequency", subtitle: "Repair records by bike in the period", label: "Repairs", rows: repairs?.filter(r => period.includes(r.date)).map(r => r.bikeId)},
+        {title: "Battery swap tasks", subtitle: "Current task status", label: "Tasks", rows: tasks?.filter(t => t.type === "Swap").map(t => t.status)},
+      ].map(group => <ChartCard key={group.title} title={group.title} subtitle={group.subtitle}>
+        <PerformanceChart label={group.label} series={performance(group.rows ?? [])}/>
+      </ChartCard>)}
+    </div>
+    {comparison.length > 0 && <ChartCard title="Collections and maintenance expenses" subtitle="Months with both records. Maintenance covers recorded repairs only.">
+      <RevenueChart line data={comparison} label="Paid (INR)" compareCosts/>
+    </ChartCard>}
+  </>;
 }

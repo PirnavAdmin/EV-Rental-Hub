@@ -366,6 +366,7 @@ export function DriverBooking({
           <Link
             className="btn btn-primary"
             to="/customer/bookings"
+            state={{ detailsId: result.id }}
             onClick={close}
           >
             View my bookings

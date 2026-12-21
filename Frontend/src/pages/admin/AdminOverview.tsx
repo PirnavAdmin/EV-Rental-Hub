@@ -1,12 +1,13 @@
+import { AdminExportButton } from "./AdminReports";
 import { useEffect } from "react";
-import { fleetMetrics, located } from "../../utils/fleet";
-import { repairCosts } from "../../utils/dashboardDataMapper";
+import { average, fleetMetrics, located, lowBattery } from "../../utils/fleet";
+import { repairCosts, weeklyBookingTrend } from "../../utils/dashboardDataMapper";
 import { paymentMetrics } from "../../utils/paymentMetrics";
-import { bookingMetrics, bookingMoney } from "../../utils/bookingMetrics";
+import { bookingMoney } from "../../utils/bookingMetrics";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, ArrowUpRight, BatteryCharging, Bike as BikeIcon, CalendarCheck, CheckCircle2, ClipboardCheck,
-  Download, FileCheck2, Loader2, MapPin, Package, RefreshCcw, ShieldCheck, Sparkles, Truck, Users, Wallet, Wrench,
+  FileCheck2, Loader2, MapPin, Package, RefreshCw, ShieldCheck, Sparkles, Truck, Users, Wallet, Wrench,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import MapView from "../../components/MapView";
@@ -19,14 +20,14 @@ import { useAdminNotifications } from "../../context/AdminNotificationsContext";
 export default function AdminOverview() {
   const notifications = useAdminNotifications();
   const { data: settings, refresh: refreshSettings } = useAdminSettings();
-  const { db, adminBootstrap, adminOverview, adminFleet, toast, exportAdminData, adminCustomers, adminRiders, adminTasks, adminAttendance, adminBookings, adminPayments, adminRequests, adminComplaints } = useApp();
+  const { db, adminBootstrap, adminOverview, adminFleet, adminCustomers, adminRiders, adminTasks, adminAttendance, adminBookings, adminPayments, adminRequests, adminComplaints } = useApp();
   const navigate = useNavigate();
   useEffect(() => {
     // Load fresh overview statistics each time an authenticated admin opens this page.
     void adminOverview.refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (!adminBootstrap.initialized) return (
+  if (!adminBootstrap.initialized || (!adminOverview.data && adminOverview.loading)) return (
     <div aria-busy="true">
       <div className="skeleton-loader" role="status"><Loader2 size={18} className="spin" /> Loading EV Rental Hub Admin Dashboard...</div>
       <div className="stat-grid">{Array.from({ length: 8 }, (_, i) => <div className="skeleton-card" key={i} />)}</div>
@@ -42,7 +43,7 @@ export default function AdminOverview() {
   const newCustomers = ready && db.customers.every(c => c.joined) ? db.customers.filter(c => c.joined.startsWith(month)).length : "-";
   const fleetReady = !adminFleet.error && (!adminFleet.loading || !!db.bikes.length);
   const { available, rented, reserved, maintenance, distribution, utilization, ranges } = fleetMetrics(db.bikes);
-  const metrics = bookingMetrics(db.bookings);
+  const weekly = weeklyBookingTrend(db.bookings);
   const payments = paymentMetrics(db.payments);
   const paymentsReady = !adminPayments.loading && !adminPayments.error;
   const bookingsReady = !adminBookings.loading && !adminBookings.error;
@@ -51,7 +52,7 @@ export default function AdminOverview() {
   const openComplaints = db.complaints.filter((c) => c.status !== "Resolved");
   const pendingRepairs = db.repairs.filter((r) => r.status !== "Resolved");
   const lowStock = db.parts.filter((p) => p.stock < p.reorder);
-  const activeBookings = db.bookings.filter((b) => b.status === "Active");
+  const activeBookings = db.bookings.filter((b) => b.status === "Active" || b.status === "Upcoming");
   const recent = [...db.bookings].sort((a,b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
   // Overview KPIs take priority. Module data is used only when the API does not send a value.
   const kpi = adminOverview.data?.kpis;
@@ -64,8 +65,13 @@ export default function AdminOverview() {
   const totalCustomers = kpi?.totalCustomers ?? (ready ? db.customers.length : null);
   const activeBookingsCount = kpi?.activeBookings ?? (bookingsReady ? activeBookings.length : null);
   const totalBookingsCount = kpi?.totalBookings ?? (bookingsReady ? db.bookings.length : null);
-  const totalRevenue = paymentsReady ? payments.gross : null;
-  const monthlyRevenue = kpi?.monthlyRevenue ?? null;
+  // GetOverview sums all Paid records under monthlyRevenue without a date filter.
+  const totalRevenue = kpi?.monthlyRevenue ?? (paymentsReady ? payments.gross : null);
+  const datedPayments = paymentsReady && payments.gross === totalRevenue && db.payments.every(p => p.status !== "Paid" || /^\d{4}-\d{2}-\d{2}/.test(p.date));
+  const monthlyRevenue = datedPayments ? payments.monthly.find(p => p.month === month)?.revenue ?? 0 : null;
+  const riderCount = adminRiders.loading || adminRiders.error ? null : adminRiders.rows.length;
+  const lowCount = fleetReady && db.bikes.length === totalBikes && db.bikes.every(b => Number.isFinite(b.battery))
+    ? db.bikes.filter(b => b.battery < lowBattery).length : null;
   const outstandingAmount = kpi?.outstandingAmount ?? (paymentsReady ? payments.outstanding : null);
   const pendingKycCount = kpi?.pendingKyc ?? (kycReady ? pendingKyc.length : null);
   const lowStockCount = kpi?.lowStockParts ?? (hasParts ? lowStock.length : null);
@@ -74,7 +80,7 @@ export default function AdminOverview() {
   const pendingRepairsCount = kpi?.pendingRepairs ?? (hasRepairs ? pendingRepairs.length : null);
   const pendingInspectionsCount = kpi?.pendingInspections ?? (missing.includes("inspections") && !db.inspections.length ? null : db.inspections.filter((i) => i.status !== "Passed").length);
   const onlineRidersCount = kpi?.onlineRiders ?? (adminRiders.loading || adminRiders.error || !adminRiders.rows.every(r => ["Online","On task","Offline"].includes(r.status)) ? null : adminRiders.rows.filter(r => r.status !== "Offline").length);
-  const utilisationLabel = kpi?.utilisationPct != null ? `${kpi.utilisationPct}%` : utilization;
+  const utilisationLabel = kpi?.utilisationPct != null ? `${kpi.utilisationPct}%` : fleetReady ? utilization : "\u2014";
   const kpiFleetReady = kpi != null && [kpi.availableBikes, kpi.rentedNow, kpi.reservedBikes, kpi.maintenanceBikes].every(v => v != null);
   const donutData = kpiFleetReady
     ? [
@@ -99,9 +105,9 @@ export default function AdminOverview() {
   const refreshing = adminBootstrap.loading || adminOverview.loading || adminOverview.refreshing;
   const markers = [
     ...db.hubs.map((h) => ({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.area} · ${h.swapAvailable} swaps ready`, type: "hub" as const })),
-    ...db.bikes.filter(located).filter((b) => b.status === "Available").slice(0, 5).map((b) => ({ id: b.id, lat: b.lat, lng: b.lng, title: b.name, subtitle: `${b.regNo} · ${b.area}`, type: "available" as const, href: "#/admin/bikes" })),
-    ...db.bikes.filter(located).filter((b) => b.status === "Rented").slice(0, 3).map((b) => ({ id: b.id, lat: b.lat, lng: b.lng, title: b.name, subtitle: `On rent · ${b.area}`, type: "rented" as const })),
-  ];
+    ...db.bikes.filter(located).filter((b) => b.status === "Available").map((b) => ({ id: b.id, lat: b.lat, lng: b.lng, title: b.name, subtitle: `${b.regNo} · ${b.area}`, type: "available" as const, href: "#/admin/bikes" })),
+    ...db.bikes.filter(located).filter((b) => b.status === "Rented").map((b) => ({ id: b.id, lat: b.lat, lng: b.lng, title: b.name, subtitle: `On rent · ${b.area}`, type: "rented" as const })),
+  ].filter(m => Number.isFinite(m.lat) && Number.isFinite(m.lng) && Math.abs(m.lat) <= 90 && Math.abs(m.lng) <= 180 && (m.lat !== 0 || m.lng !== 0));
 
   return (
     <>
@@ -122,12 +128,9 @@ export default function AdminOverview() {
           <button type="button" className="btn btn-ghost btn-sm" disabled={refreshing} onClick={() => void adminOverview.refresh()}>Retry</button>
         </div>
       )}
-      {!adminOverview.data && (adminOverview.loading || adminBootstrap.loading) && (
-        <div className="info-strip" role="status"><Loader2 size={16} className="spin" /> Loading dashboard overview statistics...</div>
-      )}
       {adminOverview.data && (!adminOverview.data.sections.kpis || kpiPartial) && (
         <div className="info-strip" role="status">
-          <AlertTriangle size={16} /> Some overview statistics were not provided by the API. Missing values are shown as dashes.
+          <AlertTriangle size={16} /> Some overview statistics were not provided by the API. Available module records supply missing values.
         </div>
       )}
       <div className="hero-greeting">
@@ -145,40 +148,49 @@ export default function AdminOverview() {
             notifications.refresh();
             refreshSettings();
           }}>
-            <RefreshCcw size={14} className={refreshing ? "spin" : ""} />
-            {refreshing ? "Refreshing dashboard..." : "Refresh dashboard"}
+            <RefreshCw size={14} className={refreshing ? "spin" : ""} />
+            {refreshing ? "Refreshing dashboard..." : "Refresh Dashboard"}
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={async () => {
-            const snapshot = await exportAdminData();
-            const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a"); a.href = url; a.download = "evhub-operations-report.json"; a.click(); URL.revokeObjectURL(url);
-            toast("success", "Report exported", "Operations report downloaded.");
-          }}><Download size={14} /> Export report</button>
+          <AdminExportButton/>
           <Link to="/admin/analytics" className="btn btn-primary btn-sm"><ArrowUpRight size={14} /> Open analytics</Link>
         </div>
       </div>
       <div className="stat-grid">
         <div className="stat-card"><span className="stat-icon"><BikeIcon size={16} /></span><div className="stat-copy"><span className="stat-label">Total fleet</span><b className="stat-value">{show(totalBikes)}</b><span className="stat-foot"><span>Registered bikes</span></span></div></div>
         <div className="stat-card accent-green"><span className="stat-icon"><CheckCircle2 size={16} /></span><div className="stat-copy"><span className="stat-label">Available bikes</span><b className="stat-value">{show(availableBikes)}</b><span className="stat-foot"><span>{totalBikes && availableBikes != null ? Math.round(availableBikes * 100 / totalBikes)+"% of fleet" : "—"}</span></span></div></div>
-        <div className="stat-card accent-dark"><span className="stat-icon"><Truck size={16} /></span><div className="stat-copy"><span className="stat-label">Rented now</span><b className="stat-value">{show(rentedBikes)}</b><span className="stat-foot"><span>{show(reservedBikes)} reserved</span></span></div></div>
+        <div className="stat-card accent-dark"><span className="stat-icon"><Truck size={16} /></span><div className="stat-copy"><span className="stat-label">Rented now</span><b className="stat-value">{show(rentedBikes)}</b><span className="stat-foot"><span>On rent</span></span></div></div>
         <div className="stat-card accent-red"><span className="stat-icon"><Wrench size={16} /></span><div className="stat-copy"><span className="stat-label">Maintenance</span><b className="stat-value">{show(maintenanceBikes)}</b><span className="stat-foot"><span>{show(pendingRepairsCount)} open repairs</span></span></div></div>
       </div>
       <div className="stat-grid">
-        <div className="stat-card accent-yellow"><span className="stat-icon"><Wallet size={16} /></span><div className="stat-copy"><span className="stat-label">Total revenue</span><b className="stat-value">{bookingMoney(totalRevenue)}</b><span className="stat-foot"><span>Monthly {bookingMoney(monthlyRevenue)}</span></span></div></div>
+        <div className="stat-card accent-yellow"><span className="stat-icon"><Wallet size={16} /></span><div className="stat-copy"><span className="stat-label">Total revenue</span><b className="stat-value">{bookingMoney(totalRevenue)}</b><span className="stat-foot"><span>All paid transactions</span></span></div></div>
         <div className="stat-card accent-green"><span className="stat-icon"><CalendarCheck size={16} /></span><div className="stat-copy"><span className="stat-label">Active bookings</span><b className="stat-value">{show(activeBookingsCount)}</b><span className="stat-foot"><span>{show(totalBookingsCount)} total</span></span></div></div>
         <div className="stat-card accent-blue"><span className="stat-icon"><Users size={16} /></span><div className="stat-copy"><span className="stat-label">Customers</span><b className="stat-value">{show(totalCustomers)}</b><span className="stat-foot"><em>{newCustomers}</em><span>new this month</span></span></div></div>
         <div className="stat-card accent-red"><span className="stat-icon"><AlertTriangle size={16} /></span><div className="stat-copy"><span className="stat-label">Outstanding</span><b className="stat-value">{bookingMoney(outstandingAmount)}</b><span className="stat-foot"><span>Pending payments</span></span></div></div>
       </div>
+      <div className="stat-grid">
+        {[
+          { label: "Reserved bikes", value: show(reservedBikes), icon: CalendarCheck, foot: "Reserved fleet" },
+          { label: "Monthly revenue", value: bookingMoney(monthlyRevenue), icon: Wallet, foot: month },
+          { label: "Delivery persons", value: show(riderCount), icon: Truck, foot: show(onlineRidersCount) + " online" },
+          { label: "Pending KYC", value: show(pendingKycCount), icon: FileCheck2, foot: "Awaiting review" },
+          { label: "Low battery bikes", value: show(lowCount), icon: BatteryCharging, foot: "Below " + lowBattery + "%" },
+          { label: "Low stock inventory", value: show(lowStockCount), icon: Package, foot: "Below reorder level" },
+        ].map(({ label, value, icon: Icon, foot }) => (
+          <div key={label} className="stat-card"><span className="stat-icon"><Icon size={16} /></span>
+            <div className="stat-copy"><span className="stat-label">{label}</span><b className="stat-value">{value}</b>
+              <span className="stat-foot">{foot}</span></div>
+          </div>
+        ))}
+      </div>
       <div className="grid-main-side">
         <div>
-          <ChartCard title="Monthly revenue" subtitle="Gross paid transactions by payment month">{paymentsReady && payments.monthly.length ? <RevenueChart compact data={payments.monthly}/> : <p className="muted">No payment trend available.</p>}</ChartCard>
+          <ChartCard title="Monthly revenue" subtitle="Gross paid transactions by payment month">{datedPayments && payments.monthly.length ? <RevenueChart compact data={payments.monthly}/> : <p className="muted">No payment trend available.</p>}</ChartCard>
           <div className="card" style={{ marginTop: 14 }}>
             <div className="card-head"><div><h3>Fleet map</h3><p>Hubs, available bikes and active vehicles</p></div><div className="row"><span className="chip"><span className="status-beacon" /> Recorded locations</span><Link to="/admin/fleet" className="link-btn">Full map <ArrowRight size={11} /></Link></div></div>
             <div className="card-body" style={{ padding: 10 }}>{markers.length ? <MapView markers={markers} height={300} /> : <p className="muted">No fleet locations available.</p>}</div>
           </div>
           <div className="grid-2" style={{ marginTop: 14 }}>
-            <ChartCard title="Booking trend" subtitle="By month created"><MonthlyBookingChart data={metrics.trend}/></ChartCard>
+            <ChartCard title="Weekly booking trends" subtitle="Bookings created by week starting Monday">{bookingsReady && weekly.length ? <MonthlyBookingChart data={weekly}/> : <p className="muted">No weekly booking data available.</p>}</ChartCard>
             <ChartCard title="Fleet utilisation" subtitle="Share of bikes on the road or booked"><div className="donut-center"><FleetDonut data={donutData} /><div className="donut-center-label"><b>{utilisationLabel}</b><small>Utilised</small></div></div></ChartCard>
           </div>
           <div className="card" style={{ marginTop: 14 }}>
@@ -218,7 +230,7 @@ export default function AdminOverview() {
             {pendingKyc.slice(0, 3).map((c) => (
               <div className="upcoming-item" key={c.id}><span className="avatar">{c.name.split(" ").map((n) => n[0]).join("")}</span><div><strong>{c.name}</strong><small>{c.id} · {c.area} · {c.documents.length} doc(s)</small></div><StatusBadge status="Pending" /></div>
             ))}
-            {kycReady && !pendingKyc.length && <div className="info-strip green"><CheckCircle2 size={15} /><span>No pending applications.</span></div>}
+            {kycReady && pendingKycCount === 0 && !pendingKyc.length && <div className="info-strip green"><CheckCircle2 size={15} /><span>No pending applications.</span></div>}
           </div></div>
           <div className="card"><div className="card-head"><div><h3>Delivery team</h3><p>{onlineRidersCount != null ? onlineRidersCount + " online now" : adminRiders.loading ? "Loading riders..." : adminRiders.error || "Duty status incomplete"}</p></div><Link to="/admin/delivery" className="link-btn">Manage</Link></div><div className="card-body">
             {adminRiders.rows.map((r) => <div className="upcoming-item" key={r.id}><span className={`avatar ${r.status === "Offline" ? "" : "green"}`}>{r.name.split(" ").map((n) => n[0]).join("")}</span><div><strong>{r.name}</strong><small>{r.zone} · {r.deliveriesToday ?? "-"} deliveries today</small></div><StatusBadge status={r.status || "-"} /></div>)}
@@ -229,9 +241,9 @@ export default function AdminOverview() {
             <div className="row"><Link to="/admin/analytics" className="btn btn-secondary btn-sm">View insights</Link><Link to="/admin/battery" className="btn btn-ghost btn-sm">Battery stock</Link></div>
           </div>
           <div className="card"><div className="card-head"><div><h3>Low stock alerts</h3><p>Below reorder threshold</p></div><Link to="/admin/inventory" className="link-btn">Inventory</Link></div><div className="card-body">
-            {lowStockCount != null && !lowStock.length && !hasParts && <p className="muted small">{lowStockCount} low stock item{lowStockCount === 1 ? "" : "s"} reported by the overview API.</p>}
+            {lowStockCount != null && !lowStock.length && lowStockCount > 0 && <p className="muted small">{lowStockCount} low stock item{lowStockCount === 1 ? "" : "s"} reported by the overview API.</p>}
             {lowStock.map((p) => <div className="metric-row" key={p.id}><span><Package size={12} /> {p.name}</span><b className="red-text">{p.stock} / {p.reorder}</b></div>)}
-            {lowStock.length === 0 && hasParts && <p className="muted small">{db.parts.length ? "No parts below reorder level." : "No inventory items."}</p>}
+            {lowStock.length === 0 && lowStockCount === 0 && hasParts && <p className="muted small">{db.parts.length ? "No parts below reorder level." : "No inventory items."}</p>}
             {lowStockCount == null && !hasParts && <p className="muted small">Inventory unavailable.</p>}
           </div></div>
         </div>
@@ -242,9 +254,9 @@ export default function AdminOverview() {
         <ChartCard title="Maintenance spend" subtitle="Recorded repair costs by month">{spend.length ? <MaintenanceChart data={spend} /> : <p className="muted">No maintenance costs available.</p>}</ChartCard>
       </div>
       <div className="grid-2" style={{ marginTop: 14 }}>
-        <ChartCard title="Battery charge" subtitle="Fleet-wide battery distribution">{fleetReady && db.bikes.length ? <BatteryChart data={ranges} /> : <p className="muted">No battery readings available.</p>}</ChartCard>
+        <ChartCard title="Battery charge" subtitle={fleetReady ? "Average battery health " + average(db.bikes, "health") : "Battery health unavailable"}>{fleetReady && db.bikes.some(b => Number.isFinite(b.battery)) ? <BatteryChart data={ranges} /> : <p className="muted">No battery readings available.</p>}</ChartCard>
         <ChartCard title="Hub stock health" subtitle="Swap-ready batteries by location"><div className="card-body" style={{ padding: 0 }}>
-          {hubStock.map((h) => <div key={h.id} style={{ marginBottom: 9 }}><div className="split-label"><span><MapPin size={11} /> {h.name}</span><b>{h.swapAvailable != null && h.batteryStock != null ? `${h.swapAvailable}/${h.batteryStock}` : "—"}</b></div><ProgressBar value={h.percent ?? 0} tone={(h.swapAvailable ?? 0) < 5 ? "red" : "green"} /></div>)}
+          {hubStock.map((h) => <div key={h.id} style={{ marginBottom: 9 }}><div className="split-label"><span><MapPin size={11} /> {h.name}</span><b>{h.swapAvailable != null && h.batteryStock != null ? `${h.swapAvailable}/${h.batteryStock}` : "—"}</b></div>{h.percent != null && <ProgressBar value={h.percent} tone={(h.swapAvailable ?? 0) < 5 ? "red" : "green"} />}</div>)}
           {!hubStock.length && <p className="muted small">No hub stock data available.</p>}
         </div></ChartCard>
       </div>
