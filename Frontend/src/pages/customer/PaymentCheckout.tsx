@@ -23,9 +23,7 @@ type Outcome = {
 function confirmation(status: string | null) {
   switch (status) {
     case "Pending": return "Payment request created successfully. Awaiting payment confirmation.";
-    case "Processing": return "Payment processing. Awaiting confirmation.";
     case "Failed": return "The backend reports a failed payment.";
-    case "Cancelled": return "The backend reports a cancelled payment.";
     default: return "Record returned by the server. Transfer of funds has not been verified.";
   }
 }
@@ -83,8 +81,8 @@ export function PaymentCheckout() {
     records.find(p => !outcome.priorIds.has(p.id) && p.type === "Rental" &&
       p.method === outcome.submittedMethod && p.amount === rentalTotal(outcome.booking)) ?? outcome.record);
   const choices = [...(ledger?.bookings.values() ?? [])].filter(b => eligibleRental(b) || b.id === checkout);
-  const canSubmit = booking && eligibleRental(booking) && !ledger?.blocked.has(booking.id) &&
-    !uncertain.current.has(booking.id) && !outcome && !loading && ledger;
+  const canSubmit = booking && eligibleRental(booking) && ledger?.complete && !ledger.blocked.has(booking.id) &&
+    !uncertain.current.has(booking.id) && !outcome && !loading;
   const close = () => {
     if (submitting.current) return;
     setCheckout(null);
@@ -114,7 +112,7 @@ export function PaymentCheckout() {
       if (!current()) return;
       controller.signal.throwIfAborted();
       const fresh = latest.bookings.get(booking.id);
-      if (!fresh || !eligibleRental(fresh) || latest.blocked.has(booking.id) ||
+      if (!latest.complete || !fresh || !eligibleRental(fresh) || latest.blocked.has(booking.id) ||
           fresh.amount !== booking.amount || fresh.deposit !== booking.deposit ||
           fresh.bikeId !== booking.bikeId || fresh.start !== booking.start || fresh.end !== booking.end ||
           fresh.plan !== booking.plan) {
@@ -156,6 +154,7 @@ export function PaymentCheckout() {
       if (sent && ![400, 403, 404, 422, 429].includes(status)) {
         uncertain.current.add(booking.id);
         setOutcome({ booking, priorIds, submittedMethod: method, message: detail + " Submission status unknown. Check history or contact support before retrying." });
+        window.dispatchEvent(new Event("customer-billing-updated"));
         refresh();
       } else {
         setProblem(status === 403 ? "You do not have access to this booking." :
@@ -181,6 +180,8 @@ export function PaymentCheckout() {
           state={{ paymentId: record.id }} onClick={close}>View payment details</Link>}
         <Link className="btn btn-primary" to="/customer/payments" onClick={close}>View payment history</Link>
       </> : <>
+        {existing && validPaymentId(existing.id) && <Link className="btn btn-ghost" to="/customer/payments"
+          state={{ paymentId: existing.id }} onClick={close}>View payment details</Link>}
         <button className="btn btn-ghost" disabled={busy} onClick={close}>Close</button>
         <button className="btn btn-primary" type="submit" form="rental-checkout" disabled={!canSubmit || busy}>
           {busy ? <><Loader2 className="spin" size={15} /> Submitting…</> : "Create payment request"}
@@ -199,7 +200,9 @@ export function PaymentCheckout() {
         {booking && <div className="bs-lines">
           <div><span>Booking ID</span><b>{booking.id}</b></div>
           <div><span>Bike</span><b>{booking.bikeName ?? "—"} · {booking.bikeId ?? "—"}</b></div>
-          <AssignedDriverDetails id={booking.driverId}/>
+          <div><span>Driver</span><b>{booking.driverName ?? booking.driverId ?? "No driver assigned"}</b></div>
+          {booking.driverId && <AssignedDriverDetails id={booking.driverId}/>}
+          {booking.driverCharge != null && <div><span>Driver charge included in rental</span><b>{money(booking.driverCharge)}</b></div>}
           <div><span>Plan</span><b>{booking.plan ?? "—"}</b></div>
           <div><span>Rental period</span><b>{booking.start ?? "—"} – {booking.end ?? "—"}</b></div>
           <div><span>Rental amount</span><b>{money(booking.amount)}</b></div>

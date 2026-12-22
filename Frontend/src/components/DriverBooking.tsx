@@ -1,3 +1,4 @@
+import { CancelBookingButton } from "./BookingCancellation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, House, Loader2, Tag, Truck } from "lucide-react";
@@ -17,7 +18,7 @@ import {
   type BookingEstimateResponse,
 } from "../services/customerApi";
 import { canRentBike, type CustomerBike as Bike } from "../services/customerApi";
-import { DriverSelection } from "./DriverSelection";
+import { AssignedDriverDetails, DriverSelection } from "./DriverSelection";
 import { BikeImage } from "./bikes";
 import { Field } from "./ui";
 
@@ -27,6 +28,7 @@ type Props = {
   close?: () => void;
   setBusy?: (busy: boolean) => void;
   initialDays?: number;
+  initialDates?: { pickupDate: string; returnDate: string };
 };
 const dateIn = (days: number) =>
   new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -48,12 +50,13 @@ export function DriverBooking({
   close,
   setBusy,
   initialDays = 1,
+  initialDates,
 }: Props) {
   const { session, logout, toast } = useApp();
   const directory = useDrivers();
   const billing = useBookingBilling();
-  const [pickupDate, setPickup] = useState(() => dateIn(1));
-  const [returnDate, setReturn] = useState(() => dateIn(1 + initialDays));
+  const [pickupDate, setPickup] = useState(() => initialDates?.pickupDate ?? dateIn(1));
+  const [returnDate, setReturn] = useState(() => initialDates?.returnDate ?? dateIn(1 + initialDays));
   const [fulfilment, setFulfilment] =
     useState<BookingEstimateRequest["fulfilment"]>("Hub pickup");
   const [address, setAddress] = useState("");
@@ -165,7 +168,7 @@ export function DriverBooking({
     const timeout = setTimeout(() => controller.abort(), 16000);
     const debounce = setTimeout(async () => {
       try {
-        const value = await estimateCustomerBooking(input, controller.signal);
+        const value = await estimateCustomerBooking(input, controller.signal, session?.role !== "customer");
         if (active) setQuote({ input, value });
       } catch (err) {
         if (!active) return;
@@ -187,13 +190,13 @@ export function DriverBooking({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [input, logout, toast]);
+  }, [input, logout, session?.role, toast]);
 
   async function confirm() {
     if (
       !close ||
       request.current ||
-      !session ||
+      session?.role !== "customer" ||
       !input ||
       !estimate ||
       !consent ||
@@ -334,7 +337,7 @@ export function DriverBooking({
             <span>Driver</span>
             <b>
               {result.withDriver
-                ? (result.driverName ?? result.driverId)
+                ? (result.driverName ?? result.driverId ?? "No driver assigned")
                 : "Without driver"}
             </b>
           </div>
@@ -342,6 +345,7 @@ export function DriverBooking({
             <span>Selected method</span>
             <b>{method}</b>
           </div>
+          {result.driverId && <AssignedDriverDetails id={result.driverId} />}
           <div>
             <span>Total incl. deposit</span>
             <b>{money(rentalTotal(result))}</b>
@@ -371,6 +375,7 @@ export function DriverBooking({
           >
             View my bookings
           </Link>
+          <CancelBookingButton booking={result} onCancelled={close}/>
           <Link
             className="btn btn-ghost"
             to="/customer/payments"
@@ -736,7 +741,8 @@ export function DriverBooking({
               ) : (
                 <Link
                   className="btn btn-primary btn-block"
-                  to={"/bikes/" + bike.id}
+                  to={"/bikes/" + encodeURIComponent(bike.id)}
+                  state={{ rental: { bikeId: bike.id, pickupDate, returnDate } }}
                 >
                   View bike and book
                 </Link>

@@ -3,7 +3,7 @@ import { readAdminBootstrap } from "../services/adminApi";
 import { useAdminFleet } from "./useAdminFleet";
 import type { AdminBootstrapResponse, CreateSwapTaskRequest } from "../services/adminApi";
 import { useAdminComplaints, useAdminRequests } from "./useAdminSupport";
-import { loginCustomer } from "../services/customerApi";
+import { customerLogin, type CustomerProfile } from "../services/customerApi";
 import { updateDeliveryTaskStatus, nextDeliveryStatuses, type UpdateDeliveryTaskStatusRequest, rejectDeliveryTask, type DeliveryDecision, acceptDeliveryTask, canDecideDeliveryTask, getDeliveryProfile, getDeliveryDashboard, getDeliveryBookingDetails, type DeliveryBookingDetails, getDeliveryTaskDetails, type DeliveryTaskDetails, getDeliveryRequests, loginDeliveryPerson, type DeliveryRequest } from "../services/deliveryApi";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -72,6 +72,7 @@ interface AppContextValue {
   db: DB;
   setDb: React.Dispatch<React.SetStateAction<DB>>;
   session: Session | null;
+  takeLoginProfile: (id: string) => CustomerProfile | undefined;
   delivery: Omit<DeliverySession, "token"> | null;
   decideTask: (action: TaskAction, task: DeliveryTaskDetails) => Promise<void>;
   decidingTask: string | null;
@@ -244,6 +245,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const decisionLock = useRef<{ id: string } | null>(null);
   const [decidingTask, setDecidingTask] = useState<string | null>(null);
   const [deliverySession, setDeliverySession] = useState<DeliverySession | null>(null);
+  const loginProfile = useRef<CustomerProfile | undefined>(undefined);
+  const takeLoginProfile = useCallback((id: string) => {
+    const profile = loginProfile.current;
+    loginProfile.current = undefined;
+    return profile?.id === id ? profile : undefined;
+  }, []);
+  const loginBootstrap = useRef<AdminBootstrapResponse | undefined>(undefined);
   const loginAttempt = useRef(0);
   const [theme, setTheme] = useState<"light" | "dark">(initialTheme);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -308,13 +316,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const attempt = ++loginAttempt.current;
       if (role === "customer") {
         try {
-          const result = await loginCustomer({ email: phoneInput.trim(), password: password ?? "" }, signal);
+          const result = await customerLogin({ email: phoneInput.trim(), password: password ?? "" }, signal);
           if (attempt !== loginAttempt.current || signal?.aborted) return { ok: false, error: "Sign-in cancelled." };
           setAuthToken(result.token);
           if (getAuthToken() !== result.token) return { ok: false, error: "Allow browser storage to sign in." };
           setDeliverySession(null);
+          loginProfile.current = result.profile;
           setSession(result.session);
-          return { ok: true, role, message: result.message };
+          return { ok: true, role };
         } catch (err) {
           return { ok: false, error: err instanceof TypeError ? "Could not reach the sign-in service. Check the network, CORS or API tunnel." :
             err instanceof Error ? err.message : "Unable to sign in." };
@@ -333,20 +342,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: err instanceof Error ? err.message : "Unable to sign in." };
         }
       }
-      const phone = phoneInput.replace(/\s+/g, "");
       try {
-        const res = await adminApi.login(role, phone, password, nameInput);
-        if (!res.ok || !res.session) {
-          return { ok: false, error: res.error || "Unable to sign in." };
-        }
-        if (attempt !== loginAttempt.current || res.session.role !== role) return { ok: false, error: "Session mismatch." };
-        if (!res.token) return { ok: false, error: "Administrator token missing." };
+        const res = await adminApi.login({ role, phone: phoneInput, password: password ?? "", name: nameInput ?? "" }, signal);
+        if (attempt !== loginAttempt.current || signal?.aborted) return { ok: false, error: "Sign-in cancelled." };
         setAuthToken(res.token);
         if (getAuthToken() !== res.token) return { ok: false, error: "Allow browser storage to sign in." };
+        loginBootstrap.current = res.bootstrap;
+        setDeliverySession(null);
         setSession(res.session);
-        return { ok: true, role };
+        return { ok: true, role: res.session.role };
       } catch (err) {
-        if (err instanceof ApiError) {
+        if (err instanceof Error) {
           return { ok: false, error: err.message };
         }
         return { ok: false, error: "Could not reach the administrator sign-in service." };
@@ -358,6 +364,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     decisionLock.current = null;
     setDecidingTask(null);
+    loginProfile.current = undefined;
+    loginBootstrap.current = undefined;
     ++loginAttempt.current;
     bootstrapRequest.current?.abort();
     bootstrapRequest.current = null;
@@ -1154,7 +1162,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let snapshot: AdminBootstrapResponse = {};
       let failure: string | undefined;
       try {
-        snapshot = await adminApi.getAdminBootstrap(controller.signal);
+        snapshot = loginBootstrap.current ?? await adminApi.getAdminBootstrap(controller.signal);
+        loginBootstrap.current = undefined;
       } catch (err) {
         if (!active()) return;
         if (err instanceof ApiError && err.status === 401) {
@@ -1321,7 +1330,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       syncAdminSection, adminBootstrap: { ...bootstrapState, refresh: refreshDashboard },
       adminOverview: { ...overviewState, refresh: refreshAdminOverview },
-      decideTask, decidingTask, loadDeliveryDetail, loadDeliveryTasks, setDb, session, theme, toggleTheme, toasts, toast, dismissToast,
+      decideTask, decidingTask, loadDeliveryDetail, loadDeliveryTasks, setDb, session, takeLoginProfile, theme, toggleTheme, toasts, toast, dismissToast,
       adminRiders: { ...riderList, saving: savingRider, refresh: refreshRiders },
       adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, adminCustomers: { loading, error, related, saving }, loginWithBackend, logout, refreshAdminData, payBooking,
       extendBooking,
@@ -1335,7 +1344,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetDemo, online, installApp,
       canInstall: Boolean(installPrompt), routeUser,
     }),
-    [syncAdminSection, bootstrapState, overviewState, refreshAdminOverview, refreshDashboard, db, adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, attendance, refreshAttendance, taskList, savingTask, refreshTasks, updateAdminTask, riderList, savingRider, refreshRiders, deliverySession, decideTask, decidingTask, loadDeliveryDetail, loadDeliveryTasks, session, theme, toasts, toggleTheme, toast, dismissToast, loading, error, related, saving, loginWithBackend, logout, refreshAdminData, payBooking, extendBooking, submitKyc, approveKyc, syncAdminKyc, setMembership, addInspection, addRepair, updateRepair, createSwapTask, updatePartStock, addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus, resetDemo, online, installApp, installPrompt, routeUser],
+    [syncAdminSection, bootstrapState, overviewState, refreshAdminOverview, refreshDashboard, db, adminFleet, adminPayments, adminRequests, adminComplaints, adminBookings, attendance, refreshAttendance, taskList, savingTask, refreshTasks, updateAdminTask, riderList, savingRider, refreshRiders, deliverySession, decideTask, decidingTask, loadDeliveryDetail, loadDeliveryTasks, session, takeLoginProfile, theme, toasts, toggleTheme, toast, dismissToast, loading, error, related, saving, loginWithBackend, logout, refreshAdminData, payBooking, extendBooking, submitKyc, approveKyc, syncAdminKyc, setMembership, addInspection, addRepair, updateRepair, createSwapTask, updatePartStock, addCustomer, updateAdminCustomer, updateCustomer, inviteRider, changeRiderStatus, resetDemo, online, installApp, installPrompt, routeUser],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

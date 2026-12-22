@@ -154,7 +154,7 @@ export function AdminFleetMap() {
         id: "bike:" + b.id, lat: b.lat, lng: b.lng, title: b.name || row.title || b.id, type: markerType(b),
         subtitle: [b.status, b.area, b.regNo].filter(Boolean).join(" \u00b7 "),
         href: "#/admin/bikes?q=" + encodeURIComponent(b.id), linkLabel: "View Bike Details",
-        image: imageUrl(b.image),
+        image: imageUrl(b.image, b.name),
         details: [
           "Bike ID: " + b.id, [b.brand,b.model].filter(Boolean).join(" "),
           Number.isFinite(b.battery) ? "Battery: " + percent(b.battery) : "",

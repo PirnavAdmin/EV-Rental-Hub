@@ -80,7 +80,7 @@ export function CustomerDashboardProvider({
 }
 
 function AccountDashboard({ children }: { children: ReactNode }) {
-  const { logout, toast } = useApp();
+  const { session, logout, toast } = useApp();
   const [state, setState] = useState<DashboardState>({
     data: null,
     dashboard: null,
@@ -102,7 +102,8 @@ function AccountDashboard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!revision) return;
-    if (!getAuthToken()) {
+    const token = getAuthToken();
+    if (!token || session?.role !== "customer") {
       setState({
         data: null,
         dashboard: null,
@@ -135,6 +136,9 @@ function AccountDashboard({ children }: { children: ReactNode }) {
     getCustomerDashboard(controller.signal)
       .then((data) => {
         if (!active) return;
+        if (token !== getAuthToken() || data.profile.id !== session.userId) {
+          throw new ApiError(403, "Dashboard data does not match this customer.");
+        }
         setState({
           data,
           dashboard: mapCustomerDashboard(data),
@@ -174,7 +178,7 @@ function AccountDashboard({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [revision, logout, toast]);
+  }, [revision, session?.role, session?.userId, logout, toast]);
 
   return (
     <Dashboard.Provider value={{ ...state, refresh }}>

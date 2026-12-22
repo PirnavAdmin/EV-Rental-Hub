@@ -1,7 +1,8 @@
+import { CancelBookingButton } from "../../components/BookingCancellation";
 import { AssignedDriverDetails, DriverSelection } from "../../components/DriverSelection";
 import { money, total, useCustomerPayments } from "../../context/CustomerPaymentsContext";
-import { PaymentDetailsLink, rentalDays, rentalDuration, PaymentTrend, downloadSummary } from "./paymentSummary";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { BookingBalance, PaymentDetailsLink, rentalDays, rentalDuration, PaymentTrend, downloadSummary } from "./paymentSummary";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   RefreshCcw, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, Download, FileText,
@@ -11,11 +12,11 @@ import {
 import { formatDate, useApp } from "../../context/AppContext";
 import { BikeImage, BookingModal, measure, useRentalFleet } from "../../components/bikes";
 import MapView from "../../components/MapView";
-import { BatteryRing, ConfirmModal, DataTable, EmptyState, Modal, PageHeader, SearchInput, StatCard, StatusBadge, Tabs } from "../../components/ui";
+import { BatteryRing, DataTable, EmptyState, Modal, PageHeader, SearchInput, StatCard, StatusBadge, Tabs } from "../../components/ui";
 import { ChartCard, MonthlyBookingChart } from "../../components/charts";
 import { ExploreBikesEmbedded } from "../public/Bikes";
 import { ApiError } from "../../services/adminApi";
-import { getCustomerBookingById, type CustomerBookingDetails, cancelCustomerBooking, eligibleRental, rentalTotal, type BillingBooking } from "../../services/customerApi";
+import { getCustomerBikeById, getCustomerBookingById, type CustomerBookingDetails, eligibleRental, rentalTotal, type BillingBooking } from "../../services/customerApi";
 import type { CustomerBike as Bike } from "../../services/customerApi";
 
 export function BrowseBikesDashboard() {
@@ -49,48 +50,57 @@ function InvoiceModal({ id, bikes, onClose }: { id: string; bikes: Bike[]; onClo
   const { session, toast, logout } = useApp();
   const customerId = session?.role === "customer" ? session.userId : null;
   const [booking, setBooking] = useState<CustomerBookingDetails | null>(null);
+  const [bikeDetails, setBikeDetails] = useState<Bike>();
+  const [bikeError, setBikeError] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!customerId) return;
+    setBooking(null);
+    setBikeDetails(undefined);
+    setBikeError(false);
+    setError("");
     const controller = new AbortController();
     const { signal } = controller;
-    const refresh = () => {
+    const refresh = (event: Event) => {
       controller.abort();
+      if (event instanceof CustomEvent && event.detail?.cancelledId === id) return;
       setBooking(null);
       setError("");
       setRevision(n => n + 1);
     };
     window.addEventListener("customer-billing-updated", refresh);
-    const timer = window.setTimeout(() => {
-      controller.abort();
-      setError("Booking details timed out. Please retry.");
-    }, 20000);
     queueMicrotask(async () => {
       if (signal.aborted) return;
       try {
-        const result = await getCustomerBookingById(id, signal);
+        const result = await getCustomerBookingById(id, signal, customerId);
         if (signal.aborted) return;
-        if (result.customerId !== customerId) throw new ApiError(403, "Booking access denied.");
         setBooking(result);
+        if (result.bikeId) {
+          try {
+            const bike = await getCustomerBikeById(result.bikeId, signal);
+            if (!signal.aborted) setBikeDetails(bike);
+          } catch (err) {
+            if (signal.aborted) return;
+            if (err instanceof ApiError && err.status === 401) throw err;
+            setBikeError(true);
+          }
+        }
       } catch (err) {
         if (signal.aborted) return;
         if (err instanceof ApiError && err.status === 401) logout();
         const message = err instanceof Error ? err.message : "Booking details are unavailable.";
         setError(message);
         toast("warning", "Could not load booking", message);
-      } finally {
-        clearTimeout(timer);
       }
     });
     return () => {
       controller.abort();
-      clearTimeout(timer);
       window.removeEventListener("customer-billing-updated", refresh);
     };
   }, [id, customerId, revision, logout, toast]);
 
-  const { bookingPayments, complete, loading, error: billingError } = useCustomerPayments();
+  const { bookingPayments, complete, loading, error: billingError, ledger, setCheckout } = useCustomerPayments();
   if (!customerId) return null;
   if (!booking || booking.customerId !== customerId) return <Modal open onClose={onClose} title={"Booking " + id} size="md" icon={FileText}
     footer={<>
@@ -100,10 +110,10 @@ function InvoiceModal({ id, bikes, onClose }: { id: string; bikes: Bike[]; onClo
     {error ? <div className="form-error boxed" role="alert">{error}</div> :
       <div role="status"><RefreshCcw className="spin" size={16}/> Loading booking details...</div>}
   </Modal>;
-  const bike = bikes.find(item => item.id === booking.bikeId);
+  const bike = bikeDetails ?? bikes.find(item => item.id === booking.bikeId);
   const payments = bookingPayments(booking.id);
   const details = [
-    ["Customer", booking.customerName], ["Customer ID", booking.customerId], ["Bike", booking.bikeName], ["Bike ID", booking.bikeId],
+    ["Customer", booking.customerName], ["Customer ID", booking.customerId], ["Bike", booking.bikeName ?? bike?.name], ["Bike ID", booking.bikeId],
     ["Brand and model", bike && [bike.brand, bike.model].filter(Boolean).join(" ")],
     ["Registration", bike?.regNo], ["Booked on", showDate(booking.createdAt)],
     ["Pickup", showDate(booking.start)], ["Return", showDate(booking.end)], ["Duration", rentalDuration(booking)],
@@ -113,23 +123,29 @@ function InvoiceModal({ id, bikes, onClose }: { id: string; bikes: Bike[]; onClo
     ["Driver charge", money(booking.driverCharge)], ["Rental amount", money(booking.amount)],
     ["Security deposit", money(booking.deposit)], ["Total incl. deposit", money(totalDue(booking))],
   ];
-  return <Modal open onClose={onClose} title={"Booking " + booking.id} subtitle="Booking details and verified payment history" size="md" icon={FileText}
-    footer={<button className="btn btn-ghost" disabled={!complete || !payments.length} onClick={() => downloadSummary(payments)}>
+  return <Modal open onClose={onClose} title={"Booking " + booking.id} subtitle="Booking details and payment records" size="md" icon={FileText}
+    footer={<><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+    <button className="btn btn-ghost" disabled={!complete || !payments.length} onClick={() => downloadSummary(payments)}>
       <Download size={14} /> Download payment summary
-    </button>}>
+    </button></>}>
     <div style={{ height: 130, overflow: "hidden" }}>
-      <BikeImage src={booking.bikeImage || bike?.image || ""} alt={booking.bikeName ?? "Bike"}/>
+      <BikeImage src={booking.bikeImage || bike?.image || ""} alt={booking.bikeName ?? bike?.name ?? "Bike"}/>
     </div>
+    {bikeError && <p className="muted tiny" role="status">Latest bike details unavailable. <button className="link-btn" onClick={() => setRevision(n => n + 1)}>Retry</button></p>}
     <div className="detail-list" style={{ overflowWrap: "anywhere" }}>
       <div><span>Booking status</span><StatusBadge status={booking.status ?? unavailable} /></div>
       <div><span>Payment status</span><StatusBadge status={booking.paymentStatus ?? unavailable} /></div>
-      <AssignedDriverDetails id={booking.driverId}/>
+      {booking.driverId && <AssignedDriverDetails id={booking.driverId}/>}
       {details.map(([label, value]) => <div key={label}><span>{label}</span><b>{value || unavailable}</b></div>)}
+      <BookingBalance booking={booking}/>
     </div>
-    {payments.map(p => <div className="between" key={p.id}><span>{p.id} {p.method}</span><StatusBadge status={p.status ?? unavailable} /><b>{money(p.amount)}</b><PaymentDetailsLink id={p.id}/></div>)}
+    {payments.map(p => <div className="between" style={{ flexWrap: "wrap", overflowWrap: "anywhere" }} key={p.id}><span>{p.id} {p.method}</span><StatusBadge status={p.status ?? unavailable} /><b>{money(p.amount)}</b><PaymentDetailsLink id={p.id}/></div>)}
     {!payments.length && <p>{loading ? "Loading payment history..." : billingError || "No verified payment records available."}</p>}
     <p className="muted tiny">The download is a personal summary. Official invoices, receipts and feedback submission are unavailable.</p>
     <div className="row" style={{ flexWrap: "wrap" }}>
+      <CancelBookingButton booking={booking} onCancelled={setBooking}/>
+      {complete && ledger?.bookings.has(booking.id) && eligibleRental(booking) && !ledger.blocked.has(booking.id) &&
+        <button className="btn btn-primary btn-sm" onClick={() => { onClose(); setCheckout(booking.id); }}>Pay now</button>}
       <Link className="btn btn-ghost btn-sm" to="/customer/payments" state={payments.length === 1 ? { paymentId: payments[0].id } : undefined}>{payments.length === 1 ? "View payment details" : "View payments"}</Link>
       <Link className="btn btn-ghost btn-sm" to="/customer/support">Contact support</Link>
       <button className="btn btn-ghost btn-sm" disabled>Download invoice</button>
@@ -148,7 +164,6 @@ export function CustomerHistory() {
 }
 
 function BookingList({ history }: { history: boolean }) {
-  const { logout, toast, session } = useApp();
   const { bookings, ledger, loading, refresh, setCheckout, pendingAmount } = useCustomerPayments();
   const { bikes } = useRentalFleet();
   const fleet = useMemo(() => new Map(bikes.map(b => [b.id, b])), [bikes]);
@@ -170,10 +185,6 @@ function BookingList({ history }: { history: boolean }) {
       navigate(location.pathname + location.search, { replace: true, state: null });
     }
   }, [linkedId, navigate, location.pathname, location.search]);
-  const [cancelId, setCancelId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const cancellation = useRef<AbortController | null>(null);
-  useEffect(() => () => { cancellation.current?.abort(); cancellation.current = null; }, []);
   const past = ["Completed", "Cancelled"];
   const rows = bookings ?? [];
   const counts = (status: string) => status === "All" ? rows.length : rows.filter(b => b.status === status).length;
@@ -206,38 +217,11 @@ function BookingList({ history }: { history: boolean }) {
     if (month) months.set(month, (months.get(month) ?? 0) + 1);
   }
 
-  async function cancel() {
-    const row = rows.find(b => b.id === cancelId);
-    if (!row || row.customerId !== session?.userId || row.status !== "Upcoming" || cancellation.current) return;
-    const controller = new AbortController();
-    cancellation.current = controller;
-    const timer = setTimeout(() => controller.abort(), 15000);
-    setBusy(true);
-    try {
-      await cancelCustomerBooking(row, controller.signal);
-      if (cancellation.current) toast("success", "Booking cancelled", row.id);
-      window.dispatchEvent(new Event("customer-fleet-changed"));
-    } catch (error) {
-      if (!cancellation.current) return;
-      if (error instanceof ApiError && error.status === 401) logout();
-      toast("warning", "Check booking status", controller.signal.aborted ? "Cancellation timed out." :
-        error instanceof Error ? error.message : "Cancellation could not be verified.");
-    } finally {
-      clearTimeout(timer);
-      if (cancellation.current) {
-        cancellation.current = null;
-        setBusy(false);
-        refresh();
-        window.dispatchEvent(new Event("customer-billing-updated"));
-      }
-    }
-  }
-
   return <>
     <PageHeader eyebrow="Rentals" title={history ? "Booking history" : "My bookings"}
       subtitle={history ? "Review your booking history and payment records." : "Manage your rentals and review payment status."}
       actions={<div className="row" style={{ flexWrap: "wrap" }}>
-        <button className="btn btn-ghost btn-sm" disabled={loading || busy} onClick={refresh}><RefreshCcw size={14} /> {history ? "Refresh history" : "Refresh bookings"}</button>
+        <button className="btn btn-ghost btn-sm" disabled={loading} onClick={refresh}><RefreshCcw size={14} /> {history ? "Refresh history" : "Refresh bookings"}</button>
         <Link to="/customer/browse" className="btn btn-primary btn-sm"><Plus size={14} /> New booking</Link>
       </div>} />
     <BookingState history={history} />
@@ -287,7 +271,6 @@ function BookingList({ history }: { history: boolean }) {
         <button className="btn btn-ghost btn-sm" onClick={() => setOldest(!oldest)}>{oldest ? "Oldest first" : "Newest first"}</button>
       </div>
       {invalidRange && <p role="alert" className="form-error">End date must be on or after the start date.</p>}
-      {busy && <p role="status">Cancelling booking...</p>}
       <DataTable<BillingBooking> key={JSON.stringify([tab, query, oldest, payment, from, until])} rows={shown}
         empty={<EmptyState title={rows.length ? "No matching bookings" : history ? "No past bookings yet" : "No bookings found"}
           message={rows.length ? "Try a different search or filter." : history ? "Your booking history will appear here." : "Your rentals will appear here."}
@@ -307,17 +290,15 @@ function BookingList({ history }: { history: boolean }) {
           { key: "actions", label: "Actions", render: b => <div className="table-actions">
             <button className="btn btn-ghost" onClick={() => setInvoice(b.id)}><FileText size={13} /> Details</button>
             {b.status === "Active" && <Link className="btn btn-ghost" to={"/customer/active?id=" + encodeURIComponent(b.id)}>Manage</Link>}
-            {b.status === "Upcoming" && <button className="btn btn-ghost" disabled={busy || loading} onClick={() => setCancelId(b.id)}>Cancel</button>}
-            {ledger && eligibleRental(b) && !ledger.blocked.has(b.id) && <button className="btn btn-primary" disabled={busy} onClick={() => setCheckout(b.id)}>Pay now</button>}
+            <CancelBookingButton booking={b}/>
+            {ledger?.complete && eligibleRental(b) && !ledger.blocked.has(b.id) && <button className="btn btn-primary" onClick={() => setCheckout(b.id)}>Pay now</button>}
             {history && b.bikeId && <button className="btn btn-ghost" disabled={!fleet.has(b.bikeId)}
               onClick={() => setRebook(fleet.get(b.bikeId ?? "") ?? null)}><RotateCcw size={13} /> Book again</button>}
             {!history && b.bikeId && <Link to={"/bikes/" + encodeURIComponent(b.bikeId)} className="icon-btn" title="Rent again" aria-label="Rent again"><RotateCcw size={13} /></Link>}
           </div> },
         ]} />
-      {invoice && <InvoiceModal key={invoice} id={invoice} bikes={bikes} onClose={() => setInvoice("")} />}
-      <ConfirmModal open={!!cancelId} onClose={() => setCancelId("")} onConfirm={cancel} title="Cancel this booking?"
-        message={"Cancel booking " + cancelId + "? Check payment history separately for any refund."} confirmLabel="Cancel booking" />
     </>}
+    {invoice && <InvoiceModal key={invoice} id={invoice} bikes={bikes} onClose={() => setInvoice("")} />}
     {rebook && <BookingModal bike={rebook} fleet={bikes} open onClose={() => setRebook(null)} />}
   </>;
 }
@@ -363,7 +344,8 @@ export function CustomerActiveRental() {
         <div className="grid-2" style={{ marginTop: 14 }}>
           <div className="card"><div className="card-head"><h3>Rental driver</h3><Truck size={16} /></div>
             <div className="card-body">
-              <p>{booking.withDriver === false ? "Without driver" : booking.driverName ?? booking.driverId ?? unavailable}</p>
+              {booking.driverId && <p>{booking.driverName ?? booking.driverId}</p>}
+              <AssignedDriverDetails id={booking.driverId}/>
               <Link className="btn btn-ghost btn-sm" to="/customer/tracking">View available drivers</Link>
             </div>
           </div>
@@ -400,7 +382,7 @@ export function CustomerActiveRental() {
             <div><span>Total incl. deposit</span><b>{money(totalDue(booking))}</b></div>
             <div className="total"><span>Total paid</span><b>{money(bookingPaid(booking.id))}</b></div>
           </div>
-          {ledger && eligibleRental(booking) && !ledger.blocked.has(booking.id) &&
+          {ledger?.complete && eligibleRental(booking) && !ledger.blocked.has(booking.id) &&
             <button className="btn btn-primary btn-block" onClick={() => setCheckout(booking.id)}>Pay now</button>}
           {ledger?.payments.filter(p => p.bookingId === booking.id).map(p =>
             <div className="between" key={p.id}><span>{p.id}</span><PaymentDetailsLink id={p.id}/></div>)}

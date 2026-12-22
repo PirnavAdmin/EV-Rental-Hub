@@ -104,7 +104,7 @@ export function AdminBookings() {
             {key:"id",label:"Booking",render:b=><><strong>{b.id}</strong><div><button className="btn btn-ghost btn-sm" onClick={()=>select(b.id)}><FileText size={13}/>View details</button></div></>},
             {key:"status",label:"Status",render:b=><StatusBadge status={b.status || missing}/>},
             {key:"customer",label:"Customer",render:b=><><strong>{b.customerName || missing}</strong><div>{b.customerId || missing}</div>{b.phone || missing}</>},
-            {key:"bike",label:"Bike",render:b=><><BikeImage key={b.bikeImage} path={b.bikeImage}/>{b.bikeName || missing}<div>{b.bikeId || missing}</div></>},
+            {key:"bike",label:"Bike",render:b=><><BikeImage key={b.bikeImage} path={b.bikeImage} name={b.bikeName ?? undefined}/>{b.bikeName || missing}<div>{b.bikeId || missing}</div></>},
             {key:"dates",label:"Rental period",render:b=><>{b.start || missing} to {b.end || missing}<div>{b.plan || missing}</div></>},
             {key:"amount",label:"Booking amount",render:b=><><b>{bookingMoney(b.amount)}</b><div>Deposit {bookingMoney(b.deposit)}</div></>},
             {key:"payment",label:"Payment",render:b=><><StatusBadge status={b.paymentStatus || missing}/><div>{b.method || missing}</div></>},
@@ -223,7 +223,7 @@ function BookingDetails({id, enrich, onClose}: {
         <button className="btn btn-green" disabled={!canReturnBooking(view)} onClick={()=>setAction("Return")}>Complete Return</button>
     <button className="btn btn-ghost" onClick={close}>Close</button>
   </div>}>
-  <BikeImage large key={view.bikeImage} path={view.bikeImage}/>
+  <BikeImage large key={view.bikeImage} path={view.bikeImage} name={view.bikeName ?? undefined}/>
   {adminPayments.loading && <p role="status">Refreshing linked payments…</p>}
   {adminPayments.error && <p className="info-strip" role="alert">
     Linked payments could not be verified. Close this dialog and refresh bookings to check again.

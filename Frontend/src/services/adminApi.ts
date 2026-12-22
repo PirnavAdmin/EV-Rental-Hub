@@ -83,7 +83,7 @@ export async function apiFetch<T>(
     const reason = tunnelError === "ERR_NGROK_3200" ? "The API tunnel is offline" : "API tunnel error";
     throw new ApiError(res.status, `${reason} (${tunnelError}). Please try again later.`);
   }
-  if ((admin || path === "/customer/bikes" || path === "/customer/auth/login") && res.ok && text.trim() && contentType &&
+  if ((admin || path === "/auth/login" || path === "/auth/register" || path === "/customer/bikes" || path === "/customer/auth/login" || path === "/customer/auth/register") && res.ok && text.trim() && contentType &&
       !["application/json", "text/json", "text/plain"].includes(contentType) && !contentType.endsWith("+json")) {
     throw new ApiError(res.status, "Unexpected API response format. Check the API URL and ngrok tunnel.");
   }
@@ -141,26 +141,118 @@ export async function apiFetch<T>(
   return payload as T;
 }
 
-export interface AuthApiResponse {
-  ok: boolean;
-  error?: string;
-  token?: string;
-  session?: Session;
-}
-
-export interface CustomerRegistration {
-  name: string;
-  email: string;
+export interface LoginRequest {
+  role: "admin";
   phone: string;
   password: string;
+  name: string;
+}
+
+const signInErrors: Record<number, string> = {
+  400: "Check your sign-in details and try again.",
+  401: "Invalid login credentials. Please try again.",
+  403: "Access denied. You are not authorized to access this dashboard.",
+  404: "Administrator sign-in is currently unavailable.",
+  429: "Too many attempts. Please wait before trying again.",
+};
+
+export async function loginUser(payload: LoginRequest, signal?: AbortSignal) {
+  const { role, password } = payload;
+  const phone = payload.phone.trim();
+  const name = payload.name.trim();
+  const digits = phone.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+  if (role !== "admin" || !/^(?:\+?91)?\d{10}$/.test(phone.replace(/[\s-]/g, "")) || !password.trim())
+    throw new Error(signInErrors[400]);
+
+  const timeout = AbortSignal.timeout(20000);
+  const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const invalid = "Unable to verify administrator access. Please sign in again.";
+  try {
+    const result = await apiFetch<AuthApiResponse>("/auth/login", {
+      method: "POST", signal: request, body: JSON.stringify({ role, phone, password, name }),
+    });
+    const identity = result?.session;
+    const token = result?.token;
+    if (result?.ok !== true || result.error || typeof token !== "string" || !token.trim() ||
+        identity?.role !== role || typeof identity.userId !== "string" || !identity.userId.trim() ||
+        typeof identity.name !== "string" || !identity.name.trim() || identity.phone !== digits)
+      throw new Error(invalid);
+
+    const bootstrap = await getAdminBootstrap(request, token);
+    request.throwIfAborted();
+    if (!Object.keys(bootstrap).some(key => key !== "version")) throw new Error(invalid);
+    const session: Session = {
+      role: identity.role, userId: identity.userId, name: identity.name, phone: identity.phone,
+      email: typeof identity.email === "string" ? identity.email : undefined,
+    };
+    return { token, session, bootstrap };
+  } catch (err) {
+    signal?.throwIfAborted();
+    if (timeout.aborted) throw new Error("Sign-in timed out. Please try again.");
+    if (err instanceof TypeError || (err instanceof ApiError &&
+        (err.status >= 500 || /ERR_NGROK_/.test(err.message))))
+      throw new Error("Unable to connect to the server. Please try again later.");
+    throw new Error(err instanceof ApiError ? signInErrors[err.status] ?? invalid : invalid);
+  }
+}
+
+export interface RegisterUserRequest {
+  name: string;
+  phone: string;
+  email: string;
   area: string;
+}
+
+export interface AuthApiResponse {
+  ok: boolean;
+  error: string | null;
+  token: string | null;
+  session: (Omit<Session, "email"> & { email: string | null }) | null;
+};
+
+const commonRegistrationErrors: Record<number, string> = {
+  400: "Please enter valid registration details.",
+  401: "Registration requires authorization. Please contact support.",
+  403: "Registration is restricted. Please contact support.",
+  404: "Registration is currently unavailable.",
+  409: "Registration could not be completed. Check your details or contact support.",
+  422: "Please check the registration details.",
+  429: "Too many attempts. Please wait before trying again.",
+};
+
+export async function registerUser(payload: RegisterUserRequest, signal?: AbortSignal) {
+  const name = payload.name.trim();
+  const phone = payload.phone.trim();
+  const email = payload.email.trim();
+  const area = payload.area.trim();
+  const uncertain = "Registration could not be confirmed. Contact support before submitting again.";
+  try {
+    const result = await apiFetch<AuthApiResponse>("/auth/register", {
+      method: "POST", body: JSON.stringify({ name, phone, email, area }),
+      signal, cache: "no-store", redirect: "error",
+    }, customerConnection);
+    const session = result?.session;
+    if (result?.ok !== true || result.error || session?.role !== "customer" ||
+        typeof session.userId !== "string" || !session.userId.trim() ||
+        session.name !== name || session.phone !== phone.replace(/\D/g, "") ||
+        session.email !== email) throw new Error(uncertain);
+    // This endpoint creates a passwordless customer. Never establish a login here.
+    return { userId: session.userId };
+  } catch (err) {
+    signal?.throwIfAborted();
+    if (err instanceof TypeError || (err instanceof ApiError &&
+        (/ERR_NGROK_/.test(err.message) || [502, 503, 504].includes(err.status)))) {
+      throw new Error("Unable to reach the server. Check with support before submitting again.");
+    }
+    throw new Error(err instanceof ApiError ? commonRegistrationErrors[err.status] ?? uncertain : uncertain);
+  }
 }
 
 export interface CustomerAuthResponse {
   success: boolean;
   message: string;
   token?: string | null;
-  customer?: { id: string; name: string; phone: string; email?: string } | null;
+  customer?: import("./customerApi").CustomerProfile | null;
 }
 
 export async function customerAuthRequest(action: "register" | "login", body: object, signal?: AbortSignal) {
@@ -172,13 +264,6 @@ export async function customerAuthRequest(action: "register" | "login", body: ob
       ? result.message : "The server did not confirm the request.");
   }
   return result;
-}
-
-export async function registerCustomer(payload: CustomerRegistration, signal?: AbortSignal) {
-  const { name, email, phone, password, area } = payload;
-  const result = await customerAuthRequest("register", { name, email, phone, password, area }, signal);
-  // Registration returns a token, but the customer signs in separately.
-  return { success: result.success, message: result.message };
 }
 
 
@@ -2267,12 +2352,13 @@ export interface AdminBootstrapResponse extends Partial<Pick<DB,
   attendance?: AdminAttendanceRecord[];
 }
 
-export async function getAdminBootstrap(signal?: AbortSignal): Promise<AdminBootstrapResponse> {
+export async function getAdminBootstrap(signal?: AbortSignal, pendingToken?: string): Promise<AdminBootstrapResponse> {
   const timeout = AbortSignal.timeout(20000);
   const raw = await apiFetch<unknown>("/admin/bootstrap", {
     method: "GET", headers: { Accept: "text/plain" },
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  });
+    cache: "no-store", redirect: "error",
+  }, pendingToken ? { ...customerConnection, token: pendingToken } : undefined);
   return readAdminBootstrap(raw);
 }
 
@@ -2497,11 +2583,7 @@ export const adminApi = {
   getAdminTasks,
   getAdminKyc,
   getAdminCustomerById,
-  login: (role: "admin", phone: string, password?: string, name?: string) =>
-    apiFetch<AuthApiResponse>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ role, phone, password, name }),
-    }),
+  login: loginUser,
 
   getAdminBootstrap,
   getAdminDashboardOverview,

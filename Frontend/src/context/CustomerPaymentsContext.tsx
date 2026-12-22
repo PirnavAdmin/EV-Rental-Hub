@@ -1,3 +1,4 @@
+import { BookingCancellationProvider } from "../components/BookingCancellation";
 import { useMatch, useLocation } from "react-router-dom";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, getAuthToken, TOKEN_KEY } from "../services/adminApi";
@@ -31,13 +32,13 @@ export function CustomerBillingProvider({ children }: { children: ReactNode }) {
 }
 
 function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
-  const { logout, toast } = useApp();
+  const { logout, toast, takeLoginProfile } = useApp();
   const history = !!useMatch("/customer/history");
   // Never render the all-bookings snapshot while the history request is in flight, or vice versa.
   const [state, setState] = useState<State & { history: boolean }>({ loading: true, history });
   const [checkout, setCheckout] = useState<string | null>(null);
   const { pathname } = useLocation();
-  const needsBilling = !!checkout || /^\/customer\/(bookings|active|history|payments|membership|notifications|profile)\/?$/.test(pathname);
+  const needsBilling = !!checkout || /^\/customer\/(bookings|active|history|tracking|payments|membership|notifications|profile)\/?$/.test(pathname);
   const [revision, setRevision] = useState(0);
   const [profile, setProfile] = useState<CustomerProfile>();
   const [requested, setRequested] = useState("");
@@ -94,7 +95,7 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
       timeout = window.setTimeout(() => controller.abort(), 20000);
       try {
         if (!includeLedger) {
-          const profile = await verifiedCustomerProfile(id, controller.signal);
+          const profile = takeLoginProfile(id) ?? await verifiedCustomerProfile(id, controller.signal);
           if (active) { setProfile(profile); setState({ history, loading: false }); }
           return;
         }
@@ -123,7 +124,7 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
       controller.abort();
       window.removeEventListener("storage", onStorage);
     };
-  }, [id, revision, logout, toast, history, includeLedger]);
+  }, [id, revision, logout, toast, history, includeLedger, takeLoginProfile]);
 
   const syncPayment = useCallback((payment: CustomerPayment) => {
     setState(previous => {
@@ -142,7 +143,7 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
   }, []);
 
   const current = state.history === history ? state : { loading: true };
-  return <Billing.Provider value={{ ...current, profile, syncPayment, refresh, checkout, setCheckout }}>{children}</Billing.Provider>;
+  return <Billing.Provider value={{ ...current, profile, syncPayment, refresh, checkout, setCheckout }}><BookingCancellationProvider>{children}</BookingCancellationProvider></Billing.Provider>;
 }
 
 export const useBookingBilling = () => useContext(Billing);
@@ -156,7 +157,8 @@ export function useCustomerPayments() {
     const complete = Boolean(ledger?.complete);
     const classified = complete && rows.every(p => p.status);
     const paid = rows.filter(isPaid);
-    const pending = rows.filter(p => p.status === "Pending");
+    const pending = rows.filter(p => p.status === "Pending" &&
+      !(p.type === "Rental" && ledger?.bookings.get(p.bookingId)?.status === "Cancelled"));
     const sum = (subset: CustomerPayment[]) => classified ? total(subset) : null;
     const bookingPayments = (id: string) => rows.filter(p => p.bookingId === id);
     return {

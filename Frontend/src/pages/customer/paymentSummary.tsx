@@ -1,8 +1,27 @@
 import { RevenueChart } from "../../components/charts";
-import { money, total, useCustomerPayments } from "../../context/CustomerPaymentsContext";
+import { isPaid, money, total, useCustomerPayments } from "../../context/CustomerPaymentsContext";
 import { Eye } from "lucide-react";
 import { Link } from "react-router-dom";
-import { validPaymentId, type BillingBooking, type CustomerPayment } from "../../services/customerApi";
+import { rentalTotal, validPaymentId, type BillingBooking, type CustomerPayment } from "../../services/customerApi";
+
+export function BookingBalance({ booking }: { booking: BillingBooking }) {
+  const { bookingPayments, complete } = useCustomerPayments();
+  const records = bookingPayments(booking.id);
+  const charges = records.filter(p => p.type === "Rental");
+  const due = rentalTotal(booking);
+  // A failed retry is not another charge. Do not infer a balance for refunds or incomplete records.
+  if (!complete || due == null || !charges.length || records.some(p => !p.type) ||
+      charges.some(p => p.amount == null || p.amount < 0 ||
+        !(isPaid(p) || p.status === "Pending" || p.status === "Failed"))) return null;
+  const paid = total(charges.filter(isPaid)) ?? 0;
+  if (paid > due || (booking.paymentStatus === "Paid") !== (paid === due) ||
+      !["Paid", "Pending", "Failed"].includes(booking.paymentStatus ?? "")) return null;
+  return <>
+    <div><span>Recorded rental payments</span><b>{money(paid)}</b></div>
+    {["Active", "Upcoming"].includes(booking.status ?? "") &&
+      <div><span>Outstanding incl. deposit</span><b>{money(Math.round((due - paid) * 100) / 100)}</b></div>}
+  </>;
+}
 
 export function PaymentDetailsLink({ id }: { id: string }) {
   if (!validPaymentId(id)) return null;
@@ -10,11 +29,11 @@ export function PaymentDetailsLink({ id }: { id: string }) {
     aria-label={"View Payment Details " + id} title="View Payment Details"><Eye size={14}/></Link>;
 }
 
-export const rentalDays = (row: BillingBooking) => {
+export const rentalDays = (row: Pick<BillingBooking, "start" | "end">) => {
   if (!row.start || !row.end || row.end < row.start) return null;
   return Math.max(1, (Date.parse(row.end) - Date.parse(row.start)) / 86400000);
 };
-export const rentalDuration = (row: BillingBooking) => {
+export const rentalDuration = (row: Pick<BillingBooking, "start" | "end">) => {
   const days = rentalDays(row);
   if (days == null) return "Unavailable";
   return days + (days === 1 ? " day" : " days");

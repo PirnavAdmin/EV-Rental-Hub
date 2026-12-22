@@ -1,6 +1,7 @@
+import { CancelBookingButton } from "../../components/BookingCancellation";
 import { PaymentDetailsLink } from "./paymentSummary";
 import { useState } from "react";
-import { DriverSelection } from "../../components/DriverSelection";
+import { AssignedDriverDetails, DriverSelection } from "../../components/DriverSelection";
 import { money } from "../../context/CustomerPaymentsContext";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -11,7 +12,7 @@ import { formatDate, shortDate, useApp } from "../../context/AppContext";
 import { useCustomerDashboard } from "../../context/CustomerDashboard";
 import { paidForBooking } from "../../utils/dashboardDataMapper";
 import { StatCard, StatusBadge } from "../../components/ui";
-import { BikeImage, useRentalFleet } from "../../components/bikes";
+import { BikeImage, useBikeDetails } from "../../components/bikes";
 import { ChartCard, MonthlyBookingChart, RevenueChart } from "../../components/charts";
 
 const countHint = (value: number | null, singular: string, plural = singular + "s") =>
@@ -22,8 +23,8 @@ export default function CustomerOverview() {
   const [showDrivers, setShowDrivers] = useState(false);
   const navigate = useNavigate();
   const { dashboard, loading, refreshing, error, stale, updated, refresh } = useCustomerDashboard();
-  const { bikes } = useRentalFleet(!!dashboard?.activeRental?.bikeId);
-  const activeBike = bikes.find(b => b.id === dashboard?.activeRental?.bikeId);
+  const activeDetails = useBikeDetails(dashboard?.activeRental?.bikeId, "rental");
+  const activeBike = activeDetails.bike;
   const firstName = (dashboard?.profile.name || session?.name || "rider").split(" ")[0];
 
   const header = (
@@ -46,7 +47,7 @@ export default function CustomerOverview() {
         )}
       </div>
       <div className="greeting-actions">
-        <button className="btn btn-ghost btn-sm" onClick={refresh} disabled={refreshing || loading}>
+        <button className="btn btn-ghost btn-sm" onClick={() => { refresh(); activeDetails.refresh(); }} disabled={refreshing || loading}>
           <RefreshCcw size={14} className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing" : "Refresh Dashboard"}
         </button>
         <Link to="/customer/browse" className="btn btn-primary btn-sm"><BikeIcon size={14} /> Browse bikes</Link>
@@ -167,7 +168,7 @@ export default function CustomerOverview() {
                 <div>
                   <h3>{active.bikeName ?? active.bikeId ?? "Active rental"}</h3>
                   <div className="rental-meta">
-                    {active.bikeId && <span>{active.bikeId}</span>}
+                    {active.bikeId && <Link to={"/bikes/" + encodeURIComponent(active.bikeId)}>{active.bikeId} · Bike details</Link>}
                     {active.hubId && <span><MapPin size={10} /> Hub {active.hubId}</span>}
                     {active.end && <span><CalendarDays size={10} /> Return {formatDate(active.end)}</span>}
                     {active.plan && <span>{active.plan} plan</span>}
@@ -179,7 +180,8 @@ export default function CustomerOverview() {
                     <div><small>Paid</small><b>{money(paidOnActive)}</b></div>
                   </div>
                   <div className="rental-actions">
-                    <Link to="/customer/active" className="btn btn-primary"><Gauge size={14} /> Manage rental</Link>
+                    <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-primary"><Gauge size={14} /> Manage rental</Link>
+                    <Link to="/customer/bookings" state={{ detailsId: active.id }} className="btn btn-ghost">Booking details</Link>
                     {active.outstanding != null && active.outstanding > 0 && (
                       <Link to="/customer/payments" className="btn btn-ghost"><CreditCard size={14} /> Pay rent</Link>
                     )}
@@ -201,15 +203,20 @@ export default function CustomerOverview() {
               </div>
               <div className="otp-banner" style={{ background: "rgba(255,255,255,.05)", borderColor: "rgba(250,204,21,.4)", marginTop: 12 }}>
                 <div>
-                  <small style={{ color: "#a1a1aa" }}>{active.driverName ? "Assigned delivery partner" : "Handover OTP"}</small>
-                  <b style={{ color: "#fff" }}>{active.driverName ?? active.otp ?? "Not assigned"}</b>
+                  <small style={{ color: "#a1a1aa" }}>{active.driverId ? "Assigned driver" : "Handover OTP"}</small>
+                  <b style={{ color: "#fff" }}>{active.driverId ? active.driverName ?? active.driverId : active.otp ?? "Not assigned"}</b>
                 </div>
                 <div className="row">
-                  <Link to="/customer/tracking" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Driver details</Link>
+                  {active.driverId ? <AssignedDriverDetails id={active.driverId} /> :
+                    <Link to="/customer/tracking" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Available drivers</Link>}
                   <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
                 </div>
               </div>
               <p className="muted tiny" style={{ marginTop: 8 }}>
+                {activeDetails.loading && "Loading bike details..."}
+                {activeDetails.checking && "Checking bike availability... "}
+                {activeDetails.availability && <>Bike status <StatusBadge status={activeDetails.displayStatus ?? "Unknown"}/> </>}
+                {activeDetails.error && <button type="button" className="link-btn" onClick={activeDetails.refresh}>Retry bike details</button>}
                 {activeBike && [activeBike.regNo, activeBike.area, activeBike.hubId,
                   activeBike.battery != null && activeBike.battery + "% battery",
                   activeBike.range != null && activeBike.range + " km estimated range"].filter(Boolean).join(" | ")}
@@ -263,7 +270,7 @@ export default function CustomerOverview() {
                   {b.bikeImage
                     ? <BikeImage src={b.bikeImage} alt={b.bikeName ?? "Bike"} />
                     : <span className="bike-image-fallback" aria-label="Bike image unavailable"><BikeIcon size={18} /></span>}
-                  <div><strong>{b.bikeName ?? b.bikeId ?? "Bike"}</strong> <Link className="link-btn" to="/customer/bookings" state={{ detailsId: b.id }}>Details</Link><small>{b.id} · {b.start ? shortDate(b.start) : "—"} – {b.end ? shortDate(b.end) : "—"}</small></div>
+                  <div><strong>{b.bikeName ?? b.bikeId ?? "Bike"}</strong> <Link className="link-btn" to="/customer/bookings" state={{ detailsId: b.id }}>Details</Link> <CancelBookingButton booking={b} compact/><small>{b.id} · {b.start ? shortDate(b.start) : "—"} – {b.end ? shortDate(b.end) : "—"}</small></div>
                   <div style={{ textAlign: "right" }}><b>{money(b.amount)}</b><br /><StatusBadge status={b.status ?? "—"} /></div>
                 </div>
               )) : <p className="muted small" style={{ padding: "10px 0" }}>No bookings on this account yet.</p>}
@@ -303,7 +310,7 @@ export default function CustomerOverview() {
                     <small>{b.start ? new Date(b.start + "T00:00:00").toLocaleDateString("en-IN", { month: "short" }) : ""}</small>
                   </div>
                   <div><strong>Pickup {b.bikeName ?? b.bikeId ?? "bike"}</strong><small>{b.fulfilment ?? "Booking"} · {b.id}</small></div>
-                  <StatusBadge status={b.status ?? "Upcoming"} />
+                  <div><StatusBadge status={b.status ?? "Upcoming"} /><CancelBookingButton booking={b} compact/></div>
                 </div>
               ))}
               {!active && !upcoming.length && (

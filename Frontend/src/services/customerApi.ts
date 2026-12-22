@@ -7,14 +7,79 @@ export interface CustomerLoginRequest {
   password: string;
 }
 
-export async function loginCustomer({ email, password }: CustomerLoginRequest, signal?: AbortSignal) {
-  const { token, customer, message } = await customerAuthRequest("login", { email, password }, signal);
-  if (![token, customer?.id, customer?.name, customer?.phone].every(v => typeof v === "string" && v.trim()) ||
-      !customer || !token) throw new Error("Incomplete customer sign-in response.");
-  const { id, name, phone } = customer;
-  const session: Session = { role: "customer", userId: id, name, phone,
-    email: typeof customer.email === "string" ? customer.email : email };
-  return { session, token, message };
+const connectionError = "Unable to connect to the server. Please try again later.";
+export interface CustomerRegisterRequest {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  area: string;
+}
+
+const registrationErrors: Record<number, string> = {
+  400: "Please enter valid registration details.",
+  401: "Registration could not be authorized.",
+  403: "Registration is currently restricted. Please contact support.",
+  404: "Registration is unavailable. Please try again later.",
+  409: "Unable to create your account. Check your details or try signing in.",
+  422: "Please check your registration details.",
+  429: "Too many attempts. Please wait before trying again.",
+};
+
+export async function registerCustomer(payload: CustomerRegisterRequest, signal?: AbortSignal) {
+  const { name, email, phone, password, area } = payload;
+  const request = { name: name.trim(), email: email.trim(), phone: phone.trim(), password, area: area.trim() };
+  const uncertain = "Account creation could not be confirmed. Try signing in before submitting again.";
+  try {
+    const { customer } = await customerAuthRequest("register", request, signal);
+    if (!customer || !text(customer.id) || text(customer.email)?.toLowerCase() !== request.email.toLowerCase() ||
+        text(customer.phone)?.replace(/^\+91/, "") !== request.phone.replace(/^\+91/, "")) {
+      throw new Error(uncertain);
+    }
+    // Registration issues a token, but the existing flow requires a separate sign-in.
+    return { customerId: customer.id };
+  } catch (err) {
+    signal?.throwIfAborted();
+    if (err instanceof TypeError || (err instanceof ApiError && (/ERR_NGROK_/.test(err.message) || [502, 503, 504].includes(err.status)))) {
+      throw new Error("Unable to connect to the server. Try signing in before submitting again.");
+    }
+    throw new Error(err instanceof ApiError ? registrationErrors[err.status] ?? uncertain : uncertain);
+  }
+}
+
+const loginErrors: Record<number, string> = {
+  400: "Check your email and password and try again.",
+  401: "Invalid email or password. Please try again.",
+  403: "Access denied. Please contact support.",
+  404: "Sign-in is currently unavailable. Please try again later.",
+  429: "Too many sign-in attempts. Please wait before trying again.",
+  500: "The server could not complete sign-in. Please try again later.",
+  502: connectionError, 503: connectionError, 504: connectionError,
+};
+
+export async function customerLogin({ email, password }: CustomerLoginRequest, signal?: AbortSignal) {
+  const address = email.trim();
+  const invalid = "Unable to verify your customer account. Please sign in again.";
+  try {
+    const { token, customer } = await customerAuthRequest("login", { email: address, password }, signal);
+    if (!text(token) || !token || !customer || !text(customer.id) ||
+        text(customer.email)?.toLowerCase() !== address.toLowerCase()) throw new Error(invalid);
+
+    // Verify the new bearer with the customer-only endpoint before committing it to storage.
+    const profile = await getCustomerProfile(signal, token);
+    if (!profile || profile.id !== customer.id || !text(profile.name) || !text(profile.phone) ||
+        text(profile.email)?.toLowerCase() !== address.toLowerCase()) throw new Error(invalid);
+
+    const { id, name, phone, email: verifiedEmail } = profile;
+    const session: Session = { role: "customer", userId: id, name, phone, email: verifiedEmail };
+    return { session, token, profile };
+  } catch (err) {
+    signal?.throwIfAborted();
+    if (err instanceof TypeError || (err instanceof ApiError && /ERR_NGROK_/.test(err.message))) {
+      throw new Error(connectionError);
+    }
+    throw new Error(err instanceof ApiError ? loginErrors[err.status] ?? invalid : invalid);
+  }
 }
 
 export interface CustomerProfile {
@@ -47,9 +112,9 @@ export interface BillingBooking extends CustomerBookingRecord {
   customerName: string | null;
 }
 
-function customerRequest<T>(path: string, signal?: AbortSignal, body?: object, verb = body ? "PUT" : "GET") {
-  const token = getAuthToken();
-  const publicRoute = path === "/bikes" || /^\/bikes\/[^/]+\/availability$/.test(path) || path === "/bookings/estimate";
+function customerRequest<T>(path: string, signal?: AbortSignal, body?: object, verb = body ? "PUT" : "GET", anonymous = false) {
+  const token = anonymous ? null : getAuthToken();
+  const publicRoute = (verb === "GET" && /^\/bikes(?:\/[^/]+(?:\/availability)?)?$/.test(path)) || path === "/bookings/estimate";
   if (!token && !publicRoute) throw new ApiError(401, "Sign in to access your account.");
   return apiFetch<T>("/customer" + path, {
     method: verb,
@@ -58,8 +123,10 @@ function customerRequest<T>(path: string, signal?: AbortSignal, body?: object, v
   }, { ...customerConnection, token: token ?? undefined });
 }
 
-export const getCustomerProfile = (signal?: AbortSignal) =>
-  customerRequest<CustomerProfile>("/profile", signal);
+export const getCustomerProfile = (signal?: AbortSignal, pendingToken?: string) =>
+  pendingToken ? apiFetch<CustomerProfile>("/customer/profile", {
+    method: "GET", signal, cache: "no-store", redirect: "error",
+  }, { ...customerConnection, token: pendingToken }) : customerRequest<CustomerProfile>("/profile", signal);
 
 export const updateCustomerProfile = (payload: Pick<CustomerProfile, "name" | "phone" | "area">, signal?: AbortSignal) =>
   customerRequest<CustomerProfile>("/profile", signal, payload);
@@ -177,10 +244,13 @@ export async function getCustomerPaymentById(paymentId: string, signal?: AbortSi
   return details;
 }
 
-// Restrict customer reports to failed attempts. Settlement belongs to the server.
-export interface UpdateCustomerPaymentStatusRequest {
-  status: "Failed";
+// CustomerPaymentService.AllowedStatuses is broader than customer write permissions.
+export type CustomerPaymentStatus = "Pending" | "Paid" | "Failed" | "Refunded";
+export interface UpdatePaymentStatusRequest {
+  status: Extract<CustomerPaymentStatus, "Failed">;
 }
+export type UpdateCustomerPaymentStatusRequest = UpdatePaymentStatusRequest;
+const pendingUpdates = new Set<string>();
 
 const patchFallback: Record<number, string> = {
   400: "The backend rejected the payment status.",
@@ -212,29 +282,37 @@ export async function updateCustomerPaymentStatus(
     throw new ApiError(400, "This payment status cannot be changed from the app.");
   }
   const token = getAuthToken();
+  if (pendingUpdates.has(paymentId)) throw new ApiError(409, "This payment is already being updated.");
+  signal?.throwIfAborted();
+  pendingUpdates.add(paymentId);
   const body: UpdateCustomerPaymentStatusRequest = { status };
   let result: unknown;
   try {
     result = await customerRequest<unknown>(
-      `/payments/${encodeURIComponent(paymentId)}/status`, signal, body, "PATCH");
+      `/payments/${encodeURIComponent(paymentId)}/status`, signal ?? AbortSignal.timeout(20000), body, "PATCH");
   } catch (error) {
     if (error instanceof ApiError && genericError(error.message)) {
       throw new ApiError(error.status, patchFallback[error.status] ?? error.message);
     }
-    if (error instanceof DOMException && error.name === "AbortError") {
+    if (error instanceof DOMException && ["TimeoutError", "AbortError"].includes(error.name)) {
       throw new Error("The request timed out. The update outcome is unknown. Refresh the payment before you retry.");
     }
     if (error instanceof TypeError) throw new Error("Could not connect to the payment API.");
     throw error;
+  } finally {
+    pendingUpdates.delete(paymentId);
   }
   if (token !== getAuthToken()) throw new ApiError(401, "Session changed.");
   if (typeof result === "string") {
     if (result.includes("ERR_NGROK_3200")) throw new Error("The payment API tunnel is offline (ERR_NGROK_3200).");
-    if (/^\s*</.test(result)) throw new Error("Unexpected payment status response.");
+    if (/^\s*[<{\[]/.test(result)) throw new Error("Unexpected payment status response.");
     return null;
   }
   if (result == null) return null;
   const updated = parsePaymentDetails(result, paymentId);
+  if (!updated.bookingId || !updated.customer || updated.amount == null || !updated.date || !updated.type) {
+    throw new Error("Incomplete payment status response. Refresh payment details.");
+  }
   if (updated.status !== status) throw new Error("The backend returned a different payment status. Refresh the payment details.");
   return updated;
 }
@@ -268,24 +346,48 @@ const bookingErrors: Record<number, string> = {
   500: "Booking service error.", 502: "Booking service unavailable.", 503: "Booking service unavailable.",
 };
 
-export async function getCustomerBookingById(bookingId: string, signal?: AbortSignal): Promise<CustomerBookingDetails> {
+function mapBookingDetails(value: unknown, id: string, customerId: string): CustomerBookingDetails {
+  const raw = asRecord(value);
+  const row = parseBooking(raw);
+  if (!raw || raw.error || raw.success === false || raw.ok === false || !row ||
+      row.id !== id || !row.customerId || !row.status) {
+    throw new Error("Invalid booking details. Please retry.");
+  }
+  if (!customerId || row.customerId !== customerId) throw new ApiError(403, bookingErrors[403]);
+  return {
+    ...row, customerId, customerName: text(raw.customerName), otp: null,
+    amount: amount(metric(row.amount)), deposit: amount(metric(row.deposit)),
+    driverCharge: amount(metric(row.driverCharge)),
+  };
+}
+
+function requireBookingId(bookingId: string) {
   const id = text(bookingId);
-  if (!id || /^(?:null$|undefined$|history$|\.{1,2}$|PAY-|CUS-|DP-|TSK-|BIKE-)|[\\/\x00-\x1f]/i.test(id)) {
+  if (!id || /^(?:null$|undefined$|history$|estimate$|\d+$|\.{1,2}$|PAY-|CUS-|C-|DP-|R-|TSK-|BIKE-|EV-|E-)|[\\/\x00-\x1f\x7f]/i.test(id)) {
     throw new ApiError(400, bookingErrors[400]);
   }
+  return id;
+}
+
+export async function getCustomerBookingById(
+  bookingId: string, signal?: AbortSignal, customerId?: string,
+): Promise<CustomerBookingDetails> {
+  const id = requireBookingId(bookingId);
   const token = getAuthToken();
+  const timeout = AbortSignal.timeout(20000);
+  const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  request.throwIfAborted();
   try {
-    const raw = asRecord(await customerRequest<unknown>("/bookings/" + encodeURIComponent(id), signal));
+    const owner = customerId ?? (await getCustomerProfile(request)).id;
+    if (!owner || token !== getAuthToken()) throw new ApiError(401, bookingErrors[401]);
+    const raw = await customerRequest<unknown>("/bookings/" + encodeURIComponent(id), request);
+    request.throwIfAborted();
     if (token !== getAuthToken()) throw new ApiError(401, bookingErrors[401]);
-    const row = parseBooking(raw);
-    if (!raw || !row || row.id !== id || !row.customerId) throw new Error("Booking details are unavailable.");
-    return {
-      ...row, customerId: row.customerId, customerName: text(raw.customerName), otp: null,
-      amount: amount(raw.amount), deposit: amount(raw.deposit), driverCharge: amount(raw.driverCharge),
-      bikeImage: row.bikeImage ? imageUrl(row.bikeImage) || null : null,
-    };
+    return mapBookingDetails(raw, id, owner);
   } catch (err) {
-    if (err instanceof ApiError && genericError(err.message)) throw new ApiError(err.status, bookingErrors[err.status] ?? err.message);
+    signal?.throwIfAborted();
+    if (timeout.aborted) throw new Error("Booking details timed out. Please retry.");
+    if (err instanceof ApiError) throw new ApiError(err.status, bookingErrors[err.status] ?? "Unexpected booking service response.");
     if (err instanceof TypeError) throw new Error("Could not reach the booking service. Check your connection, CORS or API tunnel.");
     throw err;
   }
@@ -313,11 +415,85 @@ async function fetchBookingRecords(path: "/bookings" | "/bookings/history", cust
   return [...records.values()];
 }
 
-export async function cancelCustomerBooking(booking: BillingBooking, signal: AbortSignal) {
-  const raw = await customerRequest<unknown>("/bookings/" + encodeURIComponent(booking.id) + "/cancel", signal, undefined, "PATCH");
-  const row = parseBooking(raw);
-  if (!row || row.customerId !== booking.customerId || row.id !== booking.id || row.status !== "Cancelled")
-    throw new Error("Cancellation could not be confirmed. Check your refreshed bookings.");
+const cancellations = new Set<string>();
+const cancellationErrors: Record<number, string> = {
+  ...bookingErrors, 400: "Invalid cancellation request.", 403: "Cancellation access denied.",
+  409: "Booking changed or already cancelled. Refresh your bookings.",
+  422: "Cancellation is not permitted for this booking.",
+};
+
+export function canCancelBooking(booking: CustomerBookingRecord, customerId: string) {
+  // Only pre-handover bookings. Cancellation releases the bike without a return inspection.
+  return !!customerId && booking.customerId === customerId && booking.status === "Upcoming" &&
+    !!text(booking.id);
+}
+
+export type CancelledBooking = CustomerBookingDetails & { status: "Cancelled" };
+
+function confirmedCancellation(row: CustomerBookingDetails): CancelledBooking {
+  if (row.status !== "Cancelled") throw new Error("Cancellation not confirmed. Review the latest booking status.");
+  return { ...row, status: row.status };
+}
+
+export async function cancelCustomerBooking(
+  bookingId: string, signal?: AbortSignal, reviewed?: CustomerBookingRecord,
+): Promise<CancelledBooking> {
+  const id = requireBookingId(bookingId);
+  if (cancellations.has(id)) throw new ApiError(409, "Cancellation already in progress.");
+  const token = getAuthToken();
+  if (!token) throw new ApiError(401, bookingErrors[401]);
+  const checkSession = () => {
+    signal?.throwIfAborted();
+    if (token !== getAuthToken()) throw new ApiError(401, bookingErrors[401]);
+  };
+  checkSession();
+  cancellations.add(id);
+  try {
+    const timeout = AbortSignal.timeout(20000);
+    const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const profile = await getCustomerProfile(request);
+    checkSession();
+    if (!text(profile?.id) || (reviewed && !canCancelBooking(reviewed, profile.id))) {
+      throw new ApiError(403, cancellationErrors[403]);
+    }
+    const current = await getCustomerBookingById(id, request, profile.id);
+    checkSession();
+    if (!canCancelBooking(current, profile.id)) {
+      throw new ApiError(409, current.status === "Cancelled" ? "Booking already cancelled." : cancellationErrors[422]);
+    }
+    if (reviewed && (["id", "bikeId", "start", "end", "plan", "amount", "deposit", "paymentStatus", "driverId"] as const)
+      .some(key => current[key] !== reviewed[key])) {
+      throw new ApiError(409, "Booking details changed. Review them before cancelling.");
+    }
+    let response: unknown;
+    try {
+      response = await customerRequest<unknown>("/bookings/" + encodeURIComponent(id) + "/cancel", request, undefined, "PATCH");
+    } catch (err) {
+      checkSession();
+      if (err instanceof ApiError && err.status < 500 && err.status !== 408) throw err;
+      // A dropped connection may follow a committed write. Retry only the read.
+      const latest = await getCustomerBookingById(id, signal, profile.id);
+      if (latest.status === "Cancelled") return confirmedCancellation(latest);
+      throw err;
+    }
+    checkSession();
+    if (response != null && typeof response !== "string") {
+      return confirmedCancellation(mapBookingDetails(response, id, profile.id));
+    }
+    // Empty and text acknowledgements contain no trustworthy booking status.
+    return confirmedCancellation(await getCustomerBookingById(id, signal, profile.id));
+  } catch (err) {
+    checkSession();
+    if (err instanceof ApiError) {
+      if (err.status === 409) throw err;
+      throw new ApiError(err.status, cancellationErrors[err.status] ?? "Unexpected cancellation response.");
+    }
+    if (err instanceof DOMException && err.name === "TimeoutError") throw new Error("Cancellation timed out. Check the booking before trying again.");
+    if (err instanceof TypeError) throw new Error("Cannot reach the booking service. Check your connection.");
+    throw err;
+  } finally {
+    cancellations.delete(id);
+  }
 }
 
 export async function verifiedCustomerProfile(userId: string, signal: AbortSignal) {
@@ -346,7 +522,7 @@ export async function loadCustomerBilling(userId: string, signal: AbortSignal, o
 }
 
 function parsePayment(row: CustomerPayment): CustomerPayment {
-  if (!text(row?.id) || !text(row.customer) || !text(row.bookingId)) {
+  if (!validPaymentId(row?.id) || !text(row.customer) || !text(row.bookingId)) {
     throw new Error("Incomplete payment response. Check payment history.");
   }
   return {
@@ -453,7 +629,7 @@ function parseBooking(value: unknown): CustomerBookingRecord | null {
     customerId: asText(row.customerId),
     bikeId: asText(row.bikeId),
     bikeName: asText(row.bikeName),
-    bikeImage: asText(row.bikeImage),
+    bikeImage: imageUrl(asText(row.bikeImage) ?? "", asText(row.bikeName)) || null,
     start: asDate(row.start),
     end: asDate(row.end),
     plan: asText(row.plan),
@@ -559,7 +735,7 @@ export async function createCustomerPayment(
   }, "POST");
   const payment = parsePayment(result);
   if (payment.bookingId !== bookingId || payment.type !== type || payment.method !== method ||
-      payment.status == null || payment.amount == null) {
+      payment.status !== status || payment.amount == null) {
     throw new Error("Could not confirm the payment record. Check payment history.");
   }
   return payment;
@@ -570,7 +746,6 @@ export interface CustomerDriver {
   dailyCharge: number | null;
   id: string;
   name: string;
-  phone: string | null;
   zone: string | null;
   vehicle: string | null;
   employmentType: string | null;
@@ -580,6 +755,12 @@ export interface CustomerDriver {
 }
 
 export type CustomerDriverDetails = CustomerDriver;
+
+// Driver IDs include both DP- and R- records. Do not accept other resource IDs.
+function validDriverId(id: string | null): id is string {
+  return !!id && id === id.trim() &&
+    !/^(?:null$|undefined$|\.{1,2}$|\d+$|BK-|CUS-|C-|TSK-|PAY-|BIKE-)|[\\/\x00-\x1f\x7f]/i.test(id);
+}
 
 export function driverAvailable(driver: CustomerDriver) {
   return driver.status === "Online" && driver.isAvailable === true;
@@ -591,13 +772,13 @@ function mapDriverDetails(value: unknown): CustomerDriverDetails {
   const id = text(row.id);
   const name = text(row.name);
   const status = text(row.status);
-  if (!id || !name || !status || typeof row.isAvailable !== "boolean") throw new Error("Driver details are unavailable.");
-  const phone = text(row.phone);
+  if (!validDriverId(id) || !name || !status || typeof row.isAvailable !== "boolean" ||
+      row.error || row.success === false || row.ok === false) throw new Error("Driver details are unavailable.");
+  // The anonymous DTO includes phone. No customer contact permission is supplied.
   const charge = amount(row.dailyCharge);
   return {
     id, name, status, isAvailable: row.isAvailable, vehicle: text(row.vehicle), zone: text(row.zone),
     employmentType: text(row.employmentType), dailyCharge: charge != null && charge >= 0 ? charge : null,
-    phone: phone && /^\+?[\d -]{8,20}$/.test(phone) ? phone : null,
     rating: typeof row.rating === "number" && row.rating >= 0 && row.rating <= 5 ? row.rating : null,
   };
 }
@@ -608,28 +789,36 @@ const driverErrors: Record<number, string> = {
   500: "Driver service error.", 502: "Driver service unavailable.", 503: "Driver service unavailable.",
 };
 
-export async function getCustomerDriverById(driverId: string, signal?: AbortSignal): Promise<CustomerDriverDetails> {
-  const id = text(driverId);
-  if (!id || /^(?:null$|undefined$|\.{1,2}$|BK-|CUS-|TSK-)|[\\/\x00-\x1f]/i.test(id)) {
-    throw new ApiError(400, driverErrors[400]);
-  }
+async function requestDrivers(path: string, signal?: AbortSignal): Promise<unknown> {
   const token = getAuthToken();
+  const timeout = AbortSignal.timeout(15000);
+  const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  request.throwIfAborted();
   try {
-    const result = await customerRequest<unknown>("/drivers/" + encodeURIComponent(id), signal);
+    const result = await customerRequest<unknown>(path, request);
+    request.throwIfAborted();
     if (token !== getAuthToken()) throw new ApiError(401, driverErrors[401]);
-    const driver = mapDriverDetails(result);
-    if (driver.id !== id) throw new Error("The returned driver does not match the selection.");
-    return driver;
+    return result;
   } catch (err) {
-    if (err instanceof ApiError && genericError(err.message)) throw new ApiError(err.status, driverErrors[err.status] ?? err.message);
+    signal?.throwIfAborted();
+    if (timeout.aborted) throw new Error("Driver request timed out. Please retry.");
+    if (err instanceof ApiError) throw new ApiError(err.status, driverErrors[err.status] ?? "Unexpected driver service response.");
     if (err instanceof TypeError) throw new Error("Could not reach the driver service. Check your connection, CORS or the API tunnel.");
     throw err;
   }
 }
 
+export async function getCustomerDriverById(driverId: string, signal?: AbortSignal): Promise<CustomerDriverDetails> {
+  const id = text(driverId);
+  if (!validDriverId(id)) throw new ApiError(400, driverErrors[400]);
+  const driver = mapDriverDetails(await requestDrivers("/drivers/" + encodeURIComponent(id), signal));
+  if (driver.id !== id) throw new Error("The returned driver does not match the selection.");
+  return driver;
+}
+
 export async function getCustomerDrivers(availableOnly = true, signal?: AbortSignal): Promise<CustomerDriver[]> {
   const query = new URLSearchParams({ availableOnly: String(availableOnly) });
-  const rows = await customerRequest<CustomerDriver[]>("/drivers?" + query, signal);
+  const rows = await requestDrivers("/drivers?" + query, signal);
   if (!Array.isArray(rows)) throw new Error("Invalid driver list. Please retry.");
   const seen = new Set<string>();
   const drivers: CustomerDriver[] = [];
@@ -682,33 +871,114 @@ export function canRentBike(bike: CustomerBike) {
   return bike.status === "Available" && bike.daily != null && !!bike.hubId;
 }
 
-export async function getCustomerBikes(signal?: AbortSignal): Promise<CustomerBike[]> {
-  const rows = await customerRequest<unknown>("/bikes", signal);
+export async function getCustomerBikes(signal?: AbortSignal, anonymous = false): Promise<CustomerBike[]> {
+  const rows = await customerRequest<unknown>("/bikes", signal, undefined, "GET", anonymous);
   if (!Array.isArray(rows)) throw new Error("Invalid bike catalogue. Please retry.");
   const seen = new Set<string>();
   return rows.map(value => {
-    const row = asRecord(value);
-    const id = text(row?.id);
-    const name = text(row?.name);
-    if (!row || !id || !name || seen.has(id)) throw new Error("Missing or duplicate bike information. Refresh the fleet.");
-    seen.add(id);
-    const image = text(row.image) ?? "";
-    return {
-      id, name, brand: text(row.brand) ?? "", model: text(row.model) ?? "",
-      category: text(row.category) ?? "", regNo: text(row.regNo) ?? "",
-      battery: metric(row.battery, 100), health: metric(row.health, 100), range: metric(row.range),
-      hourly: amount(metric(row.hourly)), daily: amount(metric(row.daily)),
-      weekly: amount(metric(row.weekly)), monthly: amount(metric(row.monthly)), deposit: amount(metric(row.deposit)),
-      area: text(row.area) ?? "", hubId: text(row.hubId) ?? "", status: text(row.status) ?? "Unavailable",
-      chargingTime: text(row.chargingTime) ?? "", topSpeed: metric(row.topSpeed), load: text(row.load) ?? "",
-      rating: metric(row.reviews) ? metric(row.rating, 5) : null, reviews: metric(row.reviews), color: text(row.color) ?? "", year: metric(row.year),
-      image: /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(image) ? image
-        : /^(?:https?:\/\/|\/?(?:images|uploads)\/)/i.test(image) ? imageUrl(image) : "",
-      lat: row.status === "Available" && typeof row.lat === "number" && Math.abs(row.lat) <= 90 ? row.lat : null,
-      lng: row.status === "Available" && typeof row.lng === "number" && Math.abs(row.lng) <= 180 ? row.lng : null,
-      features: Array.isArray(row.features) ? [...new Set(row.features.flatMap(f => text(f) ? [text(f)!] : []))] : [],
-    };
+    const bike = mapCustomerBike(value);
+    if (seen.has(bike.id)) throw new Error("Duplicate bike information. Refresh the fleet.");
+    seen.add(bike.id);
+    return bike;
   });
+}
+
+export type CustomerBikeDetails = CustomerBike & { lat: null; lng: null };
+
+function requireBikeId(bikeId: string) {
+  const id = text(bikeId);
+  if (!id || /^(?:null$|undefined$|\.{1,2}$|\d+$|BK-|PAY-|CUS-|C-|HUB-|H-|DP-|TSK-|R-)|[\\/\s\x00-\x1f\x7f]/i.test(id)) {
+    throw new ApiError(400, "Invalid bike ID.");
+  }
+  return id;
+}
+
+const bikeErrors: Record<number, string> = {
+  400: "Invalid bike ID.", 401: "Sign in again to view this bike.", 403: "Bike access denied.",
+  404: "Bike not found.", 409: "This bike is no longer available.", 429: "Too many requests. Try again later.",
+  500: "Bike service error.", 502: "Bike service unavailable.", 503: "Bike service unavailable.",
+};
+
+async function readBike(bikeId: string, availability: boolean, signal?: AbortSignal, anonymous = false) {
+  const id = requireBikeId(bikeId);
+  const token = anonymous ? null : getAuthToken();
+  const timeout = AbortSignal.timeout(15000);
+  const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  request.throwIfAborted();
+  try {
+    const path = "/bikes/" + encodeURIComponent(id) + (availability ? "/availability" : "");
+    const raw = await customerRequest<unknown>(path, request, undefined, "GET", anonymous);
+    request.throwIfAborted();
+    if (!anonymous && token !== getAuthToken()) throw new ApiError(401, bikeErrors[401]);
+    return raw;
+  } catch (err) {
+    signal?.throwIfAborted();
+    if (timeout.aborted) throw new Error("Bike request timed out. Please retry.");
+    if (err instanceof ApiError) throw new ApiError(err.status, bikeErrors[err.status] ?? "Unexpected bike service response.");
+    if (err instanceof TypeError) throw new Error("Cannot reach the bike service. Check your connection and API tunnel.");
+    throw err;
+  }
+}
+
+export async function getCustomerBikeById(bikeId: string, signal?: AbortSignal, anonymous = false): Promise<CustomerBikeDetails> {
+  const id = requireBikeId(bikeId);
+  const bike = mapCustomerBike(await readBike(id, false, signal, anonymous));
+  if (bike.id !== id) throw new Error("Bike details do not match the selected bike.");
+  return { ...bike, lat: null, lng: null };
+}
+
+// CustomerBikesController returns BikeAvailabilityDto. No dates or reservation token.
+export interface CustomerBikeAvailability {
+  bikeId: string;
+  bikeName: string;
+  status: string;
+  isAvailable: boolean;
+  battery: number | null;
+  range: number | null;
+  area: string;
+  hubId: string;
+}
+
+export async function getCustomerBikeAvailability(
+  bikeId: string, signal?: AbortSignal, anonymous = false,
+): Promise<CustomerBikeAvailability> {
+  const id = requireBikeId(bikeId);
+  const row = asRecord(await readBike(id, true, signal, anonymous));
+  const status = text(row?.status);
+  const bikeName = text(row?.bikeName);
+  if (!row || row.bikeId !== id || !bikeName || !status || typeof row.isAvailable !== "boolean" ||
+      row.error || row.success === false || row.ok === false || (row.isAvailable && status !== "Available")) {
+    throw new Error("Bike availability could not be verified.");
+  }
+  return {
+    bikeId: id, bikeName, status, isAvailable: row.isAvailable,
+    battery: metric(row.battery, 100), range: metric(row.range),
+    area: text(row.area) ?? "", hubId: text(row.hubId) ?? "",
+  };
+}
+
+function mapCustomerBike(value: unknown): CustomerBike {
+  const row = asRecord(value);
+  const id = text(row?.id);
+  const name = text(row?.name);
+  if (!row || !id || !name || row.error || row.ok === false || row.success === false)
+    throw new Error("Missing bike information. Refresh the fleet.");
+  requireBikeId(id);
+  const image = text(row.image) ?? "";
+  return {
+    id, name, brand: text(row.brand) ?? "", model: text(row.model) ?? "",
+    category: text(row.category) ?? "", regNo: text(row.regNo) ?? "",
+    battery: metric(row.battery, 100), health: metric(row.health, 100), range: metric(row.range),
+    hourly: amount(metric(row.hourly)), daily: amount(metric(row.daily)),
+    weekly: amount(metric(row.weekly)), monthly: amount(metric(row.monthly)), deposit: amount(metric(row.deposit)),
+    area: text(row.area) ?? "", hubId: text(row.hubId) ?? "", status: text(row.status) ?? "Unavailable",
+    chargingTime: text(row.chargingTime) ?? "", topSpeed: metric(row.topSpeed), load: text(row.load) ?? "",
+    rating: metric(row.reviews) ? metric(row.rating, 5) : null, reviews: metric(row.reviews), color: text(row.color) ?? "", year: metric(row.year),
+    image: /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(image) ? image : imageUrl(image, name),
+    lat: row.status === "Available" && typeof row.lat === "number" && Math.abs(row.lat) <= 90 ? row.lat : null,
+    lng: row.status === "Available" && typeof row.lng === "number" && Math.abs(row.lng) <= 180 ? row.lng : null,
+    features: Array.isArray(row.features) ? [...new Set(row.features.flatMap(f => text(f) ? [text(f)!] : []))] : [],
+  };
 }
 
 export interface BookingEstimateRequest {
@@ -736,16 +1006,14 @@ export interface BookingEstimateResponse {
   totalPayable: number;
 }
 
-export async function estimateCustomerBooking(input: BookingEstimateRequest, signal?: AbortSignal) {
+export async function estimateCustomerBooking(input: BookingEstimateRequest, signal?: AbortSignal, anonymous = false) {
   if (input.pickupDate < new Date().toISOString().slice(0, 10)) throw new Error("Pickup cannot be in the past.");
   if (!date(input.pickupDate) || !date(input.returnDate) || input.returnDate <= input.pickupDate)
     throw new Error("Return date must be after pickup.");
-  if (input.withDriver !== Boolean(text(input.driverId))) throw new Error("Check driver selection.");
-  const availability = await customerRequest<{ bikeId: string; isAvailable: boolean }>(
-    "/bikes/" + encodeURIComponent(input.bikeId) + "/availability", signal);
-  if (availability?.bikeId !== input.bikeId || availability.isAvailable !== true)
-    throw new Error("Bike unavailable. Select another bike or retry.");
-  const estimate = await customerRequest<BookingEstimateResponse>("/bookings/estimate", signal, input, "POST");
+  if (input.withDriver ? !validDriverId(input.driverId) : input.driverId != null) throw new Error("Check driver selection.");
+  const availability = await getCustomerBikeAvailability(input.bikeId, signal, anonymous);
+  if (!availability.isAvailable) throw new ApiError(409, "This bike is currently unavailable. Please select another bike.");
+  const estimate = await customerRequest<BookingEstimateResponse>("/bookings/estimate", signal, input, "POST", anonymous);
   if (estimate?.bikeId !== input.bikeId || !text(estimate.bikeName) || !Number.isInteger(estimate.days) ||
       estimate.days !== (Date.parse(input.returnDate) - Date.parse(input.pickupDate)) / 86400000 || [estimate.bikeRentalAmount, estimate.gstAmount, estimate.deliveryFee, estimate.driverCharge,
         estimate.totalRentalAmount, estimate.discountAmount, estimate.depositAmount, estimate.totalPayable].some(v => amount(v) == null || v < 0)) {
@@ -808,12 +1076,12 @@ export class BookingOutcomeUnknown extends Error {}
 export async function createCustomerBooking(input: CreateCustomerBookingRequest, customerId: string, signal: AbortSignal) {
   const { bikeId, pickupDate, returnDate, fulfilment, withDriver, driverId, driverEmploymentType,
     pickupLocation, hubId, paymentMethod, promoCode } = input;
-  if (!text(bikeId) || !text(hubId)) throw new Error("Choose an available bike and hub.");
+  if (requireBikeId(bikeId) !== bikeId || !text(hubId)) throw new Error("Choose an available bike and hub.");
   if (!date(pickupDate) || !date(returnDate) || pickupDate < new Date().toISOString().slice(0, 10) || returnDate <= pickupDate)
     throw new Error("Check the pickup and return dates.");
   if (fulfilment !== "Hub pickup" && fulfilment !== "Doorstep delivery") throw new Error("Choose a handover method.");
   if (fulfilment === "Doorstep delivery" && !text(pickupLocation)) throw new Error("Enter a delivery address.");
-  if (withDriver !== Boolean(text(driverId))) throw new Error("Check the selected driver.");
+  if (withDriver ? !validDriverId(driverId) : driverId != null) throw new Error("Check the selected driver.");
   if (!rentalMethods.some(m => m === paymentMethod)) throw new Error("Choose a payment method.");
 
   const token = getAuthToken();

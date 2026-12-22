@@ -2,6 +2,9 @@ import { DriverBooking } from "./DriverBooking";
 import { ApiError } from "../services/adminApi";
 import {
   canRentBike,
+  getCustomerBikeById,
+  getCustomerBikeAvailability,
+  type CustomerBikeAvailability,
   getCustomerBikes,
   type CustomerBike as Bike,
 } from "../services/customerApi";
@@ -14,9 +17,10 @@ import {
   useDrivers,
 } from "../context/CustomerDrivers";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   RefreshCcw,
+  Loader2,
   ArrowRight,
   BatteryCharging,
   Bike as BikeIcon,
@@ -38,6 +42,104 @@ import { Modal, StatusBadge } from "./ui";
 
 export const measure = (value: number | null, unit: string) =>
   value == null ? "Unavailable" : value + unit;
+
+export const batteryColor = (value: number | null) =>
+  value == null ? "var(--muted)" : value >= 70 ? "var(--green)" : value >= 30 ? "#d97706" : "var(--red)";
+
+type BikeRead = { key: string; bike?: Bike; error?: string; status?: number };
+type AvailabilityRead = { bike: Bike; revision: number; data?: CustomerBikeAvailability; error?: string };
+
+function useBikeAvailability(bike: Bike | undefined, automatic: boolean) {
+  const { session, logout, toast } = useApp();
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<AvailabilityRead>();
+  const enabled = !!bike && (automatic || revision > 0);
+  const current = result?.bike === bike && result?.revision === revision ? result : undefined;
+  const checking = enabled && !current;
+  const anonymous = session?.role !== "customer";
+  useEffect(() => {
+    setResult(undefined);
+    if (!enabled || !bike) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    queueMicrotask(async () => {
+      if (signal.aborted) return;
+      try {
+        const data = await getCustomerBikeAvailability(bike.id, signal, anonymous);
+        if (!signal.aborted) setResult({ bike, revision, data });
+      } catch (err) {
+        if (signal.aborted) return;
+        if (err instanceof ApiError && err.status === 401 && !anonymous) logout();
+        const error = err instanceof Error ? err.message : "Unable to check bike availability.";
+        setResult({ bike, revision, error });
+        toast("warning", "Could not check availability", error);
+      }
+    });
+    return () => controller.abort();
+  }, [bike, enabled, revision, anonymous, session?.userId, logout, toast]);
+
+  const availability = current?.data;
+  const checkedBike = useMemo(() => bike && availability ? {
+    ...bike, name: availability.bikeName, status: availability.status,
+    battery: availability.battery, range: availability.range,
+    area: availability.area, hubId: availability.hubId,
+  } : bike, [bike, availability]);
+  const displayStatus = checking ? "Checking" : current?.error ? "Unknown" :
+    availability?.status === "Available" && !availability.isAvailable ? "Unavailable" : checkedBike?.status;
+  return {
+    bike: checkedBike, availability, checking, displayStatus, error: current?.error,
+    available: !!checkedBike && !!availability?.isAvailable && canRentBike(checkedBike),
+    check: () => { if (bike && !checking) setRevision(n => n + 1); },
+  };
+}
+
+export function useBikeDetails(id?: string | null, mode: "details" | "booking" | "rental" = "details") {
+  const { session, logout, toast } = useApp();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
+  const [result, setResult] = useState<BikeRead>();
+  const anonymous = session?.role !== "customer";
+  const key = JSON.stringify([id, mode, session?.userId, anonymous, revision]);
+  useEffect(() => {
+    setResult(undefined);
+    if (!id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    if (mode !== "booking") window.addEventListener("customer-fleet-changed", refresh);
+    queueMicrotask(async () => {
+      if (signal.aborted) return;
+      try {
+        const bike = await getCustomerBikeById(id, signal, anonymous);
+        if (!signal.aborted) setResult({ key, bike });
+      } catch (err) {
+        if (signal.aborted) return;
+        const status = err instanceof ApiError ? err.status : undefined;
+        if (status === 401 && !anonymous) logout();
+        const error = err instanceof Error ? err.message : "Unable to load bike details.";
+        setResult({ key, error, status });
+        toast("warning", "Bike details unavailable", error);
+      }
+    });
+    return () => {
+      controller.abort();
+      window.removeEventListener("customer-fleet-changed", refresh);
+    };
+  }, [id, key, mode, anonymous, refresh, logout, toast]);
+  const current = result?.key === key ? result : undefined;
+  const check = useBikeAvailability(current?.bike, true);
+  return { ...check, error: current?.error ?? check.error, status: current?.status,
+    loading: !!id && !current, refresh };
+
+}
+
+export function BikeReadNotice({ details }: { details: ReturnType<typeof useBikeDetails> }) {
+  if (details.loading) return <p role="status"><Loader2 size={16} className="spin"/> Loading bike details...</p>;
+  if (details.checking) return <p role="status"><Loader2 size={16} className="spin"/> Checking bike availability...</p>;
+  return <div className="form-error boxed" role="alert">
+    {details.error ?? "This bike is currently unavailable. Please select another bike."}{" "}
+    <button type="button" className="btn btn-ghost btn-sm" onClick={details.bike ? details.check : details.refresh}>Retry</button>
+  </div>;
+}
 
 export function BikeImage({
   src,
@@ -79,7 +181,7 @@ export function BikeImage({
 }
 
 export function BikeCard({
-  bike,
+  bike: listedBike,
   fleet,
   compareActive,
   onCompare,
@@ -96,7 +198,9 @@ export function BikeCard({
   const { session, toast } = useApp();
   const navigate = useNavigate();
   const [bookingOpen, setBookingOpen] = useState(false);
-  const available = canRentBike(bike);
+  const check = useBikeAvailability(listedBike, false);
+  const bike = check.bike ?? listedBike;
+  const available = !check.checking && !check.error && (check.availability ? check.available : canRentBike(bike));
 
   const rent = () => {
     if (!available) return;
@@ -141,7 +245,7 @@ export function BikeCard({
             <BikeImage src={bike.image} alt={`${bike.name} electric scooter`} />
           </Link>
           <div className="bike-media-top">
-            <StatusBadge status={bike.status} />
+            <StatusBadge status={check.displayStatus ?? "Unknown"} />
             {bike.rating != null && (
               <span className="rating-chip">
                 <Star size={12} fill="currentColor" /> {bike.rating}
@@ -181,6 +285,10 @@ export function BikeCard({
           <small className="muted tiny">
             {bike.id} {bike.hubId && " | Hub " + bike.hubId}
           </small>
+          <button type="button" className="link-btn" disabled={check.checking} onClick={check.check}>
+            {check.checking ? <><Loader2 size={12} className="spin"/> Checking bike availability...</> :
+              check.error ? "Retry" : check.availability ? "Check Again" : "Check Availability"}
+          </button>
           <div className="bike-titleline">
             <h3>
               <Link to={`/bikes/${encodeURIComponent(bike.id)}`}>
@@ -204,7 +312,7 @@ export function BikeCard({
             <span>Battery</span>
             <div className="mini-track">
               <i
-                style={{ width: bike.battery == null ? 0 : bike.battery + "%" }}
+                style={{ width: bike.battery == null ? 0 : bike.battery + "%", background: batteryColor(bike.battery) }}
               />
             </div>
             <b>{measure(bike.battery, "%")}</b>
@@ -266,7 +374,7 @@ export function useRentalFleet(enabled = true) {
     setError("");
     const timeout = setTimeout(() => controller.abort(), 15000);
     const start = setTimeout(() => {
-      getCustomerBikes(controller.signal)
+      getCustomerBikes(controller.signal, session?.role !== "customer")
         .then((rows) => {
           if (active) setBikes(rows);
         })
@@ -371,12 +479,18 @@ export function BookingModal({
   const { session } = useApp();
   const directory = useDrivers();
   const [busy, setBusy] = useState(false);
+  const details = useBikeDetails(open && session?.role === "customer" ? bike.id : null, "booking");
+  const rental = useLocation().state?.rental;
   if (!open) return null;
-  const form = (
+  const selected = details.bike;
+  const form = selected && details.available && (
     <DriverBooking
-      key={session?.userId + ":" + bike.id}
-      bike={bike}
-      fleet={fleet}
+      key={session?.userId + ":" + selected.id}
+      bike={selected}
+      initialDates={rental?.bikeId === selected.id && typeof rental.pickupDate === "string" &&
+        typeof rental.returnDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rental.pickupDate) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(rental.returnDate) && rental.returnDate > rental.pickupDate ? rental : undefined}
+      fleet={[selected, ...fleet.filter(b => b.id !== selected.id)]}
       close={onClose}
       setBusy={setBusy}
     />
@@ -387,7 +501,7 @@ export function BookingModal({
       onClose={() => {
         if (!busy) onClose();
       }}
-      title={"Book " + bike.name}
+      title={"Book " + (selected?.name ?? bike.name)}
       subtitle="Choose your rental and handover details."
       size="lg"
       icon={Sparkles}
@@ -396,6 +510,11 @@ export function BookingModal({
         <Link className="btn btn-primary" to="/login">
           Sign in as a customer
         </Link>
+      ) : !form ? (
+        <>
+          <BikeReadNotice details={details}/>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+        </>
       ) : directory ? (
         form
       ) : (
@@ -573,7 +692,7 @@ export function BikeSpecStrip({ bike }: { bike: Bike }) {
           </span>
           <div>
             <small>{s.label}</small>
-            <b>{s.value}</b>
+            <b>{s.value || "Unavailable"}</b>
           </div>
         </div>
       ))}

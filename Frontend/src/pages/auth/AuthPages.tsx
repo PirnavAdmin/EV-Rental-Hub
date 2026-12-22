@@ -1,15 +1,16 @@
+import { registerUser } from "../../services/adminApi";
 import { PasswordInput, ConfirmPasswordInput, ResetAccessButton, useDemoVerification } from "./AuthControls";
-import { registerCustomer } from "../../services/adminApi";
+import { registerCustomer } from "../../services/customerApi";
 import { registerDeliveryPerson } from "../../services/deliveryApi";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, Bike, Loader2, Mail, MapPin, Phone,
-  ShieldCheck, Truck, User, Users, Zap,
+  ShieldCheck, Truck, User, UserPlus, Users, Zap,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import type { Role } from "../../data/seed";
-import { DemoNotice, Logo, ThemeToggle } from "../../components/ui";
+import { Logo, ThemeToggle } from "../../components/ui";
 
 const roleOptions: { role: Role; label: string; desc: string; icon: React.ElementType }[] = [
   { role: "customer", label: "Customer", desc: "Rent & ride", icon: User },
@@ -27,7 +28,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <h1>Your city.<br />Your ride.<br /><span>Your terms.</span></h1>
           <p>Sign in to manage rentals, battery swaps, payments and deliveries from one premium rider workspace.</p>
           <div className="auth-image">
-            <img src="/images/hero-bike.jpg" alt="Premium electric rental bike" />
+            <img src="/images/scooter-red.jpg" alt="Red scooter on a beach at sunset" />
             <div className="auth-image-note"><Zap size={13} /> 16 bikes · 7 hubs · one clean ride</div>
           </div>
           <div className="grid-3" style={{ marginTop: 16, gap: 10 }}>
@@ -159,46 +160,53 @@ function DeliveryForm({ register = false, onBusy }: { register?: boolean; onBusy
 export function LoginPage() {
   const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
-  const location = useLocation();
-  const state = (location.state || {}) as { role?: Role; from?: string };
-  const [role, setRole] = useState<Role>(state.role || "customer");
+  const { state } = useLocation();
+  const [role, setRole] = useState<Role>(state?.role === "admin" || state?.role === "delivery" ? state.role : "customer");
   const [sending, setSending] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const verification = useDemoVerification();
-  const submitting = useRef(false);
-
-  function chooseRole(next: Role) {
-    if (role !== next) {
-      setPassword("");
-      setName("");
-      setPhone("");
-      setError("");
-      setRole(next);
-    }
-  }
+  const [issues, setIssues] = useState({ phone: "", password: "" });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => { pending.current?.abort(); }, []);
 
   async function submitAdmin(event: React.FormEvent) {
     event.preventDefault();
-    if (submitting.current || role !== "admin") return;
-    const clean = phone.replace(/\s/g, "");
-    if (!/^(?:91)?\d{10}$/.test(clean)) return setError("Enter a valid 10-digit Indian mobile number.");
-    if (password.length < 6) return setError("Admin password must be at least 6 characters.");
-    submitting.current = true;
+    if (pending.current || role !== "admin") return;
     setError("");
+    const validation = {
+      phone: /^(?:\+?91)?\d{10}$/.test(phone.replace(/[\s-]/g, "")) ? "" : "Enter a 10-digit number, optionally prefixed with +91.",
+      password: password.trim() ? "" : "Password is required.",
+    };
+    setIssues(validation);
+    if (validation.phone || validation.password) {
+      event.currentTarget.querySelector<HTMLInputElement>(validation.phone ? '[name="phone"]' : '[name="password"]')?.focus();
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
     setSending(true);
     try {
-      if (import.meta.env.DEV && !await verification.request(clean)) return;
-      const result = await loginWithBackend("admin", clean, password, name);
-      if (!result.ok) return setError(result.error || "Unable to sign in.");
-      toast("success", "Welcome back", "You're signed in to EV Rental Hub.");
-      navigate("/admin", { replace: true });
+      const result = await loginWithBackend(role, phone, password, name, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.ok || result.role !== "admin") return setError(result.error || "Unable to sign in.");
+      toast("success", "Login successful. Welcome to EV Rental Hub.");
+      navigate("/" + result.role, { replace: true });
     } finally {
-      submitting.current = false;
-      setSending(false);
+      pending.current = null;
+      if (!controller.signal.aborted) setSending(false);
     }
+  }
+
+  function chooseRole(next: Role) {
+    if (role === next) return;
+    setPassword("");
+    setName("");
+    setPhone("");
+    setError("");
+    setIssues({ phone: "", password: "" });
+    setRole(next);
   }
 
   return (
@@ -215,49 +223,45 @@ export function LoginPage() {
           </button>
         ))}
       </div>
-      {role === "delivery" ? <DeliveryForm onBusy={setSending} /> : role === "customer" ? <CustomerAuthForm onBusy={setSending} /> : <>
-      <div className="auth-form">
-          <form onSubmit={submitAdmin} aria-busy={sending}>
-            <div className="role-note"><ShieldCheck size={13} /><span>You're signing in as a <b>{roleOptions.find((r) => r.role === role)?.label.toLowerCase()}</b>. Redirects to <b>/{role}</b> after verification.</span></div>
-            <label className="field"><span className="field-label">Full name</span>
-              <div className="input-icon"><User size={15} /><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" required autoComplete="name" /></div>
-            </label>
-            <label className="field"><span className="field-label">Phone number</span>
-              <div className="input-icon"><Phone size={15} /><input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))} placeholder="10-digit mobile number" inputMode="tel" required autoComplete="tel" /></div>
-              <span className="field-hint">Indian mobile number</span>
-            </label>
-            <label className="field"><span className="field-label">Admin password</span>
-              <PasswordInput name="password" value={password} onChange={e => setPassword(e.target.value)}
-                placeholder="Your password" required autoComplete="current-password"/>
-            </label>
-            <div className="auth-row"><ResetAccessButton/></div>
-            {error && <div role="alert" className="form-error boxed" style={{ marginBottom: 10 }}>{error}</div>}
-            <button type="submit" className="btn btn-primary btn-block" disabled={sending}>
-              {sending ? <><Loader2 size={15} className="spin"/> Signing in...</> : <>{import.meta.env.DEV ? "Send OTP" : "Sign in"} <ArrowRight size={15}/></>}
-            </button>
-            {import.meta.env.DEV && <div className="auth-demo">
-              <b>Demo credentials</b> <button type="button" disabled={sending} onClick={() => {
-                setName("ramana"); setPhone("9876543212"); setPassword("admin123"); setError("");
-              }}>Administrator</button>
-            </div>}
-          </form>
-        {verification.modal}
-        <div className="auth-switch">New to EV Rental Hub? <Link to="/register">Create a customer account</Link></div>
-      </div>
-      {import.meta.env.DEV && <div style={{ marginTop: 13 }}><DemoNotice compact /></div>}
-      </>}
+      {role === "delivery" ? <DeliveryForm onBusy={setSending} /> : role === "customer" ? <CustomerAuthForm onBusy={setSending} /> : (
+        <div className="auth-form">
+        <form noValidate onSubmit={submitAdmin} onInput={() => setError("")} aria-busy={sending}>
+          <div className="role-note"><ShieldCheck size={13} /><span>You're signing in as an <b>admin</b>. Redirects to <b>/admin</b> after verification.</span></div>
+          <label className="field"><span className="field-label">Full name (optional)</span>
+            <div className="input-icon"><User size={15} /><input name="name" disabled={sending} value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" autoComplete="name" /></div>
+          </label>
+          <label className="field"><span className="field-label">Phone number</span>
+            <div className="input-icon"><Phone size={15} /><input name="phone" disabled={sending} aria-invalid={!!issues.phone} aria-describedby="admin-phone-hint" value={phone} onChange={e => { setPhone(e.target.value); setIssues(prev => ({ ...prev, phone: "" })); }} placeholder="10-digit mobile number" inputMode="tel" required autoComplete="tel" /></div>
+            <span id="admin-phone-hint" className={issues.phone ? "form-error" : "field-hint"} aria-live="polite">{issues.phone || "Indian mobile number"}</span>
+          </label>
+          <label className="field"><span className="field-label">Admin password</span>
+            <PasswordInput name="password" disabled={sending} aria-invalid={!!issues.password} aria-describedby={issues.password ? "admin-password-error" : undefined} value={password} onChange={e => { setPassword(e.target.value); setIssues(prev => ({ ...prev, password: "" })); }}
+              placeholder="Your password" required autoComplete="current-password"/>
+            {issues.password && <span id="admin-password-error" role="alert" className="form-error">{issues.password}</span>}
+          </label>
+          <div className="auth-row"><ResetAccessButton/></div>
+          {error && <div role="alert" className="form-error boxed" style={{ marginBottom: 10 }}>{error}</div>}
+          <button type="submit" className="btn btn-primary btn-block" disabled={sending}>
+            {sending ? <><Loader2 size={15} className="spin"/> Signing in...</> : <>Sign in <ArrowRight size={15}/></>}
+          </button>
+        </form>
+          <div className="auth-switch">New to EV Rental Hub? <Link to="/register">Create a customer account</Link></div>
+        </div>
+      )}
     </AuthShell>
   );
 }
 
-function CustomerAuthForm({ register = false, onBusy }: {
+function CustomerAuthForm({ register = false, common = false, onBusy }: {
   register?: boolean;
+  common?: boolean;
   onBusy?: (value: boolean) => void;
 }) {
   const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
-  const verification = useDemoVerification();
+  const [completed, setCompleted] = useState(false);
   const [error, setError] = useState("");
+  const [issues, setIssues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => {
@@ -267,7 +271,7 @@ function CustomerAuthForm({ register = false, onBusy }: {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current) return;
+    if (pending.current || completed) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const read = (key: string) => String(fields.get(key) ?? "");
@@ -276,16 +280,34 @@ function CustomerAuthForm({ register = false, onBusy }: {
     const phone = read("phone").trim();
     const area = read("area").trim();
     const password = read("password");
-    if (register && (name.length < 2 || name.length > 100)) return setError("Enter a full name of 2 to 100 characters.");
-    if (!email || email.length > 150 || !/^\S+@\S+$/.test(email) || !form.querySelector<HTMLInputElement>('[name="email"]')?.validity.valid)
-      return setError("Enter a valid email address of up to 150 characters.");
-    if (register && !/^(?:\+91)?[6-9]\d{9}$/.test(phone))
-      return setError("Enter a 10-digit Indian mobile number starting with 6 to 9, optionally prefixed with +91.");
-    if (!password.trim() || password.length < 6 || (register && password.length > 100))
-      return setError(register ? "Password must contain 6 to 100 characters." : "Enter your password of at least 6 characters.");
-    if (register && password !== read("confirmPassword")) return setError("Passwords do not match.");
-    if (register && area.length > 80) return setError("Area must be 80 characters or fewer.");
-    if (register && !fields.has("terms")) return setError("Please accept the rental terms.");
+    setError("");
+    const validation: Record<string, string> = {};
+    if (register) {
+      if (common && !name) validation.name = "Full name is required.";
+      if (!common && (name.length < 2 || name.length > 100)) validation.name = "Enter a full name of 2 to 100 characters.";
+      if (common && !/^\+?\d{7,15}$/.test(phone.replace(/[ ()-]/g, "")))
+        validation.phone = "Enter 7 to 15 digits with an optional country code.";
+      if (!common && !/^(?:\+91)?[6-9]\d{9}$/.test(phone)) validation.phone = "Enter a 10-digit Indian mobile number starting with 6 to 9, optionally prefixed with +91.";
+    }
+    if (!email) validation.email = "Email is required.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (register && !common && email.length > 150) ||
+      !form.querySelector<HTMLInputElement>('[name="email"]')?.validity.valid) validation.email = "Enter a valid email address.";
+    if (common && !area) validation.area = "Area is required.";
+    if (register && !common && (!area || area.length > 80)) validation.area = "Enter an area of up to 80 characters.";
+    if (!common && !password.trim()) validation.password = "Password is required.";
+    else if (!common && (password.length < 6 || (register && password.length > 100)))
+      validation.password = register ? "Password must contain 6 to 100 characters." : "Password must contain at least 6 characters.";
+    if (register) {
+      if (!common && !read("confirmPassword")) validation.confirmPassword = "Confirm your password.";
+      else if (!common && password !== read("confirmPassword")) validation.confirmPassword = "Passwords do not match.";
+      if (!fields.has("terms")) validation.terms = "Please accept the rental terms.";
+    }
+    setIssues(validation);
+    const first = Object.keys(validation)[0];
+    if (first) {
+      form.querySelector<HTMLInputElement>('[name="' + first + '"]')?.focus();
+      return;
+    }
 
     const controller = new AbortController();
     pending.current = controller;
@@ -294,27 +316,32 @@ function CustomerAuthForm({ register = false, onBusy }: {
     onBusy?.(true);
     setError("");
     try {
-      if (import.meta.env.DEV && !await verification.request(phone)) return;
       controller.signal.throwIfAborted();
       timeout = window.setTimeout(() => controller.abort(), 20000);
-      if (register) {
-        const result = await registerCustomer({ name, email, phone, password, area }, controller.signal);
+      if (common) {
+        await registerUser({ name, phone, email, area }, controller.signal);
+        controller.signal.throwIfAborted();
+        setCompleted(true);
+        toast("success", "Registration completed successfully.");
+      } else if (register) {
+        await registerCustomer({ name, email, phone, password, area }, controller.signal);
         controller.signal.throwIfAborted();
         form.reset();
-        toast("success", "Account created", result.message);
+        toast("success", "Account created successfully. Please sign in.");
         navigate("/login", { replace: true, state: { role: "customer" } });
       } else {
         const result = await loginWithBackend("customer", email, password, undefined, controller.signal);
         controller.signal.throwIfAborted();
         if (!result.ok) throw new Error(result.error || "Unable to sign in.");
         form.reset();
-        toast("success", "Welcome back", result.message);
+        toast("success", "Login successful. Welcome to EV Rental Hub.");
         navigate("/customer", { replace: true });
       }
     } catch (err) {
       if (pending.current !== controller) return;
       setError(controller.signal.aborted
-        ? register ? "Registration timed out. Try signing in before submitting again." : "Sign-in timed out. Please try again."
+        ? common ? "Registration timed out. Contact support before submitting again."
+        : register ? "Registration timed out. Try signing in before submitting again." : "Sign-in timed out. Please try again."
         : err instanceof TypeError ? "Could not reach the server. Check your connection or API tunnel."
         : err instanceof Error ? err.message : "Unable to complete your request.");
     } finally {
@@ -327,50 +354,69 @@ function CustomerAuthForm({ register = false, onBusy }: {
     }
   }
 
+  if (completed) return <div className="auth-form" role="status">
+    <p>Registration completed successfully. Contact support about account access before registering again.</p>
+    <Link to="/" className="btn btn-primary btn-block">Back to homepage</Link>
+  </div>;
+
   return <div className="auth-form">
-    <form onSubmit={submit} noValidate aria-busy={busy}>
+    <form onSubmit={submit} onInput={event => {
+      setError("");
+      const field = (event.target as HTMLInputElement).name;
+      if (issues[field]) setIssues(previous => ({ ...previous, [field]: "" }));
+    }} noValidate aria-busy={busy}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {register && <div className="register-grid">
           <label className="field"><span className="field-label">Full name <i>*</i></span>
-            <div className="input-icon"><User size={15} /><input name="name" placeholder="Your name" required minLength={2} maxLength={100} autoComplete="name" /></div>
+            <div className="input-icon"><User size={15} /><input name="name" aria-invalid={!!issues.name} aria-describedby={issues.name ? "name-error" : undefined} placeholder="Your name" required minLength={common ? undefined : 2} maxLength={common ? undefined : 100} autoComplete="name" /></div>
+          {issues.name && <span id="name-error" role="alert" className="form-error">{issues.name}</span>}
           </label>
           <label className="field"><span className="field-label">Mobile number <i>*</i></span>
-            <div className="input-icon"><Phone size={15} /><input name="phone" type="tel" placeholder="10-digit number" required autoComplete="tel" /></div>
+            <div className="input-icon"><Phone size={15} /><input name="phone" aria-invalid={!!issues.phone} aria-describedby={issues.phone ? "phone-error" : undefined} type="tel" placeholder={common ? "Mobile number" : "10-digit number"} required autoComplete="tel" /></div>
+          {issues.phone && <span id="phone-error" role="alert" className="form-error">{issues.phone}</span>}
           </label>
         </div>}
         <label className="field"><span className="field-label">Email address <i>*</i></span>
-          <div className="input-icon"><Mail size={15} /><input name="email" type="email" placeholder="you@example.in" required maxLength={150} autoComplete={register ? "email" : "username"} autoCapitalize="none" /></div>
+          <div className="input-icon"><Mail size={15} /><input name="email" type="email" placeholder="you@example.in" required maxLength={register && !common ? 150 : undefined} aria-invalid={!!issues.email} aria-describedby={issues.email ? "login-email-error" : undefined} autoComplete={register ? "email" : "username"} autoCapitalize="none" /></div>
+          {issues.email && <span id="login-email-error" role="alert" className="form-error">{issues.email}</span>}
         </label>
-        {register && <label className="field"><span className="field-label">Nearest area (optional)</span>
-          <div className="input-icon"><MapPin size={15} /><input name="area" list="customer-areas" maxLength={80} placeholder="Choose or enter your area" autoComplete="address-level3" /></div>
+        {register && <label className="field"><span className="field-label">Area <i>*</i></span>
+          <div className="input-icon"><MapPin size={15} /><input name="area" aria-invalid={!!issues.area} aria-describedby={issues.area ? "area-error" : undefined} required list="customer-areas" maxLength={common ? undefined : 80} placeholder="Choose or enter your area" autoComplete="address-level3" /></div>
           <datalist id="customer-areas">{["Madhapur", "Hitech City", "Gachibowli", "Jubilee Hills", "Banjara Hills", "Kukatpally", "Secunderabad", "Financial District"].map(a => <option key={a} value={a} />)}</datalist>
-        </label>}
+        {issues.area && <span id="area-error" role="alert" className="form-error">{issues.area}</span>}
+          </label>}
+        {!common && <>
         <label className="field"><span className="field-label">Password <i>*</i></span>
-          <PasswordInput name="password" required minLength={6}
+          <PasswordInput name="password" aria-invalid={!!issues.password} aria-describedby={issues.password ? "login-password-error" : undefined} required minLength={6}
             maxLength={register ? 100 : undefined} placeholder={register ? "6 to 100 characters" : "Your password"} autoComplete={register ? "new-password" : "current-password"} />
+          {issues.password && <span id="login-password-error" role="alert" className="form-error">{issues.password}</span>}
         </label>
-        {register ? <ConfirmPasswordInput/> : <div className="auth-row"><ResetAccessButton/></div>}
-        {register && <label className="consent-row"><input name="terms" type="checkbox" required /><span>I agree to the rental terms.</span></label>}
+        {register ? <ConfirmPasswordInput error={issues.confirmPassword}/> : <div className="auth-row"><ResetAccessButton customer/></div>}
+        </>}
+        {register && <label className="consent-row"><input name="terms" aria-invalid={!!issues.terms} aria-describedby={issues.terms ? "terms-error" : undefined} type="checkbox" required /><span>I agree to the rental terms.</span></label>}
+        {issues.terms && <span id="terms-error" role="alert" className="form-error">{issues.terms}</span>}
         {error && <div role="alert" className="form-error boxed" style={{ overflowWrap: "anywhere", marginBottom: 10 }}>{error}</div>}
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-          {busy ? <><Loader2 size={15} className="spin" /> {register ? "Creating account..." : "Signing in..."}</>
-            : <>{register ? "Create Account" : "Sign in"} <ArrowRight size={15} /></>}
+          {busy ? <><Loader2 size={15} className="spin" /> {common ? "Registering..." : register ? "Creating account..." : "Signing in..."}</>
+            : register ? <><UserPlus size={15}/> {common ? "Register" : "Create Account"}</> : <>Sign in <ArrowRight size={15}/></>}
         </button>
       </fieldset>
     </form>
-    {verification.modal}
+    {register && !common && !busy && <div className="auth-switch"><Link to="/register/common">Common registration (no password or dashboard access)</Link></div>}
     <div className="auth-switch">{register ? <>Already have an account? <Link to="/login">Sign in</Link></>
       : <>New to EV Rental Hub? <Link to="/register">Create a customer account</Link></>}</div>
   </div>;
 }
 
-export function RegisterPage() {
+export function RegisterPage({ common = false }: { common?: boolean }) {
   return <AuthShell>
     <div className="auth-form-head">
       <div className="eyebrow">Join the network</div>
-      <h2>Create your rider account</h2>
-      <p>One account for rentals, swaps, payments and support.</p>
+      <h2>{common ? "Common registration" : "Create your rider account"}</h2>
+      {common ? <p>This creates a customer record without a password. You cannot use it for email sign-in. For dashboard access, <Link to="/register">create a password account instead</Link>.</p>
+        : <p>One account for rentals, swaps, payments and support.</p>}
     </div>
-    <CustomerAuthForm register />
+    <CustomerAuthForm key={common ? "common" : "customer"} register common={common} />
+
   </AuthShell>;
 }

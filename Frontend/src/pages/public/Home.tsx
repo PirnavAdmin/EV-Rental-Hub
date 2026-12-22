@@ -7,7 +7,7 @@ import {
   Leaf, MapPin, Minus, Navigation, Plus, ShieldCheck, Sparkles, Star, Tag, Truck, Users, Wallet, Zap,
 } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
-import { measure, useRentalFleet, BikeCard, BikeImage } from "../../components/bikes";
+import { measure, useRentalFleet, BikeCard } from "../../components/bikes";
 import MapView from "../../components/MapView";
 import { DemoNotice, SectionHead } from "../../components/ui";
 
@@ -96,7 +96,7 @@ export default function Home() {
           </div>
           <div className="hero-visual">
             <div className="hero-img-wrap">
-              {featuredBike?.image ? <BikeImage src={featuredBike.image} alt={featuredBike.name} /> : <Bike size={64} aria-label="Bike image unavailable" />}
+              <img src="/images/scooter-red.jpg" alt="Red electric scooter" />
               <span className="hero-img-badge"><i /> {featuredBike?.name ?? "Electric bikes"}</span>
             </div>
             <div className="float-card fa">

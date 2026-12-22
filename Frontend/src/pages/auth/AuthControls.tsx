@@ -20,9 +20,10 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
   </div>;
 }
 
-export function ConfirmPasswordInput() {
+export function ConfirmPasswordInput({ error }: { error?: string }) {
   return <label className="field"><span className="field-label">Confirm password <i>*</i></span>
-    <PasswordInput name="confirmPassword" required maxLength={100} placeholder="Repeat your password" autoComplete="new-password"/>
+    <PasswordInput name="confirmPassword" aria-invalid={!!error} aria-describedby={error ? "confirm-error" : undefined} required maxLength={100} placeholder="Repeat your password" autoComplete="new-password"/>
+    {error && <span id="confirm-error" className="form-error" role="alert">{error}</span>}
   </label>;
 }
 
@@ -135,8 +136,8 @@ export function useDemoVerification() {
   return { request, modal };
 }
 
-export function ResetAccessButton({ children = "Forgot password?", className, delivery = false }: {
-  children?: ReactNode; className?: string; delivery?: boolean;
+export function ResetAccessButton({ children = "Forgot password?", className, delivery = false, customer = false }: {
+  children?: ReactNode; className?: string; delivery?: boolean; customer?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const verification = useDemoVerification();
@@ -147,7 +148,7 @@ export function ResetAccessButton({ children = "Forgot password?", className, de
     <button type="button" className={className} onClick={() => setOpen(true)}>{children}</button>
     <Modal open={open} onClose={() => setOpen(false)} title="Reset access" size="sm" icon={LockKeyhole}>
       <p className="modal-message">{message}</p>
-      {import.meta.env.DEV && <form onSubmit={async e => {
+      {delivery && !customer && import.meta.env.DEV && <form onSubmit={async e => {
         e.preventDefault();
         e.stopPropagation();
         const phone = String(new FormData(e.currentTarget).get("phone") ?? "");

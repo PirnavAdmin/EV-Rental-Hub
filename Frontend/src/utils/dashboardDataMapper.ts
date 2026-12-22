@@ -244,11 +244,14 @@ export function mapCustomerDashboard(dto: CustomerDashboard): CustomerDashboardV
   ]);
   const upcoming = mergeBookings([dto.upcomingBookings]);
   const payments = dto.payments ?? [];
+  // Keep cancelled rentals in payment history without prompting the customer to pay.
+  const cancelled = new Set(all.filter(b => b.status === "Cancelled").map(b => b.id));
+  const actionable = payments.filter(p => p.type !== "Rental" || !cancelled.has(p.bookingId));
   const bookingsAvailable = dto.currentBookings != null || dto.bookingHistory != null;
   const paymentsAvailable = dto.payments != null;
 
   const paid = payments.filter(p => p.status === "Paid");
-  const pending = payments.filter(p => p.status === "Pending");
+  const pending = actionable.filter(p => p.status === "Pending");
   const refunded = payments.filter(p => p.status === "Refunded");
   const activeDeposits = activeList
     .map(row => mapBooking(row).deposit)
@@ -288,7 +291,7 @@ export function mapCustomerDashboard(dto: CustomerDashboard): CustomerDashboardV
       bookingActivity: bookingsAvailable ? bookingActivity(all) : [],
       paymentHistory: paymentsAvailable ? paymentHistory(payments) : [],
     },
-    alerts: buildAlerts(active, upcoming, payments, dto.profile),
+    alerts: buildAlerts(active, upcoming, actionable, dto.profile),
     available: { bookings: bookingsAvailable, payments: paymentsAvailable, profile: true },
   };
 }

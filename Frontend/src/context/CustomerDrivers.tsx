@@ -18,7 +18,7 @@ const Drivers = createContext<Directory | null>(null);
 export const useDrivers = () => useContext(Drivers);
 
 export function CustomerDriversProvider({ children }: { children: ReactNode }) {
-  const { logout, toast } = useApp();
+  const { session, logout, toast } = useApp();
   const [drivers, setDrivers] = useState<CustomerDriver[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [updated, setUpdated] = useState<Date>();
@@ -47,7 +47,7 @@ export function CustomerDriversProvider({ children }: { children: ReactNode }) {
     if (pending.current && !fresh) return pending.current.request;
     if (fresh) cancel();
     const token = getAuthToken();
-    if (!token) {
+    if (!token || session?.role !== "customer") {
       setError("Sign in with a customer account to view drivers.");
       setDrivers([]);
       select("");
@@ -91,7 +91,7 @@ export function CustomerDriversProvider({ children }: { children: ReactNode }) {
     });
     pending.current = { controller, request };
     return request;
-  }, [cancel, logout, select, toast]);
+  }, [cancel, logout, select, session?.role, toast]);
 
   const visible = watchers > 0;
   useEffect(() => {
@@ -104,9 +104,11 @@ export function CustomerDriversProvider({ children }: { children: ReactNode }) {
       interval = window.setInterval(() => void refresh(), 30000);
     };
     const start = window.setTimeout(visibility, 0);
+    window.addEventListener("customer-fleet-changed", visibility);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       clearTimeout(start);
+      window.removeEventListener("customer-fleet-changed", visibility);
       clearInterval(interval);
       document.removeEventListener("visibilitychange", visibility);
       cancel();

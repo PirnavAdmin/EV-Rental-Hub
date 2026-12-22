@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Loader2, Phone, RefreshCcw, Star, Truck } from "lucide-react";
+import { Check, Loader2, RefreshCcw, Star, Truck } from "lucide-react";
+import { money } from "../context/CustomerPaymentsContext";
 import { useDrivers } from "../context/CustomerDrivers";
-import { SearchInput, StatusBadge } from "./ui";
+import { Modal, SearchInput, StatusBadge } from "./ui";
 
 import { useApp } from "../context/AppContext";
 import { ApiError, TOKEN_KEY } from "../services/adminApi";
 import { driverAvailable, getCustomerDriverById, type CustomerDriverDetails } from "../services/customerApi";
-import { Modal } from "./ui";
 
 function DriverDetails({ id, close, selectable = false }: { id: string; close: () => void; selectable?: boolean }) {
   const { session, logout, toast } = useApp();
@@ -21,14 +21,11 @@ function DriverDetails({ id, close, selectable = false }: { id: string; close: (
     if (session?.role !== "customer") return;
     const controller = new AbortController();
     const { signal } = controller;
-    const timeout = window.setTimeout(() => {
-      controller.abort();
-      setError("Driver request timed out. Please retry.");
-    }, 15000);
+    setDriver(undefined);
+    setError("");
     const changed = (event: StorageEvent) => {
       if (event.key === TOKEN_KEY || event.key === null) {
         controller.abort();
-        clearTimeout(timeout);
         setDriver(undefined);
         setError("Account changed. Reload to continue.");
       }
@@ -48,20 +45,19 @@ function DriverDetails({ id, close, selectable = false }: { id: string; close: (
           toast("warning", "Session expired", "Sign in again to view drivers.");
           return;
         }
-        setError(err instanceof Error ? err.message : "Driver details are unavailable.");
-      } finally {
-        clearTimeout(timeout);
+        const message = err instanceof Error ? err.message : "Driver details are unavailable.";
+        setError(message);
+        toast("warning", "Driver details unavailable", message);
       }
     });
     return () => {
-      clearTimeout(timeout);
       controller.abort();
       window.removeEventListener("storage", changed);
     };
-  }, [id, revision, session?.role, logout, toast]);
+  }, [id, revision, session?.role, session?.userId, logout, toast]);
   useEffect(() => {
-    if (selected && driver && !driverAvailable(driver)) select?.("");
-  }, [selected, driver, select]);
+    if (selectable && selected && driver && !driverAvailable(driver)) select?.("");
+  }, [selectable, selected, driver, select]);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.stopImmediatePropagation(); close(); }
@@ -70,7 +66,7 @@ function DriverDetails({ id, close, selectable = false }: { id: string; close: (
     return () => window.removeEventListener("keydown", escape, true);
   }, [close]);
   if (session?.role !== "customer") return null;
-  const eligible = driver && driverAvailable(driver) && !directory?.loading &&
+  const eligible = !error && driver?.id === id && driverAvailable(driver) && !directory?.loading &&
     directory?.drivers.some(d => d.id === id && driverAvailable(d));
   return <Modal open onClose={close} title="Driver details" size="sm" icon={Truck} footer={<>
     <button type="button" className="btn btn-ghost" onClick={close}>Close</button>
@@ -87,23 +83,22 @@ function DriverDetails({ id, close, selectable = false }: { id: string; close: (
         </div>
         <div className="detail-list">
           <div><span>Status</span><StatusBadge status={driver.status}/></div>
-          <div><span>Available</span><b>{driver.isAvailable ? "Yes" : "No"}</b></div>
+          <div><span>Available</span><b>{driverAvailable(driver) ? "Yes" : "No"}</b></div>
           <div><span>Working zone</span><b>{driver.zone ?? "Not available"}</b></div>
           <div><span>Vehicle</span><b>{driver.vehicle ?? "Not available"}</b></div>
           <div><span>Employment</span><b>{driver.employmentType ?? "Not available"}</b></div>
-          {driver.dailyCharge != null && <div><span>Daily charge</span><b>{driver.dailyCharge.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</b></div>}
-          {driver.phone && <div><span>Contact</span><a className="link-btn" href={"tel:" + driver.phone.replace(/[ -]/g, "")}><Phone size={12}/> {driver.phone}</a></div>}
+          {driver.dailyCharge != null && <div><span>Daily charge</span><b>{money(driver.dailyCharge)}</b></div>}
         </div>
       </div>}
   </Modal>;
 }
 
 export function AssignedDriverDetails({ id }: { id?: string | null }) {
-  const [open, setOpen] = useState(false);
-  if (!id?.trim()) return null;
+  const [openId, setOpenId] = useState<string | null>(null);
+  if (!id?.trim()) return <span className="muted">No driver assigned</span>;
   return <>
-    <button type="button" className="link-btn" onClick={() => setOpen(true)}>View driver details</button>
-    {open && <DriverDetails key={id} id={id} close={() => setOpen(false)}/>}
+    <button type="button" className="link-btn" onClick={() => setOpenId(id)}>View driver details</button>
+    {openId === id && <DriverDetails key={id} id={id} close={() => setOpenId(null)}/>}
   </>;
 }
 
@@ -178,11 +173,12 @@ export function DriverSelection({ compact = false, booking = false }: { compact?
                     <div><span>Working zone</span><b>{driver.zone ?? "—"}</b></div>
                     <div><span>Vehicle</span><b>{driver.vehicle ?? "—"}</b></div>
                     <div><span>Availability</span><StatusBadge status={driver.status} /></div>
+                    {driver.dailyCharge != null && <div><span>Daily charge</span><b>{money(driver.dailyCharge)}</b></div>}
 
                   </div>
                   <div className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
                     <button className="btn btn-ghost btn-sm" type="button" aria-expanded={expanded} onClick={() => setDetails(expanded ? "" : driver.id)}>{expanded ? "Hide details" : "View details"}</button>
-                    <button className="btn btn-primary btn-sm" type="button" disabled={loading || active} onClick={() => setDetails(driver.id)}>{active ? <><Check size={12} /> Selected</> : "Select driver"}</button>
+                    <button className="btn btn-primary btn-sm" type="button" disabled={loading || active || !driverAvailable(driver)} onClick={() => setDetails(driver.id)}>{active ? <><Check size={12} /> Selected</> : "Select driver"}</button>
                   </div>
                 </article>;
               })}

@@ -1,26 +1,33 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BatteryCharging, Bike as BikeIcon, Check, ChevronRight, Heart, MapPin, Sparkles, Star, Wrench } from "lucide-react";
+import { ArrowLeft, ArrowRight, BatteryCharging, Check, ChevronRight, Heart, MapPin, RefreshCcw, Sparkles, Star, Wrench } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { money } from "../../context/CustomerPaymentsContext";
-import { canRentBike } from "../../services/customerApi";
-import { measure, useRentalFleet, BikeCard, BikeImage, BikeSpecStrip, BookingModal } from "../../components/bikes";
-import { EmptyState, SectionHead, StatusBadge } from "../../components/ui";
+import { batteryColor, BikeReadNotice, measure, useBikeDetails, useRentalFleet, BikeCard, BikeImage, BikeSpecStrip, BookingModal } from "../../components/bikes";
+import { SectionHead, StatusBadge } from "../../components/ui";
 
 export default function BikeDetail() {
   const { id } = useParams();
+  return <BikeDetailView key={id} id={id ?? ""}/>;
+}
+
+function BikeDetailView({ id }: { id: string }) {
   const { session, toast } = useApp();
-  const { bikes, notice, refreshButton } = useRentalFleet();
-  const bike = bikes.find((b) => b.id === id);
+  const details = useBikeDetails(id);
+  const { bike } = details;
+  const { bikes, refresh } = useRentalFleet(!!bike);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [favorite, setFavorite] = useState("");
   const [tab, setTab] = useState("overview");
 
   const similar = useMemo(() => bikes.filter((b) => b.category === bike?.category && b.id !== bike?.id).slice(0, 3), [bikes, bike]);
 
-  if (notice) return notice;
   if (!bike) {
-    return <div className="container" style={{ padding: "60px 0" }}><EmptyState title="Bike not found" message="This vehicle may have been removed from the fleet. Browse all available bikes to find another." icon={BikeIcon} action={<Link to="/bikes" className="btn btn-primary">Back to fleet</Link>} /></div>;
+    return <div className="container" style={{ padding: "60px 0" }}>
+      {details.status === 404 && <h1>Bike not found</h1>}
+      <BikeReadNotice details={details}/>
+      <Link to="/bikes" className="btn btn-ghost"><ArrowLeft size={14}/> Back to bikes</Link>
+    </div>;
   }
 
   const finish = () => {
@@ -33,9 +40,11 @@ export default function BikeDetail() {
       <div className="breadcrumb" style={{ display: "flex", gap: 6, alignItems: "center", padding: "20px 0 4px", fontSize: 10.5, color: "var(--muted)" }}>
         <Link to="/">Home</Link><ChevronRight size={11} /><Link to="/bikes">Explore bikes</Link><ChevronRight size={11} /><span>{bike.name}</span>
       </div>
-      <div className="between" style={{ margin: "10px 0 16px" }}>
+      <div className="between" style={{ margin: "10px 0 16px", flexWrap: "wrap" }}>
         <Link to="/bikes" className="btn btn-ghost btn-sm"><ArrowLeft size={14} /> Back to fleet</Link>
-        <div className="row">{refreshButton}<StatusBadge status={bike.status} />{bike.rating != null && <span className="chip"><Star size={12} /> {bike.rating} {bike.reviews != null && " | " + bike.reviews + " reviews"}</span>}</div>
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          <button className="btn btn-ghost btn-sm" onClick={() => { details.refresh(); refresh(); }}><RefreshCcw size={14}/> Refresh bike</button>
+          <StatusBadge status={details.displayStatus ?? "Unknown"} />{bike.rating != null && <span className="chip"><Star size={12} /> {bike.rating} {bike.reviews != null && " | " + bike.reviews + " reviews"}</span>}</div>
       </div>
       <div className="detail-layout">
         <div>
@@ -76,7 +85,7 @@ export default function BikeDetail() {
                     <div className="detail-list">
                       <div><span>Daily rental</span><b>{money(bike.daily)}</b></div>
                       <div><span>Security deposit</span><b>{money(bike.deposit)}</b></div>
-                      <div><span>Availability</span><StatusBadge status={bike.status} /></div>
+                      <div><span>Availability</span><StatusBadge status={details.displayStatus ?? "Unknown"} /></div>
                     </div>
                   </div>
                 </>
@@ -113,10 +122,10 @@ export default function BikeDetail() {
         <aside className="booking-aside">
           <div className="between">
             <h3>Rental tariff</h3>
-            <StatusBadge status={bike.status} />
+            <StatusBadge status={details.displayStatus ?? "Unknown"} />
           </div>
           <p>Catalogue rates</p>
-          <div className="aside-price"><div><b>{money(bike.daily)}</b><small> / day</small></div><span className="chip chip-yellow"><BatteryCharging size={13} /> {measure(bike.battery, "%")}</span></div>
+          <div className="aside-price"><div><b>{money(bike.daily)}</b><small> / day</small></div><span className="chip chip-yellow"><BatteryCharging size={13} color={batteryColor(bike.battery)} /> {measure(bike.battery, "%")}</span></div>
           <div className="tariff-grid" style={{ marginBottom: 13 }}>
             <div className="tariff"><small>Hourly</small><b>{money(bike.hourly)}</b><span>per hour</span></div>
             <div className="tariff"><small>Weekly</small><b>{money(bike.weekly)}</b><span>per week</span></div>
@@ -125,16 +134,24 @@ export default function BikeDetail() {
           </div>
           <div className="aside-lines">
             <div><span>Battery range</span><b>{measure(bike.range, " km")}</b></div>
-            <div><span>Charging time</span><b>{bike.chargingTime}</b></div>
+            <div><span>Charging time</span><b>{bike.chargingTime || "Unavailable"}</b></div>
             <div><span>Battery health</span><b>{measure(bike.health, "%")}</b></div>
-            <div><span>Load capacity</span><b>{bike.load}</b></div>
-            <div><span>Registration</span><b>{bike.regNo}</b></div>
+            <div><span>Load capacity</span><b>{bike.load || "Unavailable"}</b></div>
+            <div><span>Registration</span><b>{bike.regNo || "Unavailable"}</b></div>
           </div>
           <div className="aside-hub"><MapPin size={14} /><div><b>{bike.hubId || "Hub unavailable"}</b><br />{bike.area}</div></div>
-          <button className="btn btn-primary btn-block" onClick={finish} disabled={!canRentBike(bike)}>
-            {canRentBike(bike) ? <>Rent now <ArrowRight size={16} /></> : "Currently unavailable"}
+          {details.checking || details.error ? <BikeReadNotice details={details}/> : <>
+            <p role="status">{details.available ? "This bike is currently available for rental. Availability does not reserve the bike." :
+              details.availability?.isAvailable ? "Daily pricing or pickup hub unavailable." :
+              "This bike is currently unavailable. Please select another bike."}</p>
+            <button type="button" className="btn btn-ghost btn-block" onClick={details.check}>
+              <RefreshCcw size={14}/> {details.availability?.isAvailable ? "Check Availability" : "Check Again"}
+            </button>
+          </>}
+          <button className="btn btn-primary btn-block" onClick={finish} disabled={!details.available}>
+            {details.available ? <>Rent now <ArrowRight size={16} /></> : details.checking || details.error ? "Rent now" : "Currently unavailable"}
           </button>
-          <Link to="/bikes" className="btn btn-ghost btn-block">Find another bike</Link>
+          <Link to="/bikes" className="btn btn-ghost btn-block">Browse Other Bikes</Link>
         </aside>
       </div>
       <BookingModal fleet={bikes} bike={bike} open={bookingOpen} onClose={() => setBookingOpen(false)} />

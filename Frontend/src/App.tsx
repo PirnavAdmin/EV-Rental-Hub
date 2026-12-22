@@ -95,6 +95,7 @@ export default function App() {
             </Route>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register/delivery" element={<DeliveryRegisterPage />} />
+            <Route path="/register/common" element={<RegisterPage common />} />
             <Route path="/register" element={<RegisterPage />} />
 
             <Route path="/customer" element={<ProtectedRoute role="customer"><CustomerBillingProvider>

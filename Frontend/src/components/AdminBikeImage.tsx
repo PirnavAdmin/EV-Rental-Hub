@@ -12,7 +12,7 @@ export function BikeImage({
   name?: string;
 }) {
   const [failed, setFailed] = useState("");
-  const src = imageUrl(path);
+  const src = imageUrl(path, name);
   return src && failed !== src ? (
     <img
       src={src}

@@ -1,10 +1,11 @@
 import { ResetAccessButton } from "../auth/AuthControls";
+import { AssignedDriverDetails } from "../../components/DriverSelection";
 import { BikeImage, useRentalFleet } from "../../components/bikes";
 import { PaymentCategoryChart } from "../../components/charts";
 import { money, useCustomerPayments } from "../../context/CustomerPaymentsContext";
-import { rentalDuration, PaymentTrend, dateBounds, downloadSummary } from "./paymentSummary";
+import { BookingBalance, rentalDuration, PaymentTrend, dateBounds, downloadSummary } from "./paymentSummary";
 import {
-  getCustomerPaymentById, updateCustomerPaymentStatus,
+  eligibleRental, getCustomerBookingById, getCustomerPaymentById, rentalTotal, updateCustomerPaymentStatus,
   validPaymentId, type CustomerPayment, type CustomerPaymentDetails,
 } from "../../services/customerApi";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -64,7 +65,7 @@ export function CustomerPayments() {
     bookingId: receipt.bookingId || bookingId || "" } : null;
   const openDetails = (id: string) => {
     if (mutation.current) return;
-    checking.current = false;
+    checking.current = null;
     if (id && (!validPaymentId(id) || (id === selected && request.current))) return;
     request.current?.abort();
     request.current = null;
@@ -86,7 +87,7 @@ export function CustomerPayments() {
   }, [bookingId, owner, syncPayment]);
 
   const mutation = useRef<AbortController | null>(null);
-  const checking = useRef(false);
+  const checking = useRef<CustomerPayment | null>(null);
   useEffect(() => () => { mutation.current?.abort(); }, []);
   useEffect(() => {
     if (validPaymentId(linkedId) && !mutation.current) {
@@ -96,7 +97,9 @@ export function CustomerPayments() {
     }
   }, [linkedId, location.key]);
 
-  const canReport = complete && session?.role === "customer" && booking?.customerId === session.userId &&
+  const canReport = complete && session?.role === "customer" && booking && booking.customerId === session.userId &&
+    eligibleRental(booking) && receipt?.type === "Rental" && payment?.type === "Rental" &&
+    receipt.method && receipt.method === payment.method && receipt.amount === rentalTotal(booking) &&
     receipt?.status === "Pending" && payment?.status === "Pending" && receipt.customer === owner &&
     receipt.bookingId === bookingId && receipt.amount != null && receipt.amount === payment.amount;
 
@@ -111,15 +114,27 @@ export function CustomerPayments() {
     let acknowledged = false;
     const timer = window.setTimeout(() => controller.abort(), 20000);
     const submit = async () => {
-      const current = await getCustomerPaymentById(id, controller.signal);
-      if (controller.signal.aborted || token !== getAuthToken()) return;
+      const [current, rental] = await Promise.all([
+        getCustomerPaymentById(id, controller.signal),
+        getCustomerBookingById(booking.id, controller.signal, session.userId),
+      ]);
+      controller.signal.throwIfAborted();
+      if (token !== getAuthToken()) return;
+      if (rental.customerId !== session.userId || !eligibleRental(rental) || rentalTotal(rental) !== receipt.amount) {
+        billing.refresh();
+        throw new Error("Booking details changed. Review the latest booking before continuing.");
+      }
       if (current.status !== "Pending" || current.customer !== owner || current.bookingId !== bookingId ||
-          current.amount !== receipt.amount || current.method !== receipt.method) {
+          current.type !== "Rental" || current.amount !== receipt.amount || current.method !== receipt.method) {
         applyPayment(current);
         throw new Error("Payment information changed. Review the latest details before continuing.");
       }
       sent = true;
-      await updateCustomerPaymentStatus(id, { status: "Failed" }, controller.signal);
+      const response = await updateCustomerPaymentStatus(current.id, { status: "Failed" }, controller.signal);
+      if (response && (response.customer !== owner || response.bookingId !== bookingId ||
+          response.amount !== current.amount || response.type !== current.type || response.method !== current.method)) {
+        throw new Error("Payment update did not match the selected record. Checking history.");
+      }
       acknowledged = true;
     };
     try {
@@ -133,6 +148,7 @@ export function CustomerPayments() {
       if (token !== getAuthToken()) return;
       if (err instanceof ApiError && err.status === 401) {
         logout();
+        toast("warning", "Session expired", "Sign in again to check the payment.");
         return;
       }
       const message = err instanceof Error ? err.message : "Unable to update payment status.";
@@ -144,7 +160,7 @@ export function CustomerPayments() {
       setUpdatingPaymentId(null);
       if (sent && token === getAuthToken()) {
         // Reconcile even after a lost response. Never repeat the PATCH.
-        checking.current = acknowledged;
+        checking.current = acknowledged ? payment : null;
         setDetail(null);
         setDetailError("");
         window.dispatchEvent(new Event("customer-billing-updated"));
@@ -154,7 +170,7 @@ export function CustomerPayments() {
 
   useEffect(() => {
     if (checking.current && !loading && (!payment || error)) {
-      checking.current = false;
+      checking.current = null;
       toast("warning", "Update received", "Payment history could not confirm the latest status. Refresh before continuing.");
     }
   }, [payment, loading, error, toast]);
@@ -175,9 +191,13 @@ export function CustomerPayments() {
         const row = await getCustomerPaymentById(selected, signal);
         if (signal.aborted) return;
         applyPayment(row);
-        if (checking.current) {
-          checking.current = false;
-          if (row.status === "Failed") toast("success", "Payment status updated successfully.", "The payment is marked Failed.");
+        const expected = checking.current;
+        if (expected) {
+          checking.current = null;
+          if (row.id === expected.id && row.status === "Failed" && payment?.status === "Failed" &&
+              row.customer === expected.customer && row.bookingId === expected.bookingId &&
+              row.amount === expected.amount && payment.amount === expected.amount && row.method === expected.method)
+            toast("success", "Payment status updated", "The payment is marked Failed.");
           else setPaymentError("Update received, but the latest payment does not confirm the change.");
         }
       } catch (err) {
@@ -191,7 +211,7 @@ export function CustomerPayments() {
           : err instanceof Error ? err.message : "Unable to retrieve payment details.");
       } finally {
         if (checking.current && request.current === controller) {
-          checking.current = false;
+          checking.current = null;
           setPaymentError("Update received, but the latest details could not be loaded. Refresh before continuing.");
         }
         window.clearTimeout(timeout);
@@ -203,7 +223,7 @@ export function CustomerPayments() {
       controller.abort();
       if (request.current === controller) request.current = null;
     };
-  }, [selected, bookingId, owner, revision, updated, applyPayment, logout, toast]);
+  }, [selected, bookingId, owner, revision, updated, applyPayment, logout, toast, payment?.status, payment?.amount]);
   const methods = [...new Set(rows.flatMap(p => p.method ? [p.method] : []))];
   const types = [...new Set(rows.flatMap(p => p.type ? [p.type] : []))];
   const statuses = [...new Set(rows.flatMap(p => p.status ? [p.status] : []))];
@@ -232,12 +252,14 @@ export function CustomerPayments() {
     openDetails(""); setTab(""); setQuery(""); setMethod(""); setCategory(""); setRange("");
     billing.refresh();
   };
+  const payable = new Set(ledger?.complete ? [...ledger.bookings.values()]
+    .filter(b => eligibleRental(b) && !ledger.blocked.has(b.id)).map(b => b.id) : []);
   return (
     <>
       <PageHeader eyebrow="Billing" title="Payments & invoices"
         subtitle={updated ? "Last updated " + updated.toLocaleString("en-IN") : "Your payment history and booking charges"}
         actions={<>
-          <button className="btn btn-primary btn-sm" disabled={loading || !ledger} onClick={() => billing.setCheckout("")}>
+          <button className="btn btn-primary btn-sm" disabled={loading || !payable.size} onClick={() => billing.setCheckout("")}>
             <CreditCard size={14} /> Pay now
           </button>
           <button className="btn btn-ghost btn-sm" disabled={loading} onClick={refresh}>
@@ -293,8 +315,11 @@ export function CustomerPayments() {
                 { key: "date", label: "Date", render: p => p.date ? formatDate(p.date) : "—" },
                 { key: "status", label: "Status", render: p => p.status ? <StatusBadge status={p.status} /> : "—" },
                 { key: "action", label: "Actions", render: p => <div className="table-actions">
-                  {(p.status === "Pending" || p.status === "Failed") && p.type === "Rental" &&
-                    <button className="btn btn-primary" onClick={() => billing.setCheckout(p.bookingId)}>Pay now</button>}
+                  {(p.status === "Pending" || (p.status === "Failed" && payable.has(p.bookingId))) && p.type === "Rental" &&
+                    <button className="btn btn-primary" disabled={!!updatingPaymentId}
+                      onClick={() => p.status === "Pending" ? openDetails(p.id) : billing.setCheckout(p.bookingId)}>
+                      {p.status === "Pending" ? "Check status" : "Retry payment"}
+                    </button>}
                   <button className="icon-btn" disabled={!validPaymentId(p.id) || (p.id === selected && !detailError && !receipt)} onClick={() => openDetails(p.id)} aria-label={"View Payment Details " + p.id} title="View Payment Details"><Eye size={14} /></button>
                 </div> },
               ]} />}
@@ -396,7 +421,9 @@ export function CustomerPayments() {
               <div className="detail-list">
                 <div><span>Booking amount</span><b>{money(booking.amount)}</b></div>
                 <div><span>Security deposit</span><b>{money(booking.deposit)}</b></div>
+                <BookingBalance booking={booking}/>
                 {booking.driverCharge != null && <div><span>Driver charges</span><b>{money(booking.driverCharge)}</b></div>}
+                {booking.driverId && <AssignedDriverDetails id={booking.driverId}/>}
               </div>
               <p className="muted tiny">The payment API returns one payment amount and no amount breakdown. These booking figures come from your verified booking and may overlap. They are not added to the payment amount.</p>
             </>}

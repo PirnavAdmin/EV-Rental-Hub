@@ -1,4 +1,4 @@
-import { useRentalFleet } from "../../components/bikes";
+import { BikeReadNotice, useBikeDetails, useRentalFleet } from "../../components/bikes";
 import { DriverBooking } from "../../components/DriverBooking";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -10,52 +10,56 @@ import { type Booking } from "../../data/seed";
 import { DemoNotice, SectionHead } from "../../components/ui";
 import { PageHero } from "../../layouts/PublicLayout";
 
-const plans: { id: Booking["plan"]; label: string; blurb: string; save: string; features: string[]; popular?: boolean }[] = [
-  { id: "Hourly", label: "Hourly", blurb: "Quick errands and short city hops.", save: "From 1 hour", features: ["Fully charged battery", "Unlimited kilometres", "Helmet included", "Hub pickup"] },
-  { id: "Daily", label: "Daily", blurb: "A flexible bike for the whole day.", save: "Best for occasional use", features: ["Everything in hourly", "Doorstep delivery on request", "Basic damage cover", "24×7 roadside demo support"] },
-  { id: "Weekly", label: "Weekly", blurb: "Catalogue rate for a week.", save: "Daily estimate below", features: ["Everything in daily", "Doorstep delivery", "One free battery swap", "Priority support"], popular: true },
-  { id: "Monthly", label: "Monthly", blurb: "Best value for delivery partners and commuters.", save: "Daily estimate below", features: ["Everything in weekly", "Unlimited battery swaps", "Free monthly inspection", "Plan pause up to 3 days"] },
-];
+const plans = [
+  { id: "Hourly", rate: "hourly", blurb: "Hourly catalogue rate.", save: "Whole-day bookings only", days: 0 },
+  { id: "Daily", rate: "daily", blurb: "Choose your pickup and return dates.", save: "Daily billing", days: 1 },
+  { id: "Weekly", rate: "weekly", blurb: "Catalogue rate for a week.", save: "Daily estimate below", days: 7 },
+  { id: "Monthly", rate: "monthly", blurb: "Catalogue rate for a month.", save: "Daily estimate below", days: 30 },
+] as const;
 
 export default function Pricing() {
   const { db, session } = useApp();
   const [plan, setPlan] = useState<Booking["plan"]>("Daily");
   const { bikes, notice } = useRentalFleet();
   const [bikeId, setBikeId] = useState("");
-  const bike = bikes.find(b => b.id === bikeId) ?? bikes.find(canRentBike) ?? bikes[0];
-  if (!bike || notice) return <div className="container section">{notice || "No bikes available."}</div>;
+  const selected = bikes.find(b => b.id === bikeId) ?? bikes.find(canRentBike) ?? bikes[0];
+  const details = useBikeDetails(selected?.id);
+  const bike = details.bike;
+  if (!selected || notice) return <div className="container section">{notice || "No bikes available."}</div>;
   return (
     <div>
-      <PageHero eyebrow="Pricing & offers" title="Pricing that fits the way you ride" subtitle="Transparent rates, no fuel bills and no surprises. Every plan includes a charged battery, insurance and access to our battery swapping network." meta={<>
-        <span><ShieldCheck size={13} /> No hidden charges</span><span><BatteryCharging size={13} /> Free battery swaps</span><span><BikeIcon size={13} /> Unlimited kilometres</span><span><Clock3 size={13} /> Cancel up to 24 hrs before pickup</span>
+      <PageHero eyebrow="Pricing & offers" title="Pricing that fits the way you ride" subtitle="Compare the selected bike’s catalogue rates and check the estimated cost for your dates." meta={<>
+        <span><ShieldCheck size={13} /> Security deposit</span><span><BatteryCharging size={13} /> Electric fleet</span><span><BikeIcon size={13} /> Hub pickup</span><span><Clock3 size={13} /> Whole-day billing</span>
       </>} />
-      <div className="container" style={{ paddingTop: 28 }}>
-        <div className="plan-grid" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
+      {bike && <div className="container" style={{ paddingTop: 28 }}>
+        <div className="plan-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 235px), 1fr))" }}>
           {plans.map((p) => (
-            <article key={p.id} className={`plan-card ${p.popular ? "popular" : ""}`} style={{ padding: 18 }}>
-              {p.popular && <span className="plan-ribbon">Best value</span>}
-              <div className="plan-name">{p.label}</div>
+            <article key={p.id} className={`plan-card ${p.days === 7 ? "popular" : ""}`} style={{ padding: 18 }}>
+              {p.days === 7 && <span className="plan-ribbon">7 days</span>}
+              <div className="plan-name">{p.id}</div>
               <p className="plan-desc">{p.blurb}</p>
-              <div className="plan-price"><strong>{money(bike[p.id.toLowerCase() as "hourly" | "daily" | "weekly" | "monthly"])}</strong><span>/ {p.id.toLowerCase()}</span></div>
+              <div className="plan-price"><strong>{money(bike[p.rate])}</strong><span>/ {p.id.toLowerCase()}</span></div>
               <span className="plan-save"><Tag size={11} /> {p.save}</span>
-              <ul className="plan-features">{p.features.map((f) => <li key={f}><Check size={12} /> {f}</li>)}</ul>
-              <button className={`btn ${p.popular ? "btn-primary" : "btn-ghost"} btn-block btn-sm`} onClick={() => { setPlan(p.id); document.getElementById("calculator")?.scrollIntoView({ behavior: "smooth" }); }}>{p.id === "Hourly" ? "View daily estimate" : "Estimate " + (p.id === "Weekly" ? "7 days" : p.id === "Monthly" ? "30 days" : "1 day")}</button>
+              <ul className="plan-features">{bike.features.slice(0, 4).map((f) => <li key={f}><Check size={12} /> {f}</li>)}</ul>
+              <button className={`btn ${p.days === 7 ? "btn-primary" : "btn-ghost"} btn-block btn-sm`} disabled={!details.available || !p.days} onClick={() => { setPlan(p.id); document.getElementById("calculator")?.scrollIntoView({ behavior: "smooth" }); }}>{!p.days ? "Catalogue only" : "Estimate " + p.days + (p.days === 1 ? " day" : " days")}</button>
             </article>
           ))}
         </div>
-        <p className="paper-note" style={{ justifyContent: "center" }}><Info size={12} /> Rates shown for {bike.name}. Tariffs vary by bike category. Refundable deposit of {money(bike.deposit)} applies.</p>
-      </div>
+        <p className="paper-note" style={{ justifyContent: "center" }}><Info size={12} /> Rates shown for {bike.name}. Tariffs vary by bike category. Security deposit: {money(bike.deposit)}.</p>
+      </div>}
 
       <section className="section" id="calculator">
         <div className="container">
           <SectionHead eyebrow="Cost calculator" title="Build your rental estimate" subtitle="The booking API prices whole days. Catalogue tariffs do not override the estimate." />
           <div className="card card-pad">
             <label className="field"><span className="field-label">Choose a bike</span>
-              <select value={bike.id} onChange={e => setBikeId(e.target.value)}>
+              <select value={selected.id} onChange={e => setBikeId(e.target.value)}>
                 {bikes.map(b => <option key={b.id} value={b.id} disabled={!canRentBike(b)}>{b.name} | {money(b.daily)}/day | {b.status}</option>)}
               </select>
             </label>
-            <DriverBooking key={bike.id + plan} bike={bike} initialDays={plan === "Weekly" ? 7 : plan === "Monthly" ? 30 : 1} />
+            {bike && details.available ?
+              <DriverBooking key={bike.id + plan} bike={bike} initialDays={plan === "Weekly" ? 7 : plan === "Monthly" ? 30 : 1} /> :
+              <BikeReadNotice details={details}/>}
           </div>
         </div>
       </section>
