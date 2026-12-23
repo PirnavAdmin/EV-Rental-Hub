@@ -53,23 +53,7 @@ public class AdminOperationsController : ControllerBase
     }
 
     [HttpPost("bookings/{id}/settle")]
-    public async Task<IActionResult> SettleBooking(string id)
-    {
-        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id);
-        if (booking is null) return NotFound(new { error = "Booking not found." });
-
-        booking.PaymentStatus = "Paid";
-        var payments = await _db.Payments.Where(p => p.BookingId == id).ToListAsync();
-        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
-        foreach (var p in payments)
-        {
-            p.Status = "Paid";
-            p.Date = today;
-        }
-
-        await _db.SaveChangesAsync();
-        return Ok(new { booking, payments });
-    }
+    public IActionResult SettleBooking(string id) => Conflict(new { message = "Manual payment settlement is disabled." });
 
     [HttpPost("bookings/{id}/cancel")]
     public async Task<IActionResult> CancelBooking(string id)
@@ -77,6 +61,8 @@ public class AdminOperationsController : ControllerBase
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id);
         if (booking is null) return NotFound(new { error = "Booking not found." });
 
+        if (await _db.RentalCases.AnyAsync(x=>x.Id==id && x.PaymentId!=null))
+            return Conflict(new {message="A verified gateway refund is required."});
         booking.Status = "Cancelled";
         if (booking.PaymentStatus == "Paid")
         {
@@ -119,7 +105,7 @@ public class AdminOperationsController : ControllerBase
         if (booking is null) return NotFound(new { error = "Booking not found." });
 
         booking.Status = "Completed";
-        booking.PaymentStatus = "Paid";
+        if (booking.PaymentStatus != "Paid") return Conflict(new { message = "Payment is outstanding." });
 
         var bike = await _db.Bikes.FirstOrDefaultAsync(b => b.Id == booking.BikeId);
         if (bike is not null)
@@ -159,23 +145,7 @@ public class AdminOperationsController : ControllerBase
     }
 
     [HttpPost("payments/{id}/mark-paid")]
-    public async Task<IActionResult> MarkPaymentPaid(string id)
-    {
-        var payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == id);
-        if (payment is null) return NotFound(new { error = "Payment not found." });
-
-        payment.Status = "Paid";
-        payment.Date = DateTime.UtcNow.ToString("yyyy-MM-dd");
-
-        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == payment.BookingId);
-        if (booking is not null)
-        {
-            booking.PaymentStatus = "Paid";
-        }
-
-        await _db.SaveChangesAsync();
-        return Ok(new { payment, booking });
-    }
+    public IActionResult MarkPaymentPaid(string id) => Conflict(new { message = "Manual payment settlement is disabled." });
 
     [HttpPost("payments/{id}/refund")]
     public async Task<ActionResult<Payment>> RefundPayment(string id)
@@ -183,6 +153,8 @@ public class AdminOperationsController : ControllerBase
         var payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == id);
         if (payment is null) return NotFound(new { error = "Payment not found." });
 
+        if (await _db.RentalCases.AnyAsync(x=>x.Id==payment.BookingId))
+            return Conflict(new {message="A verified gateway refund is required."});
         payment.Status = "Refunded";
         await _db.SaveChangesAsync();
         return Ok(payment);

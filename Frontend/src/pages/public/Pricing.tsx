@@ -58,7 +58,7 @@ export default function Pricing() {
               </select>
             </label>
             {bike && details.available ?
-              <DriverBooking key={bike.id + plan} bike={bike} initialDays={plan === "Weekly" ? 7 : plan === "Monthly" ? 30 : 1} /> :
+              <DriverBooking key={bike.id + plan} bike={bike} initialPlan={plan} /> :
               <BikeReadNotice details={details}/>}
           </div>
         </div>

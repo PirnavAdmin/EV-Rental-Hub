@@ -14,6 +14,8 @@ public class AppDbContext : DbContext
 
     public DbSet<AdminUser> Admins => Set<AdminUser>();
     public DbSet<Hub> Hubs => Set<Hub>();
+    public DbSet<RentalCase> RentalCases => Set<RentalCase>();
+    public DbSet<ContactProof> ContactProofs => Set<ContactProof>();
     public DbSet<Bike> Bikes => Set<Bike>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerDocument> CustomerDocuments => Set<CustomerDocument>();

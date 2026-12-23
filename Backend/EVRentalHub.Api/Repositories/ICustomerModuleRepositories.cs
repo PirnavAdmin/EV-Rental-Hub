@@ -45,7 +45,7 @@ public interface ICustomerBookingRepository
 
 public interface ICustomerPaymentRepository
 {
-    Task<List<Payment>> GetByCustomerNameAsync(string customerName);
+    Task<List<Payment>> GetByCustomerIdAsync(string customerId);
     Task<Payment?> GetByIdAsync(string paymentId);
     Task<List<string>> GetAllIdsAsync();
     Task<Payment> AddAsync(Payment payment);

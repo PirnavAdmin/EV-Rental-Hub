@@ -126,13 +126,13 @@ public class CustomerBookingRepository(AppDbContext db) : ICustomerBookingReposi
 {
     public Task<List<Booking>> GetByCustomerIdAsync(string customerId, string customerName) =>
         db.Bookings.AsNoTracking()
-            .Where(b => b.CustomerId == customerId || b.CustomerName == customerName)
+            .Where(b => b.CustomerId == customerId)
             .OrderByDescending(b => b.CreatedAt)
             .ThenByDescending(b => b.Id)
             .ToListAsync();
 
     public Task<Booking?> GetByIdForCustomerAsync(string bookingId, string customerId, string customerName) =>
-        db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId && (b.CustomerId == customerId || b.CustomerName == customerName));
+        db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId && (b.CustomerId == customerId));
 
     public Task<List<string>> GetAllBookingIdsAsync() =>
         db.Bookings.Select(b => b.Id).ToListAsync();
@@ -180,9 +180,9 @@ public class CustomerBookingRepository(AppDbContext db) : ICustomerBookingReposi
 
 public class CustomerPaymentRepository(AppDbContext db) : ICustomerPaymentRepository
 {
-    public Task<List<Payment>> GetByCustomerNameAsync(string customerName) =>
+    public Task<List<Payment>> GetByCustomerIdAsync(string customerId) =>
         db.Payments.AsNoTracking()
-            .Where(p => p.Customer == customerName)
+            .Where(p => db.Bookings.Any(b => b.Id == p.BookingId && b.CustomerId == customerId))
             .OrderByDescending(p => p.Date)
             .ThenByDescending(p => p.Id)
             .ToListAsync();

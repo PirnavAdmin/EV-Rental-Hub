@@ -1,3 +1,4 @@
+import { customerLanding } from "../../services/rentalRules";
 import { registerUser } from "../../services/adminApi";
 import { PasswordInput, ConfirmPasswordInput, ResetAccessButton, useDemoVerification } from "./AuthControls";
 import { registerCustomer } from "../../services/customerApi";
@@ -245,7 +246,7 @@ export function LoginPage() {
             {sending ? <><Loader2 size={15} className="spin"/> Signing in...</> : <>Sign in <ArrowRight size={15}/></>}
           </button>
         </form>
-          <div className="auth-switch">New to EV Rental Hub? <Link to="/register">Create a customer account</Link></div>
+          <div className="auth-switch">New to EV Rental Hub? <Link to="/register" state={{ rentalBikeId: state?.rentalBikeId, rental: state?.rental }}>Create a customer account</Link></div>
         </div>
       )}
     </AuthShell>
@@ -259,6 +260,7 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
 }) {
   const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [completed, setCompleted] = useState(false);
   const [error, setError] = useState("");
   const [issues, setIssues] = useState<Record<string, string>>({});
@@ -328,14 +330,14 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
         controller.signal.throwIfAborted();
         form.reset();
         toast("success", "Account created successfully. Please sign in.");
-        navigate("/login", { replace: true, state: { role: "customer" } });
+        navigate("/login", { replace: true, state: { role: "customer", rentalBikeId: state?.rentalBikeId, rental: state?.rental } });
       } else {
         const result = await loginWithBackend("customer", email, password, undefined, controller.signal);
         controller.signal.throwIfAborted();
         if (!result.ok) throw new Error(result.error || "Unable to sign in.");
         form.reset();
         toast("success", "Login successful. Welcome to EV Rental Hub.");
-        navigate("/customer", { replace: true });
+        navigate(customerLanding(state?.rentalBikeId), { replace: true, state: state?.rental });
       }
     } catch (err) {
       if (pending.current !== controller) return;
@@ -403,8 +405,8 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
       </fieldset>
     </form>
     {register && !common && !busy && <div className="auth-switch"><Link to="/register/common">Common registration (no password or dashboard access)</Link></div>}
-    <div className="auth-switch">{register ? <>Already have an account? <Link to="/login">Sign in</Link></>
-      : <>New to EV Rental Hub? <Link to="/register">Create a customer account</Link></>}</div>
+    <div className="auth-switch">{register ? <>Already have an account? <Link to="/login" state={{ role: "customer", rentalBikeId: state?.rentalBikeId, rental: state?.rental }}>Sign in</Link></>
+      : <>New to EV Rental Hub? <Link to="/register" state={{ rentalBikeId: state?.rentalBikeId, rental: state?.rental }}>Create a customer account</Link></>}</div>
   </div>;
 }
 

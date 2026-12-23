@@ -12,7 +12,7 @@ export default function BikeDetail() {
 }
 
 function BikeDetailView({ id }: { id: string }) {
-  const { session, toast } = useApp();
+  const { toast } = useApp();
   const details = useBikeDetails(id);
   const { bike } = details;
   const { bikes, refresh } = useRentalFleet(!!bike);
@@ -31,7 +31,6 @@ function BikeDetailView({ id }: { id: string }) {
   }
 
   const finish = () => {
-    if (!session) { toast("info", "Sign in to book", "Sign in with a customer account."); }
     setBookingOpen(true);
   };
 

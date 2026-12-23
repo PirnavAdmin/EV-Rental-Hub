@@ -1,3 +1,6 @@
+import RentalAgreement from "./pages/customer/RentalAgreement";
+import {RentalForm} from "./pages/customer/RentalForm";
+import {RentalList} from "./pages/customer/RentalList";
 import { AdminNotificationsProvider } from "./context/AdminNotificationsContext";
 import { AdminSettingsProvider } from "./context/AdminSettingsContext";
 import { CustomerDriversProvider } from "./context/CustomerDrivers";
@@ -22,7 +25,7 @@ import { DeliveryRegisterPage, LoginPage, RegisterPage } from "./pages/auth/Auth
 
 import CustomerOverview from "./pages/customer/CustomerOverview";
 import { BrowseBikesDashboard, CustomerActiveRental, CustomerBookings, CustomerHistory, CustomerHubs, CustomerTracking } from "./pages/customer/CustomerRentals";
-import { CustomerComplaints, CustomerFeedback, CustomerKyc, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRequests, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
+import { CustomerComplaints, CustomerFeedback, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRequests, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
 
 import DeliveryOverview from "./pages/delivery/DeliveryOverview";
 import { DeliveryAttendance, DeliveryBattery, DeliveryCollections, DeliveryComplaints, DeliveryCustomers, DeliveryHandovers, DeliveryInspections, DeliveryParts, DeliveryPerformance, DeliveryProfile, DeliveryRepairs, DeliveryReports, DeliveryReturns, DeliveryTasks } from "./pages/delivery/DeliveryPages";
@@ -88,6 +91,7 @@ export default function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/bikes" element={<BikesPage />} />
               <Route path="/bikes/:id" element={<BikeDetailPage />} />
+              <Route path="/agreement/:bikeId" element={<RentalAgreement />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/hubs" element={<HubsPage />} />
               <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />
@@ -112,7 +116,9 @@ export default function App() {
               <Route path="membership" element={<CustomerMembership />} />
               <Route path="offers" element={<CustomerOffers />} />
               <Route path="rewards" element={<CustomerRewards />} />
-              <Route path="kyc" element={<CustomerKyc />} />
+              <Route path="kyc" element={<RentalList />} />
+              <Route path="book/:bikeId" element={<RentalForm />} />
+              <Route path="application/:id" element={<RentalForm />} />
               <Route path="requests" element={<CustomerRequests />} />
               <Route path="complaints" element={<CustomerComplaints />} />
               <Route path="support" element={<CustomerSupport />} />
@@ -153,12 +159,12 @@ export default function App() {
               <Route path="inspections" element={<AdminInspections />} />
               <Route path="repairs" element={<AdminRepairs />} />
               <Route path="inventory" element={<AdminInventory />} />
-              <Route path="customers" element={<AdminCustomers />} />
+              <Route path="customers" element={<><Link className="btn btn-ghost" to="/admin/kyc">View rental verification details</Link><AdminCustomers /></>} />
               <Route path="delivery" element={<AdminDelivery />} />
-              <Route path="kyc" element={<AdminKyc />} />
+              <Route path="kyc" element={<><RentalList admin/><AdminKyc /></>} />
               <Route path="attendance" element={<AdminAttendance />} />
               <Route path="reports" element={<AdminReports />} />
-              <Route path="bookings" element={<AdminBookings />} />
+              <Route path="bookings" element={<><Link className="btn btn-ghost" to="/admin/kyc">Review rental applications</Link><AdminBookings /></>} />
               <Route path="payments" element={<AdminPayments />} />
               <Route path="memberships" element={<AdminMemberships />} />
               <Route path="offers" element={<AdminOffers />} />

@@ -120,6 +120,10 @@ public class AdminPeopleController : ControllerBase
         var customer = await _db.Customers.Include(c => c.Documents).FirstOrDefaultAsync(c => c.Id == id);
         if (customer is null) return NotFound(new { error = "Customer not found." });
 
+        if (await _db.RentalCases.AnyAsync(x=>x.CustomerId==id))
+            return Conflict(new {message="Review the specific rental application."});
+        HttpContext.RequestServices.GetRequiredService<EVRentalHub.Api.Services.RentalWorkflow>().Reviewer(
+            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value??"");
         var decision = dto.Approve ? "Verified" : "Rejected";
         customer.KycStatus = decision;
         foreach (var doc in customer.Documents)

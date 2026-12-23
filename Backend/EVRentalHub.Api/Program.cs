@@ -24,6 +24,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(mySqlConn, serverVersion));
 
 builder.Services.AddScoped<JwtService>();
+builder.Services.AddScoped<RentalWorkflow>();
+builder.Services.AddDataProtection();
+builder.Services.AddHostedService<RentalCleanup>();
+builder.Services.AddSingleton<IRentalProviders,DisabledRentalProviders>();
 
 // Customer Module Repositories & Services
 builder.Services.AddScoped<ICustomerAccountRepository, CustomerAccountRepository>();
@@ -46,7 +50,9 @@ builder.Services.AddScoped<IDeliveryAuthService, DeliveryAuthService>();
 builder.Services.AddScoped<IDeliveryProfileService, DeliveryProfileService>();
 builder.Services.AddScoped<IDeliveryOperationsService, DeliveryOperationsService>();
 
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "EVRentalHub_SuperSecret_SigningKey_ChangeInProduction_2026!";
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey)<32 || jwtKey.Contains("ChangeInProduction"))
+    throw new InvalidOperationException("Set a private Jwt__Key of at least 32 random bytes.");
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "EVRentalHub.Api";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "EVRentalHub.Frontend";
 
@@ -127,9 +133,10 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.EnsureCreatedAsync();
         await CustomerSchemaInitializer.EnsureCustomerSchemaAsync(db);
+        await RentalSchema.EnsureAsync(db);
         await DeliverySchemaInitializer.EnsureDeliverySchemaAsync(db);
-        await DbInitializer.SeedAsync(db);
-        logger.LogInformation("MySQL database initialized and seeded.");
+        if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("SeedDemoData")) await DbInitializer.SeedAsync(db);
+        logger.LogInformation("MySQL database initialized.");
     }
     catch (Exception ex)
     {
@@ -137,6 +144,7 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+if (!app.Environment.IsDevelopment()) app.UseHttpsRedirection();
 app.UseCors("FrontendCors");
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
