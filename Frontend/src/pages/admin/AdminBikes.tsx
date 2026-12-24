@@ -1,3 +1,4 @@
+import { TableSkeleton } from "../../components/ui";
 import { DeleteBike } from "./DeleteBike";
 import { EditBike } from "./EditBike";
 import { AddBike } from "./AddBike";
@@ -71,7 +72,7 @@ export function AdminBikes() {
         <button className="btn btn-ghost btn-sm" onClick={()=>exportFleet(visible)} disabled={!visible.length}><Download size={14}/> Export</button>
         <button className="btn btn-primary btn-sm" disabled={loading || !!error} onClick={()=>edit("new")}><Plus size={14}/> Add bike</button>
       </>}/>
-    {loading && <div role="status" className="card-pad">Loading bikes…</div>}
+    {loading && <TableSkeleton label="Loading bikes..." />}
     {error ? <div role="alert" className="card card-pad"><p>{error}</p><button className="btn btn-ghost" onClick={refresh}>Retry</button></div>
     : (!loading || rows.length > 0) && <>
       <div className="stat-grid">

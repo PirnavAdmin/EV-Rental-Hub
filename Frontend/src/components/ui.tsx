@@ -1,4 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { effects, useEntrance } from "./motion";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Bike, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Moon, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
 import { useApp, type Toast } from "../context/AppContext";
@@ -45,7 +47,7 @@ export function StatCard({
       <span className="stat-icon"><Icon size={19} /></span>
       <span className="stat-copy">
         <span className="stat-label">{label}</span>
-        <strong className="stat-value">{value}</strong>
+        <strong className="stat-value" key={typeof value === "string" || typeof value === "number" ? value : undefined}>{value}</strong>
         {(delta || hint) && (
           <span className="stat-foot">
             {delta && <em className={delta.startsWith("-") ? "down" : ""}>{delta}</em>}
@@ -88,19 +90,46 @@ export function Modal({
 }: {
   open: boolean; onClose: () => void; title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode; size?: "sm" | "md" | "lg" | "xl"; icon?: React.ElementType;
 }) {
+  const dialog = React.useRef<HTMLDivElement>(null);
+  const close = React.useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dialog.current) return;
+    const panel = dialog.current;
+    panel.inert = false;
+    const trigger = document.activeElement;
+    if (!panel.contains(trigger)) panel.focus();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll(".modal-root");
+      if (dialogs[dialogs.length - 1] !== panel || e.defaultPrevented) return;
+      if (e.key === "Escape") { e.preventDefault(); close.current(); }
+      if (e.key !== "Tab") return;
+      const controls = [...panel.querySelectorAll<HTMLElement>(
+        'button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"]'
+      )].filter(el => el.getClientRects().length && el.tabIndex >= 0);
+      const first = controls[0] ?? panel;
+      const last = controls[controls.length - 1] ?? panel;
+      if (!panel.contains(document.activeElement) || document.activeElement === panel ||
+          document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
-  }, [open, onClose]);
-  if (!open) return null;
+    return () => {
+      panel.inert = true;
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [open]);
   return createPortal(
-    <div className="modal-root" role="dialog" aria-modal="true" aria-label={title}>
+    <AnimatePresence>{open && <motion.div ref={dialog} tabIndex={-1} variants={effects.fade}
+      initial="hidden" animate="visible" exit="exit" className="modal-root" role="dialog" aria-modal="true" aria-label={title}>
       <div className="modal-backdrop" onMouseDown={onClose} />
-      <div className={`modal-panel modal-${size}`}>
+      <motion.div variants={effects.modal} className={`modal-panel modal-${size}`}>
         <div className="modal-head">
           <div className="modal-title-wrap">
             {Icon && <span className="modal-icon"><Icon size={19} /></span>}
@@ -110,8 +139,8 @@ export function Modal({
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>}</AnimatePresence>,
     document.body,
   );
 }
@@ -141,16 +170,16 @@ export function ToastStack() {
   const icons = { success: CheckCircle2, error: X, info: Info, warning: AlertTriangle };
   return createPortal(
     <div className="toast-stack" aria-live="polite">
-      {toasts.map((t: Toast) => {
+      <AnimatePresence>{toasts.map((t: Toast) => {
         const Icon = icons[t.kind];
         return (
-          <div key={t.id} className={`toast toast-${t.kind}`}>
+          <motion.div variants={effects.right} initial="hidden" animate="visible" exit="exit" key={t.id} className={`toast toast-${t.kind}`}>
             <span className="toast-icon"><Icon size={17} /></span>
             <div><strong>{t.title}</strong>{t.message && <p>{t.message}</p>}</div>
             <button onClick={() => dismissToast(t.id)} aria-label="Dismiss"><X size={14} /></button>
-          </div>
+          </motion.div>
         );
-      })}
+      })}</AnimatePresence>
     </div>,
     document.body,
   );
@@ -228,6 +257,13 @@ export function LoadingState({ label = "Loading demo data…" }: { label?: strin
   );
 }
 
+export function TableSkeleton({ label }: { label: string }) {
+  return <div className="table-placeholder" role="status">
+    <span><Loader2 size={16} className="spin" /> {label}</span>
+    {[0,1,2,3].map(i => <div key={i} aria-hidden="true" className="skeleton-card" />)}
+  </div>;
+}
+
 export function DataTable<T extends { id: string }>({
   columns, rows, empty, pageSize = 8, rowKey,
 }: {
@@ -236,15 +272,16 @@ export function DataTable<T extends { id: string }>({
 }) {
   const [page, setPage] = useState(1);
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const tableBody = useEntrance<HTMLTableSectionElement>(page);
   useEffect(() => { if (page > pages) setPage(1); }, [page, pages]);
   const visible = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page, pageSize]);
   if (!rows.length) return <>{empty || <EmptyState title="Nothing here yet" message="Records will appear here once created." />}</>;
   return (
     <div className="table-shell">
-      <div className="table-scroll">
+      <div className="table-scroll" tabIndex={0} role="region" aria-label="Scrollable results">
         <table className="data-table">
           <thead><tr>{columns.map((c) => <th key={c.key} style={{ width: c.width }}>{c.label}</th>)}</tr></thead>
-          <tbody>
+          <tbody ref={tableBody}>
             {visible.map((row) => (
               <tr key={rowKey ? rowKey(row) : row.id}>
                 {columns.map((c) => <td key={c.key} data-label={c.label}>{c.render(row)}</td>)}

@@ -1,3 +1,4 @@
+import { cardPhotos, cataloguePageSize } from "../../utils/cataloguePhotos";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BatteryCharging, Bike as BikeIcon, Filter, MapPin, Route, Search, SlidersHorizontal, X, Zap } from "lucide-react";
@@ -88,7 +89,7 @@ export default function Bikes() {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const { toast } = useApp();
-  const pageSize = 9;
+  const pageSize = cataloguePageSize;
 
   const allBrands = options(bikes.map(b => b.brand));
   const filtered = list.filter(b => (!brands.length || brands.includes(b.brand)) &&
@@ -197,7 +198,7 @@ export default function Bikes() {
           )}
           {visible.length ? (
             <>
-              <div className="bike-grid">{visible.map((bike, i) => (
+              <div className="bike-grid">{cardPhotos(visible).map((bike, i) => (
                 <div className="reveal" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }} key={bike.id}>
                   <BikeCard fleet={bikes} bike={bike} compareActive={compareIds.includes(bike.id)} onCompare={toggleCompare} compact />
                 </div>
@@ -243,6 +244,11 @@ export function ExploreBikesEmbedded() {
   const { toast } = useApp();
 
   const list = matches.filter(b => category === "All" || b.category === category);
+  const [page, setPage] = useState(1);
+  const resultIds = list.map(b => b.id).join(",");
+  useEffect(() => setPage(1), [resultIds]);
+  const pages = Math.ceil(list.length / cataloguePageSize);
+  const pageBikes = list.slice((page - 1) * cataloguePageSize, page * cataloguePageSize);
 
   const toggleCompare = (id: string) => {
     if (compareIds.includes(id)) { setCompareIds(compareIds.filter((i) => i !== id)); return; }
@@ -270,7 +276,18 @@ export function ExploreBikesEmbedded() {
         <span className="muted tiny">{list.length} bikes · {hubs.length} hubs</span>
       </div>
       <div className="grid-2">{priceFilter}{batteryFilter}</div>
-      {list.length ? <div className="dashboard-bike-grid">{list.map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compareActive={compareIds.includes(b.id)} onCompare={toggleCompare} compact />)}</div> : <div className="empty-grid"><EmptyState title="No matching bikes" message="Adjust your search or category filter." icon={BikeIcon} action={<button className="btn btn-ghost btn-sm" onClick={() => { reset(); setCategory("All"); }}>Reset filters</button>} /></div>}
+      {list.length ? <div className="dashboard-bike-grid">{cardPhotos(pageBikes).map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compareActive={compareIds.includes(b.id)} onCompare={toggleCompare} compact />)}</div> : <div className="empty-grid"><EmptyState title="No matching bikes" message="Adjust your search or category filter." icon={BikeIcon} action={<button className="btn btn-ghost btn-sm" onClick={() => { reset(); setCategory("All"); }}>Reset filters</button>} /></div>}
+      {pages > 1 && (
+        <div className="pagination-row">
+          {Array.from({ length: pages }, (_, i) => (
+            <button key={i} className={page === i + 1 ? "active" : ""}
+              aria-current={page === i + 1 ? "page" : undefined}
+              onClick={() => { setPage(i + 1); window.scrollTo(0, 0); }}>
+              {i + 1}
+            </button>
+          ))}
+        </div>
+      )}
       <CompareBar bikes={bikes.filter((b) => compareIds.includes(b.id))} onClear={() => setCompareIds([])} onCompare={() => setCompareOpen(true)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
       <CompareModal bikes={bikes.filter((b) => compareIds.includes(b.id))} open={compareOpen} onClose={() => setCompareOpen(false)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
     </>

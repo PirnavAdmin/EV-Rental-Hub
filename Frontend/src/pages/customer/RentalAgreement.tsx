@@ -131,25 +131,7 @@ export default function RentalAgreement() {
             ))}
           </div>
         </details>
-        {agreementSections.map(({ title, blocks }, i) => (
-          <section key={title}>
-            <h2 tabIndex={-1} id={"agreement-" + i}>
-              <span>{i + 1}</span>
-              {title}
-            </h2>
-            {blocks.map((block, j) =>
-              typeof block === "string" ? (
-                <p key={j}>{block}</p>
-              ) : (
-                <ul key={j}>
-                  {block.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              ),
-            )}
-          </section>
-        ))}
+        <AgreementSections />
         <h3>
           {bike?.name || bikeId}
           {state?.plan ? " · " + state.plan : ""}
@@ -188,5 +170,31 @@ export default function RentalAgreement() {
         </div>
       </div>
     </article>
+  );
+}
+
+export function AgreementSections() {
+  return (
+    <>
+        {agreementSections.map(({ title, blocks }, i) => (
+          <section key={title}>
+            <h2 tabIndex={-1} id={"agreement-" + i}>
+              <span>{i + 1}</span>
+              {title}
+            </h2>
+            {blocks.map((block, j) =>
+              typeof block === "string" ? (
+                <p key={j}>{block}</p>
+              ) : (
+                <ul key={j}>
+                  {block.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              ),
+            )}
+          </section>
+        ))}
+    </>
   );
 }

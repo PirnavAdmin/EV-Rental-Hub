@@ -1,3 +1,5 @@
+import { useEntrance, effects } from "../components/motion";
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -25,6 +27,7 @@ export default function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [email, setEmail] = useState("");
   const location = useLocation();
+  const page = useEntrance<HTMLElement>(location.pathname);
   const navigate = useNavigate();
 
   useEffect(() => { setMenuOpen(false); window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [location.pathname]);
@@ -32,7 +35,17 @@ export default function PublicLayout() {
     if (!menuOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        document.querySelector<HTMLButtonElement>(".nav-burger")?.focus();
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", escape);
+    };
   }, [menuOpen]);
 
   const subscribe = (e: React.FormEvent) => {
@@ -71,18 +84,18 @@ export default function PublicLayout() {
           </div>
         </div>
         {menuOpen && (
-          <div className="mobile-nav">
+          <motion.div className="mobile-nav" variants={effects.dropdown} initial="hidden" animate="visible">
             {links.map((l) => <NavLink key={l.to} to={l.to} onClick={() => setMenuOpen(false)}>{l.label} <ArrowUpRight size={15} /></NavLink>)}
             <NavLink to={session ? (session.role === "customer" ? "/customer" : `/${session.role}`) : "/login"} onClick={() => setMenuOpen(false)}>
               {session ? "Go to dashboard" : "Sign in to your account"} <ArrowUpRight size={15} />
             </NavLink>
             {session && <button className="btn btn-ghost btn-block" onClick={() => { logout(); setMenuOpen(false); navigate("/"); }}>Sign out</button>}
             <Link to="/bikes" className="btn btn-primary btn-block" onClick={() => setMenuOpen(false)}>Book an electric bike <ArrowRight size={15} /></Link>
-          </div>
+          </motion.div>
         )}
       </header>
-      <main className="public-main"><Outlet /></main>
-      <footer className="public-footer">
+      <main className="public-main" ref={page}><Outlet /></main>
+      <motion.footer className="public-footer" variants={effects.reveal} initial="hidden" whileInView="visible" viewport={{ once: true }}>
         <div className="container footer-main">
           <div className="footer-brand">
             <Link to="/"><Logo invert /></Link>
@@ -131,7 +144,7 @@ export default function PublicLayout() {
           </div>
         </div>
         <div className="footer-demo"><div className="container">Prototype demonstration · Maps use OpenStreetMap demonstration coordinates · Brand names indicate supported use cases, not official partnerships.</div></div>
-      </footer>
+      </motion.footer>
     </div>
   );
 }

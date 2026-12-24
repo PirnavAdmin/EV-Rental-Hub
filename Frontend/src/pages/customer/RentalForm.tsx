@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { Modal } from "../../components/ui";
+import { AgreementSections } from "./RentalAgreement";
+import { useEntrance } from "../../components/motion";
 import { agreementVersion } from "../../data/rentalAgreement";
 import { useApp } from "../../context/AppContext";
 import { Navigate, Link, useLocation, useParams } from "react-router-dom";
@@ -10,6 +13,7 @@ import {
   MapPin,
   Route,
   LockKeyhole,
+  Loader2,
   Save,
   Upload,
   ChevronRight,
@@ -23,16 +27,13 @@ import {
 } from "../../services/customerApi";
 import {
   age,
-  identityError,
   licenceFileError,
   dailyEstimateInput,
   bookingFields,
   canSubmitApplication,
   addresses,
-  email,
   errors,
   labels,
-  mobile,
   relationships,
   rental,
   steps,
@@ -58,10 +59,13 @@ const consent = [
 function Summary({
   bike,
   price,
+  estimating,
 }: {
   bike: CustomerBike;
   price?: BookingEstimateResponse;
+  estimating: boolean;
 }) {
+  const [expanded, setExpanded] = useState(() => window.matchMedia("(min-width: 1051px)").matches);
   return (
     <aside className="rv-card rv-summary">
       <div className="ride-photo">
@@ -88,11 +92,11 @@ function Summary({
           </span>
         )}
       </div>
-      <details open>
+      <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
         <summary>
-          Rental estimate <ChevronDown size={18} aria-hidden />
+          Rental estimate {price && !estimating && currency(price.totalPayable)} <ChevronDown size={18} aria-hidden />
         </summary>
-        {price ? (
+        {estimating ? <div role="status" className="estimate-loader">Checking estimate...</div> : price ? (
           <>
             {Object.entries({
               Rental: price.bikeRentalAmount,
@@ -107,7 +111,7 @@ function Summary({
             }).map(([k, v]) => (
               <div key={k} className="rv-line">
                 <span>{k}</span>
-                <strong>{currency(v)}</strong>
+                <strong key={v} className="quote-value">{currency(v)}</strong>
               </div>
             ))}
           </>
@@ -210,7 +214,7 @@ function RentalLoader({ id, bikeId }: { id?: string; bikeId?: string }) {
   ) : data && bike ? (
     <Wizard original={data} bike={bike} initial={initial} />
   ) : (
-    <p role="status" className="rv-card">
+    <p role="status" className="rv-card estimate-loader">
       Loading your booking…
     </p>
   );
@@ -243,20 +247,20 @@ function Wizard({
     delivery: "no",
     ...bookingFields(original.fields),
   }));
-  const [step, setStep] = useState(() => {
-    if (original.state !== "Draft") return 6;
-    const firstIssue = errors(original, original.fields).findIndex(Boolean);
-    return Math.min(original.step, firstIssue < 0 ? 5 : firstIssue);
-  });
+  const [step, setStep] = useState(() =>
+    original.state === "Draft" ? Math.min(original.step, 5) : 6,
+  );
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [quote, setQuote] = useState(original.price);
   const [same, setSame] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [checked, setChecked] = useState<boolean[]>([]);
-  const [codes, setCodes] = useState<Fields>({});
-  const [wait, setWait] = useState<Record<string, number>>({});
-  const [progress, setProgress] = useState("");
+  const stepPanel = useEntrance<HTMLFieldSetElement>(step);
+  const [progress, setProgress] = useState<{ name: string; percent: number }>();
+  const [showAgreement, setShowAgreement] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [retry, setRetry] = useState<{ kind: string; file: File }>();
   const [localLicence, setLocalLicence] = useState<File>();
   const [licenceUrl, setLicenceUrl] = useState("");
@@ -357,23 +361,14 @@ function Wizard({
       setEstimating(false);
     };
   }, [step, f, a.revision, bike.id, path, preparing, issues[4], attempt]);
-  const disabled =
+  const complete = (i: number) =>
     !preparing &&
-    ((step === 2 && !!localLicence) ||
-      !!issues[step] ||
-      (step === 4 && (!quote || estimating)));
+    !issues[i] &&
+    (i !== 2 || !localLicence) &&
+    (i !== 4 || (!!quote && !estimating));
   const editable = ["Draft", "Rejected", "Resubmission Required"].includes(
     a.state,
   );
-  useEffect(() => {
-    if (!Object.values(wait).some((n) => n > 0)) return;
-    const t = setTimeout(
-      () =>
-        setWait({ phone: (wait.phone || 0) - 1, email: (wait.email || 0) - 1 }),
-      1000,
-    );
-    return () => clearTimeout(t);
-  }, [wait]);
   async function run(fn: () => Promise<void>) {
     if (busy || !a.id) return;
     setBusy(true);
@@ -385,7 +380,8 @@ function Wizard({
       setError(e instanceof Error ? e.message : "Request failed.");
     } finally {
       setBusy(false);
-      setProgress("");
+      setProgress(undefined);
+      setSavingDraft(false);
     }
   }
   function change(k: string, v: string) {
@@ -400,16 +396,12 @@ function Wizard({
     setError("");
     setNotice("");
     if (step === 4) setQuote(undefined);
-    if (k === "phone" || k === "email") {
-      setA({ ...a, [k + "Verified"]: false });
-      setCodes({ ...codes, [k]: "" });
-    }
   }
-  async function save(target = step) {
+  async function save() {
     const res = await rental<Application>(path, "PUT", {
       fields: f,
       revision: a.revision,
-      step: Math.min(target, 5),
+      step: Math.min(step, 5),
     });
     setA(res);
     setDirty(false);
@@ -454,74 +446,6 @@ function Wizard({
       </label>
     );
   }
-  function contact(k: "phone" | "email") {
-    const verified =
-      a[k === "phone" ? "phoneVerified" : "emailVerified"] &&
-      a.fields[k] === f[k];
-    const valid = k === "phone" ? mobile(f[k]) : email(f[k]);
-    return (
-      <section>
-        {field(k, k === "phone" ? "tel" : "email")}
-        {preparing ? (
-          <small>
-            Verification requires a connection to the booking service.
-          </small>
-        ) : verified ? (
-          <span className="rv-good">
-            <BadgeCheck size={16} /> Verified
-          </span>
-        ) : (
-          <>
-            <button
-              className="btn btn-ghost"
-              disabled={!valid || wait[k] > 0}
-              onClick={() =>
-                run(async () => {
-                  await save();
-                  await rental("/contact/" + k + "/send", "POST", {
-                    destination: f[k],
-                  });
-                  setWait({ ...wait, [k]: 60 });
-                  setNotice("Code sent. Valid for five minutes.");
-                })
-              }
-            >
-              {wait[k] > 0
-                ? "Resend in " + wait[k] + "s"
-                : k in wait
-                  ? "Resend code"
-                  : "Send code"}
-            </button>
-            <input
-              aria-label={k + " verification code"}
-              placeholder="6-digit code"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={6}
-              value={codes[k] || ""}
-              onChange={(e) => setCodes({ ...codes, [k]: e.target.value })}
-            />
-            <button
-              className="btn btn-ghost"
-              disabled={!valid || !/^\d{6}$/.test(codes[k])}
-              onClick={() =>
-                run(async () => {
-                  await rental("/contact/" + k + "/verify", "POST", {
-                    destination: f[k],
-                    code: codes[k],
-                  });
-                  setCodes({ ...codes, [k]: "" });
-                  await save();
-                })
-              }
-            >
-              Verify
-            </button>
-          </>
-        )}
-      </section>
-    );
-  }
   function sendFile(kind: string, file?: File) {
     if (!file || busy) return;
     if (kind === "licenceFront") {
@@ -549,7 +473,7 @@ function Wizard({
         await upload(
           path + "/documents/" + kind + "?revision=" + saved.revision,
           file,
-          (n) => setProgress(file.name + " · " + n + "%"),
+          (n) => setProgress({ name: file.name, percent: n }),
         ),
       );
       if (kind === "licenceFront") setLocalLicence(undefined);
@@ -564,7 +488,6 @@ function Wizard({
     window.scrollTo(0, 0);
   }
   const policies = [a.terms, a.damage, a.privacy];
-  const canSubmit = !localLicence && canSubmitApplication(a, f, quote, checked);
   return (
     <div className="rv ride-page">
       <div className="rv-line ride-heading">
@@ -576,8 +499,8 @@ function Wizard({
       <nav className="rv-steps" aria-label="Booking progress">
         {steps.map((label, i) => (
           <span key={label} aria-current={i === step ? "step" : undefined}>
-            <b className={!preparing && i < step ? "rv-done" : ""}>
-              {!preparing && i < step ? <BadgeCheck size={18} /> : i + 1}
+            <b className={i < step && complete(i) ? "rv-done" : ""}>
+              {i < step && complete(i) ? <BadgeCheck size={18} /> : i + 1}
             </b>
             {label}
           </span>
@@ -589,7 +512,7 @@ function Wizard({
             <small>STEP {step + 1} OF 7</small>
             <Link to="/customer/kyc">My applications</Link>
           </div>
-          <h2>
+          <h2 aria-live="polite">
             {
               [
                 "Personal details",
@@ -619,7 +542,17 @@ function Wizard({
               </button>
             </div>
           )}
-          <fieldset disabled={busy || reconnecting}>
+          <fieldset ref={stepPanel} disabled={busy || reconnecting}
+            onDragOver={e => {
+              const target = (e.target as Element).closest(".rv-file");
+              if (target?.querySelector('input[type="file"]:enabled')) target.classList.add("drag-over");
+            }}
+            onDragLeave={e => (e.target as Element).closest(".rv-file")?.classList.remove("drag-over")}
+            onDropCapture={e => (e.target as Element).closest(".rv-file")?.classList.remove("drag-over")}>
+            {progress && <label className="upload-meter">
+              <span>{progress.name} - {progress.percent}%</span>
+              <progress value={progress.percent} max={100} />
+            </label>}
             {step === 0 && (
               <>
                 <p>
@@ -635,12 +568,14 @@ function Wizard({
                   {field("name")}
                   {field("dob", "date")}
                   <p>Age · {f.dob ? age(f.dob) : "—"}</p>
-                  {field("gender", "text", true)}
-                  {contact("phone")}
-                  {contact("email")}
+                  {field("phone", "tel")}
+                  {field("email", "email")}
                   {field("alternate", "tel", true)}
                 </div>
-                <div className="rv-file">
+                <div className="rv-file" onDragOver={e => e.preventDefault()} onDrop={e => {
+                  e.preventDefault();
+                  if (!preparing && !busy && !reconnecting) sendFile("photo", e.dataTransfer.files[0]);
+                }}>
                   <label>
                     Profile photo * · JPG, PNG or PDF, up to 5 MB
                     <input
@@ -672,7 +607,7 @@ function Wizard({
                       </button>
                     </>
                   )}{" "}
-                  {progress}
+
                 </div>
               </>
             )}
@@ -765,7 +700,6 @@ function Wizard({
                     />
                   </label>
                 </div>
-                {identityError(f) && <p role="alert">{identityError(f)}</p>}
                 {a.licence !== false && (
                   <div
                     className="rv-file"
@@ -932,7 +866,7 @@ function Wizard({
                         )}
                       </div>
                     ))}
-                <p>{progress}</p>
+
               </>
             )}
             {step === 3 && (
@@ -1012,7 +946,26 @@ function Wizard({
             )}
             {step === 5 && (
               <>
+                {submitAttempted && (
+                  <div role="alert">
+                    {issues.map((issue, i) =>
+                      issue ? <p key={i}>{steps[i]}: {issue}</p> : null,
+                    )}
+                    {localLicence && <p>Finish uploading your driving licence.</p>}
+                    {!quote && <p>Get a rental estimate before submitting.</p>}
+                    {!consent.every((_, i) => checked[i]) && (
+                      <p>Accept all declarations before submitting.</p>
+                    )}
+                  </div>
+                )}
                 <ReviewCards a={{ ...a, fields: f }} edit={move} />
+                <button type="button" className="btn btn-ghost" onClick={() => setShowAgreement(true)}>
+                  Read rental agreement
+                </button>
+                <Modal open={showAgreement} onClose={() => setShowAgreement(false)}
+                  title="Rental agreement" subtitle={"Version " + agreementVersion} size="lg">
+                  <article className="agreement agreement-preview"><AgreementSections /></article>
+                </Modal>
                 {!preparing &&
                   (!a.version ||
                     policies.some((p) => !p?.startsWith("https://"))) && (
@@ -1053,8 +1006,11 @@ function Wizard({
                 )}
                 <button
                   className="btn btn-primary"
-                  disabled={!canSubmit}
-                  onClick={() =>
+                  disabled={preparing}
+                  onClick={() => {
+                    setSubmitAttempted(true);
+                    if (localLicence || !canSubmitApplication(a, f, quote, checked))
+                      return;
                     run(async () => {
                       const saved = await save();
                       const updated = await rental<Application>(
@@ -1073,8 +1029,8 @@ function Wizard({
                       );
                       setA(updated);
                       move(6);
-                    })
-                  }
+                    });
+                  }}
                 >
                   Submit for verification
                 </button>
@@ -1152,11 +1108,9 @@ function Wizard({
                 </button>
               </>
             )}
-            {issues[step] &&
-              !(step === 2 && identityError(f)) &&
-              (!preparing || [1, 3, 4].includes(step)) && (
-                <p role="status">{issues[step]}</p>
-              )}
+            {submitAttempted && issues[step] && (
+              <p role="status">{issues[step]}</p>
+            )}
             {step < 6 && (
               <div className="rv-actions">
                 {step > 0 && (
@@ -1172,25 +1126,18 @@ function Wizard({
                   className="btn btn-ghost"
                   onClick={() =>
                     run(async () => {
+                      setSavingDraft(true);
                       await save();
                       setNotice("Draft saved. Resume in My applications.");
                     })
                   }
                 >
-                  <Save size={16} /> Save draft
+                  {savingDraft ? <><Loader2 className="spin" size={16} /> Saving...</> : <><Save size={16} /> Save draft</>}
                 </button>
                 {step < 5 && (
                   <button
-                    disabled={disabled}
                     className="btn btn-primary"
-                    onClick={() =>
-                      preparing
-                        ? move(step + 1)
-                        : run(async () => {
-                            await save(step + 1);
-                            move(step + 1);
-                          })
-                    }
+                    onClick={() => move(step + 1)}
                   >
                     {preparing ? "Next section" : "Next"}{" "}
                     <ChevronRight size={16} />
@@ -1201,7 +1148,7 @@ function Wizard({
           </fieldset>
           {busy && <p role="status">Checking with server…</p>}
           {error && <p role="alert">{error}</p>}
-          {notice && <p role="status">{notice}</p>}
+          {notice && <p className="draft-notice" role="status">{notice}</p>}
           {a.state !== "Confirmed" && (
             <div className="rv-lock">
               <button disabled className="btn btn-ghost">
@@ -1215,7 +1162,7 @@ function Wizard({
             </div>
           )}
         </section>
-        <Summary bike={bike} price={quote} />
+        <Summary bike={bike} price={quote} estimating={estimating} />
       </div>
     </div>
   );

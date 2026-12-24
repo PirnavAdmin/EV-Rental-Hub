@@ -1,12 +1,16 @@
+import { RevealSection } from "../../components/motion";
+import RentalDocuments from "./RentalDocuments";
+import { cardPhotos } from "../../utils/cataloguePhotos";
 import { money } from "../../context/CustomerPaymentsContext";
 import { canRentBike } from "../../services/customerApi";
-import { useMemo, useState } from "react";
+import { useInView } from "motion/react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, BatteryCharging, Bike, CalendarDays, Check, CheckCircle2, Clock3, Headphones,
-  Leaf, MapPin, Minus, Navigation, Plus, ShieldCheck, Sparkles, Star, Tag, Truck, Users, Wallet, Zap,
+  ArrowRight, ArrowUpRight, BatteryCharging, Bike, CalendarDays, Check, Clock3, Headphones,
+  MapPin, Minus, Navigation, Plus, ShieldCheck, Sparkles, Star, Tag, Truck, Users, Wallet, Zap,
 } from "lucide-react";
-import { useApp, currency } from "../../context/AppContext";
+import { useApp } from "../../context/AppContext";
 import { measure, useRentalFleet, BikeCard } from "../../components/bikes";
 import MapView from "../../components/MapView";
 import { DemoNotice, SectionHead } from "../../components/ui";
@@ -40,23 +44,30 @@ const testimonials = [
   { name: "Rohan Mehta", role: "Product designer · Madhapur", text: "The weekly plan costs me less than my fuel and parking combined. Battery swaps take less time than a chai break.", avatar: "RM" },
   { name: "Sneha Reddy", role: "Delivery partner · Gachibowli", text: "The cargo bike has carried everything from grocery orders to small parcels. Clear pricing and hubs that stay open late.", avatar: "SR" },
   { name: "Karthik Rao", role: "Startup founder · Secunderabad", text: "Booked a premium bike for a week of client visits. Doorstep delivery was on time and the app tracking was genuinely useful.", avatar: "KR" },
+  { name: "Ananya Das", role: "College student · Kukatpally", text: "My first lecture starts at eight. I ride to the metro station, park there and take the train to college. On the way home, I stop at the library.", avatar: "AD" },
+  { name: "Imran Ali", role: "Software engineer · Kondapur", text: "I work from home most weeks. When my team meets in HITEC City, I rent a bike for the day and take the long way back through the Botanical Garden area.", avatar: "IA" },
+  { name: "Divya Nair", role: "Nurse · Begumpet", text: "My shifts change every week. Having a bike for the week means I can leave as soon as handover ends, even when I miss my usual bus.", avatar: "DN" },
 ];
 
 export default function Home() {
   const { db, toast, canInstall, installApp } = useApp();
   const navigate = useNavigate();
+  const hero = useRef<HTMLElement>(null);
+  const heroVisible = useInView(hero);
   const [area, setArea] = useState("All areas");
   const [date, setDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); });
   const [duration, setDuration] = useState("1 day");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [leadType, setLeadType] = useState("Personal");
-  const [riderPlan, setRiderPlan] = useState("Weekly");
 
   const { bikes, notice } = useRentalFleet();
   const featured = useMemo(() => bikes.filter(canRentBike).slice(0, 6), [bikes]);
   const mapMarkers = useMemo(() => db.hubs.slice(0, 5).map((h) => ({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.area} · ${h.swapAvailable} batteries ready`, type: "hub" as const, href: "/hubs" })), [db.hubs]);
   const available = bikes.filter(canRentBike);
   const availableCount = available.length;
+  const rated = bikes.filter(b => b.rating != null && b.reviews);
+  const reviews = rated.reduce((sum, b) => sum + b.reviews!, 0);
+  const rating = reviews ? (rated.reduce((sum, b) => sum + b.rating! * b.reviews!, 0) / reviews).toFixed(1) : null;
   const featuredBike = available.sort((a, b) => a.daily! - b.daily!)[0];
 
   const search = (e: React.FormEvent) => {
@@ -76,13 +87,13 @@ export default function Home() {
 
   return (
     <div>
-      <section className="hero">
+      <section ref={hero} className="hero" data-visible={heroVisible}>
         <div className="hero-glow" />
         <div className="container hero-grid">
           <div className="hero-copy">
             <span className="hero-eyebrow"><i /> Hyderabad's electric mobility network</span>
             <h1>Ride smart.<br /><span>Rent electric.</span> Deliver more.</h1>
-            <p>Premium electric bikes on flexible daily, weekly and monthly plans. Battery swaps at seven hubs, doorstep handover and fleet support built for delivery partners.</p>
+            <p>Premium electric bikes on flexible daily, weekly and monthly plans. Battery swaps at participating hubs, doorstep handover and fleet support built for delivery partners.</p>
             <div className="hero-buttons">
               <Link to="/bikes" className="btn btn-primary btn-lg">Book a bike <ArrowRight size={17} /></Link>
               <Link to="/bikes" className="btn btn-ghost btn-lg">Explore the fleet <Bike size={17} /></Link>
@@ -90,8 +101,8 @@ export default function Home() {
             <div className="hero-stats">
               <div><b>{notice ? "..." : bikes.length}</b><small>Electric bikes</small></div>
               <div><b>{notice ? "..." : new Set(bikes.map(b => b.hubId).filter(Boolean)).size}</b><small>Pickup hubs</small></div>
-              <div><b>4.8<Star size={12} fill="currentColor" style={{ color: "#facc15" }} /></b><small>Rider rating</small></div>
-              <div><b>0</b><small>Fuel bills</small></div>
+              {rating && <div><b>{rating}<Star size={12} fill="currentColor" style={{ color: "#facc15" }} /></b><small>Rider rating</small></div>}
+              <div><b>{notice ? "..." : availableCount}</b><small>Available</small></div>
             </div>
           </div>
           <div className="hero-visual">
@@ -142,15 +153,15 @@ export default function Home() {
         </div>
       </div>
 
-      <section className="section">
+      <RevealSection className="section">
         <div className="container">
           <SectionHead eyebrow="The fleet" title="Electric bikes for every kind of day" subtitle="Choose a nimble commuter, a premium cruiser or a cargo-ready workhorse. Every bike is inspected and charged before handover." action={<Link to="/bikes" className="section-link">View all {bikes.length} bikes <ArrowRight size={15} /></Link>} />
           {notice}
-          <div className="bike-grid">{featured.map((bike, i) => <div key={bike.id} className="reveal" style={{ animationDelay: `${i * 60}ms` }}><BikeCard fleet={bikes} bike={bike} compact /></div>)}</div>
+          <div className="bike-grid">{cardPhotos(featured, "/images/scooter-red.jpg").map((bike, i) => <div key={bike.id} className="reveal" style={{ animationDelay: `${i * 60}ms` }}><BikeCard fleet={bikes} bike={bike} compact /></div>)}</div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section alt">
+      <RevealSection className="section alt">
         <div className="container">
           <SectionHead eyebrow="Why EV Rental Hub" title="Less friction. More kilometres." subtitle="We built the operational details that make electric rentals genuinely easy — from battery swaps to roadside support." action={<Link to="/pricing" className="section-link">See what's included <ArrowRight size={15} /></Link>} />
           <div className="feature-grid">
@@ -163,9 +174,9 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section dark">
+      <RevealSection className="section dark">
         <div className="container">
           <SectionHead eyebrow="How it works" title="From search to first ride in minutes" subtitle="A simple, transparent journey designed for Hyderabad riders." />
           <div className="how-grid">
@@ -178,45 +189,11 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section">
-        <div className="container">
-          <div className="rider-cta">
-            <div className="rider-cta-copy">
-              <div className="eyebrow">Delivery partner plans</div>
-              <h2>Your workday, powered better</h2>
-              <p>Purpose-built rentals for full-time and flexible delivery work. Cargo-ready bikes, unlimited battery swaps and plans that keep operating costs predictable.</p>
-              <div className="rider-points">
-                <span><CheckCircle2 size={15} /> Cargo load capacity up to 120 kg</span>
-                <span><CheckCircle2 size={15} /> Priority swaps at Kukatpally delivery depot</span>
-                <span><CheckCircle2 size={15} /> Weekly, monthly and platform-supported plans</span>
-              </div>
-              <div className="rider-plans">
-                {[{ name: "Weekly", price: 3199, note: "7 days · save 15%" }, { name: "Monthly", price: 11999, note: "30 days · save 22%" }, { name: "Flex", price: 179, note: "per day · no lock-in" }].map((p) => (
-                  <button type="button" key={p.name} className={`rider-plan ${riderPlan === p.name ? "active" : ""}`} onClick={() => setRiderPlan(p.name)}>
-                    <small>{p.name}</small><b>{currency(p.price)}</b><span>{p.note}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="row">
-                <Link to="/delivery-partners" className="btn btn-primary">Explore delivery plans <ArrowRight size={16} /></Link>
-                <Link to="/pricing" className="btn btn-ghost">Compare pricing</Link>
-              </div>
-              <p className="paper-note"><ShieldCheck size={13} /> Platform names are supported use cases only. EV Rental Hub is not affiliated with these companies.</p>
-            </div>
-            <div className="rider-cta-visual">
-              <img src="/images/delivery-rider.jpg" alt="Delivery rider with a green electric cargo scooter in Hyderabad" loading="lazy" />
-              <div className="rider-float">
-                <div><small>Estimated monthly running cost</small><b>₹1,180 · unlimited swaps</b></div>
-                <span><Leaf size={12} /> Zero tailpipe</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <RentalDocuments />
 
-      <section className="section alt">
+      <RevealSection className="section alt">
         <div className="container">
           <SectionHead eyebrow="Battery network" title="Swap batteries, not your plans" subtitle="Seven charging and swapping hubs across Hyderabad's busiest commute and delivery corridors. All locations are demonstration data." action={<Link to="/hubs" className="section-link">Open the hub map <ArrowRight size={15} /></Link>} />
           <div className="grid-2-1" style={{ alignItems: "stretch" }}>
@@ -243,9 +220,9 @@ export default function Home() {
             </div>
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section">
+      <RevealSection className="section">
         <div className="container">
           <SectionHead center eyebrow="Simple pricing" title="One bike. Flexible plans." subtitle="Every plan includes a charged battery, insurance and access to all battery swapping hubs." />
           <div className="plan-grid">
@@ -267,20 +244,20 @@ export default function Home() {
           </div>
           <p className="paper-note" style={{ justifyContent: "center", textAlign: "center" }}><ShieldCheck size={12} /> {featuredBike ? "Catalogue rates for " + featuredBike.name + ". Review the final rental and deposit at checkout." : "No available rental tariffs."}</p>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section alt">
+      <RevealSection className="section alt">
         <div className="container">
           <div className="between" style={{ marginBottom: 26 }}>
             <SectionHead eyebrow="Offers" title="Have a promo code?" subtitle="Enter it when booking to check eligibility and see the discount in your rental estimate." />
             <Link to="/pricing" className="section-link">Check pricing <ArrowRight size={15} /></Link>
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section">
+      <RevealSection className="section">
         <div className="container">
-          <SectionHead center eyebrow="Rider stories" title="Trusted across Hyderabad" subtitle="Real rider workflows from our prototype dataset, shaped by daily commuting and delivery needs." />
+          <SectionHead center eyebrow="Rider stories" title="Trusted across Hyderabad" subtitle="These fictional rider stories show how a rental fits into a Hyderabad day, from the morning metro run to a late shift or a round of deliveries." />
           <div className="testimonial-grid">
             {testimonials.map((t) => (
               <article className="testimonial" key={t.name}>
@@ -291,9 +268,9 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section alt">
+      <RevealSection className="section alt">
         <div className="container faq-wrap">
           <div>
             <div className="eyebrow">Good to know</div>
@@ -317,9 +294,9 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      <section className="section">
+      <RevealSection className="section">
         <div className="container">
           <div className="contact-banner">
             <div>
@@ -354,7 +331,7 @@ export default function Home() {
             {canInstall ? <button className="btn btn-ghost btn-sm" onClick={installApp}><Zap size={14} /> Install EV Hub app</button> : <Link to="/login" className="btn btn-ghost btn-sm"><Users size={14} /> Partner with us</Link>}
           </div>
         </div>
-      </section>
+      </RevealSection>
     </div>
   );
 }

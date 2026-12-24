@@ -1,3 +1,4 @@
+import { cardPhotos } from "../../utils/cataloguePhotos";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BatteryCharging, Check, ChevronRight, Heart, MapPin, RefreshCcw, Sparkles, Star, Wrench } from "lucide-react";
@@ -114,7 +115,7 @@ function BikeDetailView({ id }: { id: string }) {
           {similar.length > 0 && (
             <div className="detail-section">
               <SectionHead eyebrow="You may also like" title="Similar electric bikes" action={<Link to="/bikes" className="section-link">All bikes <ArrowRight size={14} /></Link>} />
-              <div className="similar-grid">{similar.map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
+              <div className="similar-grid">{cardPhotos(similar, bike.image).map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
             </div>
           )}
         </div>

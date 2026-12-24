@@ -6,7 +6,7 @@ import { money } from "../../context/CustomerPaymentsContext";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, CreditCard,
-  Gauge, Headphones, MapPin, Navigation, RefreshCcw, ShieldCheck, Sparkles, Truck, Wallet,
+  Gauge, Headphones, MapPin, Navigation, Wrench, RefreshCcw, ShieldCheck, Sparkles, Truck, Wallet,
 } from "lucide-react";
 import { formatDate, shortDate, useApp } from "../../context/AppContext";
 import { useCustomerDashboard } from "../../context/CustomerDashboard";
@@ -179,13 +179,25 @@ export default function CustomerOverview() {
                     <div><small>Rental amount</small><b>{money(active.amount)}</b></div>
                     <div><small>Paid</small><b>{money(paidOnActive)}</b></div>
                   </div>
+                  <div className="rental-meters">
+                    {active.daysLeft != null && active.durationDays != null && active.durationDays > 0 && (
+                      <label>Rental period
+                        <progress max={active.durationDays} value={Math.max(0, active.durationDays - active.daysLeft)} />
+                      </label>
+                    )}
+                    {activeBike?.battery != null && (
+                      <label>Battery {activeBike.battery}%
+                        <progress max={100} value={activeBike.battery} />
+                      </label>
+                    )}
+                  </div>
                   <div className="rental-actions">
                     <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-primary"><Gauge size={14} /> Manage rental</Link>
                     <Link to="/customer/bookings" state={{ detailsId: active.id }} className="btn btn-ghost">Booking details</Link>
                     {active.outstanding != null && active.outstanding > 0 && (
                       <Link to="/customer/payments" className="btn btn-ghost"><CreditCard size={14} /> Pay rent</Link>
                     )}
-                    <Link to="/customer/tracking" className="btn btn-ghost"><Navigation size={14} /> Available drivers</Link>
+                    <Link to="/customer/tracking" className="btn btn-ghost"><Wrench size={14} /> Bike Service</Link>
                     <Link to="/customer/support" className="btn btn-ghost"><Headphones size={14} /> Report issue</Link>
                   </div>
                 </div>
@@ -208,7 +220,7 @@ export default function CustomerOverview() {
                 </div>
                 <div className="row">
                   {active.driverId ? <AssignedDriverDetails id={active.driverId} /> :
-                    <Link to="/customer/tracking" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Available drivers</Link>}
+                    <Link to="/customer/drivers" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Available drivers</Link>}
                   <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
                 </div>
               </div>
@@ -318,7 +330,7 @@ export default function CustomerOverview() {
                   {available.bookings ? "Nothing scheduled. Your next booking will appear here." : "Upcoming rentals are not included in the dashboard response."}
                 </p>
               )}
-              <Link to="/customer/tracking" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> View available drivers</Link>
+              <Link to="/customer/drivers" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> View available drivers</Link>
             </div>
           </div>
 

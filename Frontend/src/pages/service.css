@@ -1,0 +1,232 @@
+﻿.svc-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: clamp(18px, 3vw, 32px);
+  margin-bottom: 20px;
+  border-radius: 20px;
+  color: #fafafa;
+  background:
+    radial-gradient(ellipse at top right, #403710, transparent 62%), #151517;
+}
+.svc-banner h2 {
+  font-size: clamp(20px, 2vw, 28px);
+  letter-spacing: -0.04em;
+  color: #facc15;
+}
+.svc-banner p {
+  color: #e4e4e7;
+  margin-block: 6px;
+  font-size: 13px;
+}
+.svc-banner select {
+  max-width: 100%;
+  border: 1px solid #ffffff52;
+  color: #fff;
+  background: #27272a;
+  border-radius: 10px;
+  padding: 10px;
+}
+.svc-banner .link-btn {
+  color: #facc15;
+  margin: 8px;
+}
+.svc-banner progress {
+  display: block;
+  accent-color: #facc15;
+  width: 100%;
+  margin-top: 6px;
+}
+.svc-banner > div {
+  min-width: 0;
+}
+.svc-banner > div:last-child {
+  flex: 0 1 240px;
+}
+.svc-tools,
+.svc-actions,
+.svc-person {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.svc-tools,
+.svc-grid,
+.svc-map {
+  margin-block: 18px;
+}
+.svc-tools > input {
+  flex: 1 1 200px;
+}
+.svc-tools :is(select, input:not([type="checkbox"])) {
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 12px;
+  min-height: 44px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+}
+.svc-map .map-legend {
+  display: none;
+}
+.svc-map .map-pin-technician::before {
+  background: var(--yellow);
+}
+.svc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.svc-grid .card + .card {
+  margin: 0;
+}
+.svc-grid .card {
+  margin: 0;
+}
+.svc-person div {
+  flex: 1 1 110px;
+  overflow-wrap: anywhere;
+}
+.svc-person img {
+  border-radius: 50%;
+  border: 2px solid var(--border);
+}
+.svc-person small,
+.svc-events small,
+.svc-tech dt {
+  color: var(--muted);
+}
+.svc-tech h3,
+.svc-history h3 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.svc-tech > p,
+.svc-history p {
+  margin-block: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.svc-tech :is(p, dd) svg {
+  display: inline;
+  vertical-align: middle;
+  color: var(--yellow-dark);
+}
+.svc-tech dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 14px;
+  border-block: 1px solid var(--border);
+  font-size: 13px;
+}
+.svc-tech dd {
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.svc-tech .svc-actions,
+.svc-history .svc-actions {
+  margin-top: 16px;
+}
+.svc-tech .btn {
+  flex: 1 1 135px;
+  font-size: 12px;
+  padding-inline: 8px;
+}
+.svc-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.svc-wide {
+  grid-column: 1/-1;
+}
+.svc-form :is(label, input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.svc-note {
+  white-space: pre-line;
+  padding: 14px;
+  font-size: 13px;
+  background: var(--surface-2);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.svc-history .between {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.svc-history summary {
+  padding-block: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.svc-events {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.svc-events li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  position: relative;
+  padding-bottom: 14px;
+  font-size: 13px;
+}
+.svc-events li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 18px;
+  bottom: 2px;
+  border-left: 2px solid var(--border);
+}
+.svc-events small {
+  display: block;
+}
+.svc-events svg {
+  color: var(--green);
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .svc-events li:last-child,
+  .svc-grid article {
+    animation: ui-rise 0.24s ease-out;
+  }
+  .svc-banner progress {
+    animation: ui-fill 0.5s ease-out;
+    transform-origin: left;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .svc-grid .svc-tech:hover {
+    box-shadow: var(--shadow-md);
+    transform: translateY(-3px);
+  }
+}
+@media (max-width: 560px) {
+  .svc-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .svc-tools > :is(input, select, button) {
+    width: 100%;
+  }
+  .svc-actions .btn {
+    min-height: 44px;
+  }
+  .svc .tabs {
+    display: flex;
+    overflow: auto;
+    flex-wrap: nowrap;
+  }
+}

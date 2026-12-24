@@ -24,6 +24,7 @@ import DeliveryPartnersPage from "./pages/public/DeliveryPartners";
 import { DeliveryRegisterPage, LoginPage, RegisterPage } from "./pages/auth/AuthPages";
 
 import CustomerOverview from "./pages/customer/CustomerOverview";
+import BikeService from "./pages/BikeService";
 import { BrowseBikesDashboard, CustomerActiveRental, CustomerBookings, CustomerHistory, CustomerHubs, CustomerTracking } from "./pages/customer/CustomerRentals";
 import { CustomerComplaints, CustomerFeedback, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRequests, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
 
@@ -110,7 +111,8 @@ export default function App() {
               <Route path="bookings" element={<CustomerBookings />} />
               <Route path="active" element={<CustomerActiveRental />} />
               <Route path="history" element={<CustomerHistory />} />
-              <Route path="tracking" element={<CustomerTracking />} />
+              <Route path="tracking" element={<BikeService />} />
+              <Route path="drivers" element={<CustomerTracking />} />
               <Route path="hubs" element={<CustomerHubs />} />
               <Route path="payments" element={<CustomerPayments />} />
               <Route path="membership" element={<CustomerMembership />} />
@@ -158,6 +160,7 @@ export default function App() {
               <Route path="hubs" element={<AdminHubs />} />
               <Route path="inspections" element={<AdminInspections />} />
               <Route path="repairs" element={<AdminRepairs />} />
+              <Route path="service" element={<BikeService admin />} />
               <Route path="inventory" element={<AdminInventory />} />
               <Route path="customers" element={<><Link className="btn btn-ghost" to="/admin/kyc">View rental verification details</Link><AdminCustomers /></>} />
               <Route path="delivery" element={<AdminDelivery />} />

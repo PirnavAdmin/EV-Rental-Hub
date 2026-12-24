@@ -52,7 +52,6 @@ export const steps = [
 ];
 export const addresses = [
   "House",
-  "Street",
   "City",
   "District",
   "State",
@@ -75,7 +74,6 @@ export const labels: Fields = {
   phone: "Mobile",
   alternate: "Alternate mobile",
   email: "Email",
-  gender: "Gender",
   aadhaarLast4: "Aadhaar number (last 4 digits)",
   pan: "PAN card number",
   idType: "Government ID",
@@ -115,7 +113,7 @@ export const mobile = (s: string) => /^[6-9]\d{9}$/.test(s);
 export const email = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 export const addressKeys = (p: string) => addresses.map((k) => p + k);
 export const groups = [
-  ["name", "dob", "phone", "email", "gender", "alternate"],
+  ["name", "dob", "phone", "email", "alternate"],
   [...addressKeys("permanent"), ...addressKeys("current")],
   ["aadhaarLast4", "pan", "idType", "licence", "expiry"],
   ["contact", "relationship", "contactPhone", "contactAlt"],
@@ -162,16 +160,9 @@ export function errors(a: Application, f: Fields) {
             !email(f.email) ||
             (f.alternate && !mobile(f.alternate))
           ? "Check your name and contact details."
-          : !(
-                a.phoneVerified &&
-                a.emailVerified &&
-                f.phone === a.fields.phone &&
-                f.email === a.fields.email
-              )
-            ? "Verify both contacts."
-            : !a.files.photo
-              ? "Upload your profile photo."
-              : "",
+          : !a.files.photo
+            ? "Upload your profile photo."
+            : "",
     groups[1].some(
       (k) => !f[k]?.trim() || (k.endsWith("Pin") && !/^[1-9]\d{5}$/.test(f[k])),
     )

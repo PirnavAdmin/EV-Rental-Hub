@@ -122,7 +122,7 @@ public partial class RentalWorkflow(AppDbContext db, IConfiguration config, IDat
 
     static void RemoveRetiredFields(Dictionary<string, string> fields)
     {
-        foreach (var key in new[] { "permanentArea", "currentArea", "permanentLandmark", "currentLandmark", "contactAddress", "driver", "coupon" })
+        foreach (var key in new[] { "permanentStreet", "currentStreet", "permanentArea", "currentArea", "permanentLandmark", "currentLandmark", "contactAddress", "driver", "coupon" })
             fields.Remove(key);
     }
 
@@ -223,15 +223,15 @@ public partial class RentalWorkflow(AppDbContext db, IConfiguration config, IDat
     }
     static bool Mobile(string s) => Regex.IsMatch(s, @"\A[6-9][0-9]{9}\z");
     static bool Email(string s) => s.Length <= 150 && new EmailAddressAttribute().IsValid(s) && !s.Any(char.IsWhiteSpace);
-    async Task Validate(RentalCase r, RentalData d)
+    void Validate(RentalCase r, RentalData d)
     {
         string F(string k) => d.Get(k);
         Require(r.Customer.Status == "Active" && F("name").Length is >= 2 and <= 100 && Minimum(r) > 0 && Licence(r) != null &&
             DateOnly.TryParseExact(F("dob"), "yyyy-MM-dd", out var dob) && dob.AddYears(Minimum(r)) <= Today, "Check identity and vehicle age requirements.");
-        Require(Mobile(F("phone")) && Email(F("email")) && await Verified(r.CustomerId, "phone", F("phone")) && await Verified(r.CustomerId, "email", F("email")), "Verify phone and email again.");
+        Require(Mobile(F("phone")) && Email(F("email")), "Enter a valid mobile number and email address.");
         foreach (var prefix in new[] { "permanent", "current" })
         {
-            foreach (var k in new[] { "House", "Street", "City", "District", "State" }) Require(F(prefix + k) != "", "Complete both addresses.");
+            foreach (var k in new[] { "House", "City", "District", "State" }) Require(F(prefix + k) != "", "Complete both addresses.");
             Require(Regex.IsMatch(F(prefix + "Pin"), @"^[1-9][0-9]{5}$"), "Check PIN codes.");
         }
         Require(Mobile(F("contactPhone")) && F("contactPhone") != F("phone") && F("contact").Length >= 2 && new[]{"Father","Mother","Guardian","Spouse","Brother","Sister","Relative","Friend","Other trusted contact"}.Contains(F("relationship")), "Provide a distinct emergency contact.");
@@ -279,7 +279,7 @@ public partial class RentalWorkflow(AppDbContext db, IConfiguration config, IDat
         d.Consent = input;
         d.Price = await Quote(row, d);
         Require(d.Price.TotalPayable == input.Estimate, "Price changed. Review the new quote.");
-        await Validate(row, d);
+        Validate(row, d);
         row.Paise = checked((long)(100 * d.Price.TotalPayable));
         row.Submitted = Now;
         row.State = row.Customer.KycStatus == "Verified" && d.ValidUntil >= DateOnly.FromDateTime(row.End!.Value) && config.GetValue<bool>("Rental:Reuse") ? "Approved" : "Pending";
@@ -294,7 +294,7 @@ public partial class RentalWorkflow(AppDbContext db, IConfiguration config, IDat
             input.Decision is "Approved" or "Rejected" or "Resubmission Required" or "Under Review", "Refresh the verification queue.");
         if (input.Decision == "Approved")
         {
-            await Validate(row, d);
+            Validate(row, d);
             Require(input.ValidUntil >= DateOnly.FromDateTime(row.End!.Value) && Required(row, d).Append("eligibility").All(input.Checked.Contains), "Verify every document and eligibility through the return date.");
             d.ValidUntil = input.ValidUntil;
             row.Customer.KycStatus = "Verified";
@@ -314,7 +314,7 @@ public partial class RentalWorkflow(AppDbContext db, IConfiguration config, IDat
     {
         Require(r.State is "Approved" or "Payment Pending" && r.Customer.KycStatus == "Verified" && r.End.HasValue && d.ValidUntil >= DateOnly.FromDateTime(r.End.Value), "Current KYC approval required.");
         var quote = await Quote(r, d);
-        await Validate(r, d);
+        Validate(r, d);
         Require(quote == d.Price && r.Paise == quote.TotalPayable * 100, "Price changed. Cancel and review a new quote.");
         Require(providers.PaymentsEnabled, "Secure checkout has not been configured.");
         foreach (var key in new[] { "KeyId", "KeySecret", "WebhookSecret" }) Setting(key);

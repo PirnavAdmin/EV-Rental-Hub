@@ -346,7 +346,7 @@ export function CustomerActiveRental() {
             <div className="card-body">
               {booking.driverId && <p>{booking.driverName ?? booking.driverId}</p>}
               <AssignedDriverDetails id={booking.driverId}/>
-              <Link className="btn btn-ghost btn-sm" to="/customer/tracking">View available drivers</Link>
+              <Link className="btn btn-ghost btn-sm" to="/customer/drivers">View available drivers</Link>
             </div>
           </div>
           <div className="card"><div className="card-head"><h3>Rental details</h3></div><div className="card-body">
@@ -405,7 +405,7 @@ export function CustomerTracking() {
   const assigned = [...(ledger?.bookings.values() ?? [])].filter(b => b.driverId && ["Active", "Upcoming"].includes(b.status ?? ""));
   return (
     <>
-      <PageHeader eyebrow="Delivery tracking" title="Drivers & deliveries" subtitle="Choose a driver for a new rental. Live locations and arrival times are unavailable."
+      <PageHeader eyebrow="Rental options" title="Rental drivers" subtitle="Choose a driver for a new rental. Live locations and arrival times are unavailable."
         actions={<Link className="btn btn-ghost btn-sm" to="/customer/requests"><Headphones size={14} /> Service requests</Link>} />
       {assigned.map(b => <div key={b.id} className="rider-profile-card">
         <div className="rider-top"><span className="avatar green"><Truck size={18} /></span>
@@ -441,7 +441,7 @@ export function CustomerHubs() {
           {notice}<label className="field"><span className="field-label">Your bike</span><select value={bikeId} onChange={(e) => setBikeId(e.target.value)}><option value="">Choose a bike</option>{bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo} · {measure(b.battery, "%")}</option>)}</select></label>
         </div>
         <div className="insight-strip" style={{ alignSelf: "start" }}><ShieldCheck size={15} /><span>Driver selection is currently supported only for new rental pickups and deliveries.</span></div>
-      </div><Link className="btn btn-primary" style={{ marginTop: 11 }} to="/customer/tracking"><BatteryCharging size={15} /> View available drivers</Link></div></div>
+      </div><Link className="btn btn-primary" style={{ marginTop: 11 }} to="/customer/drivers"><BatteryCharging size={15} /> View available drivers</Link></div></div>
     </>
   );
 }

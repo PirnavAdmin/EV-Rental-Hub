@@ -1,5 +1,5 @@
 import { customerLanding } from "../../services/rentalRules";
-import { registerUser } from "../../services/adminApi";
+import { getBackendHealth, registerUser } from "../../services/adminApi";
 import { PasswordInput, ConfirmPasswordInput, ResetAccessButton, useDemoVerification } from "./AuthControls";
 import { registerCustomer } from "../../services/customerApi";
 import { registerDeliveryPerson } from "../../services/deliveryApi";
@@ -18,6 +18,23 @@ const roleOptions: { role: Role; label: string; desc: string; icon: React.Elemen
   { role: "delivery", label: "Delivery", desc: "Field tasks", icon: Truck },
   { role: "admin", label: "Admin", desc: "Fleet control", icon: ShieldCheck },
 ];
+
+function AdminConnection() {
+  const [label, setLabel] = useState("Checking API");
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await getBackendHealth(AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
+        if (!controller.signal.aborted) setLabel(result?.status === "healthy" && result.connected !== false ? "API online" : "API unavailable");
+      } catch {
+        if (!controller.signal.aborted) setLabel("API unavailable");
+      }
+    }, 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, []);
+  return <span role="status" className="admin-connection"><ShieldCheck size={16} />{label}</span>;
+}
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
@@ -227,6 +244,7 @@ export function LoginPage() {
       {role === "delivery" ? <DeliveryForm onBusy={setSending} /> : role === "customer" ? <CustomerAuthForm onBusy={setSending} /> : (
         <div className="auth-form">
         <form noValidate onSubmit={submitAdmin} onInput={() => setError("")} aria-busy={sending}>
+          <AdminConnection />
           <div className="role-note"><ShieldCheck size={13} /><span>You're signing in as an <b>admin</b>. Redirects to <b>/admin</b> after verification.</span></div>
           <label className="field"><span className="field-label">Full name (optional)</span>
             <div className="input-icon"><User size={15} /><input name="name" disabled={sending} value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" autoComplete="name" /></div>

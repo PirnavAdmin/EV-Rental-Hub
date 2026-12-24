@@ -14,7 +14,7 @@ export function PaymentCheckout() {
       icon={LockKeyhole}
       size="md"
     >
-      <p>
+      <p className="checkout-guidance">
         Open your rental application to check KYC approval and payment
         eligibility.
       </p>

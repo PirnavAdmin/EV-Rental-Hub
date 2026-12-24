@@ -212,7 +212,7 @@ export function BikeCard({
             to={`/bikes/${encodeURIComponent(bike.id)}`}
             aria-label={`View ${bike.name} details`}
           >
-            <BikeImage src={bike.image} alt={`${bike.name} electric scooter`} />
+            <BikeImage src={listedBike.image} alt={`${bike.name} electric scooter`} />
           </Link>
           <div className="bike-media-top">
             <StatusBadge status={check.displayStatus ?? "Unknown"} />
@@ -235,6 +235,8 @@ export function BikeCard({
               className={`compare-toggle ${compareActive ? "active" : ""}`}
               onClick={() => onCompare(bike.id)}
               title="Compare bike"
+              aria-pressed={compareActive}
+              aria-label={`Compare ${bike.name}`}
             >
               {compareActive ? (
                 <Check size={13} />

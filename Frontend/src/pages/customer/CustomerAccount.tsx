@@ -1,3 +1,4 @@
+import { TableSkeleton } from "../../components/ui";
 import { ResetAccessButton } from "../auth/AuthControls";
 import { AssignedDriverDetails } from "../../components/DriverSelection";
 import { BikeImage, useRentalFleet } from "../../components/bikes";
@@ -304,7 +305,7 @@ export function CustomerPayments() {
             </div>
           </>}
           {invalidRange && <p role="alert">End date must be on or after the start date.</p>}
-          {loading ? <div role="status" className="card card-pad">Loading payments…</div> : ledger &&
+          {loading ? <TableSkeleton label="Loading payments..." /> : ledger &&
             <DataTable<CustomerPayment> key={JSON.stringify([tab, query, method, category, range, from, to])} rows={filtered}
               empty={<EmptyState title={rows.length ? "No matching payments" : complete ? "No payments yet" : "No verified payments"} message={rows.length ? "Try different filters." : "Payment records will appear here when available."} icon={Wallet} />}
               columns={[
@@ -608,7 +609,7 @@ function SupportDraft({title, topic}: {title: string; topic: string}) {
           catch { setNotice("Select and copy your message manually."); }
         }}>Copy draft</button>
         <Link to="/customer/support" className="btn btn-ghost">Help &amp; support</Link>
-        {topic === "request" && <Link to="/customer/tracking" className="link-btn">View rental drivers</Link>}
+        {topic === "request" && <Link to="/customer/tracking" className="link-btn">Bike Repair &amp; Service</Link>}
       </div>
       <p role="status">{notice}</p>
     </div>

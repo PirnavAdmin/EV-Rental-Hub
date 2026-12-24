@@ -134,6 +134,7 @@ using (var scope = app.Services.CreateScope())
         await db.Database.EnsureCreatedAsync();
         await CustomerSchemaInitializer.EnsureCustomerSchemaAsync(db);
         await RentalSchema.EnsureAsync(db);
+        await BikeServiceSchema.EnsureAsync(db);
         await DeliverySchemaInitializer.EnsureDeliverySchemaAsync(db);
         if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("SeedDemoData")) await DbInitializer.SeedAsync(db);
         logger.LogInformation("MySQL database initialized.");

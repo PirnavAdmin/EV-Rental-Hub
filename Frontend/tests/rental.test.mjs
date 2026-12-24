@@ -10,7 +10,7 @@ test("invalid phone and email", () => {
   assert.equal(mobile("98765"), false);
   assert.equal(email("bad@"), false);
 });
-test("incomplete steps block next", () => {
+test("blank sections report validation issues for review", () => {
   assert.ok(
     errors({ fields: {}, ids: [], required: [], files: {} }, {}).every(Boolean),
   );
@@ -67,10 +67,10 @@ test("customer sign-in restores only an explicit bike choice", () => {
   assert.equal(customerLanding("https://example.org"), "/customer");
 });
 
-test("both addresses work without locality or landmark", () => {
+test("both addresses work without street, locality or landmark", () => {
   const fields = {};
   for (const prefix of ["permanent", "current"]) {
-    for (const key of ["House", "Street", "City", "District", "State", "Pin"])
+    for (const key of ["House", "City", "District", "State", "Pin"])
       fields[prefix + key] = key === "Pin" ? "500001" : key;
   }
   assert.equal(
@@ -84,6 +84,8 @@ test("old drafts cannot reapply hidden fields or charges", () => {
     coupon: "old",
     contactAddress: "old",
     permanentArea: "old",
+    permanentStreet: "old",
+    currentStreet: "old",
     currentLandmark: "old",
     plan: "Daily",
     pickup: "2099-01-01T10:00",

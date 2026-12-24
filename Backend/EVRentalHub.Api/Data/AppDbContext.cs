@@ -12,6 +12,9 @@ public class AppDbContext : DbContext
     {
     }
 
+    public DbSet<ServiceTechnician> ServiceTechnicians => Set<ServiceTechnician>();
+    public DbSet<ServiceTicket> ServiceTickets => Set<ServiceTicket>();
+    public DbSet<ServiceEvidence> ServiceImages => Set<ServiceEvidence>();
     public DbSet<AdminUser> Admins => Set<AdminUser>();
     public DbSet<Hub> Hubs => Set<Hub>();
     public DbSet<RentalCase> RentalCases => Set<RentalCase>();

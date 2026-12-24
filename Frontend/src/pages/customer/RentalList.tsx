@@ -76,9 +76,9 @@ export function ReviewCards({
   return (
     <>
       {groups.map((keys, i) => (
-        <section className="rv-file" key={i}>
+        <details open className="rv-file review-group" key={i}>
+          <summary>{steps[i]}</summary>
           <div className="rv-line">
-            <h3>{steps[i]}</h3>
             {edit && (
               <button className="link-btn" onClick={() => edit(i)}>
                 Edit
@@ -110,7 +110,7 @@ export function ReviewCards({
             Object.keys(a.files).map((k) => (
               <p key={k}>{labels[k]} · uploaded</p>
             ))}
-        </section>
+        </details>
       ))}
     </>
   );

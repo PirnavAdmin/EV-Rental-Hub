@@ -1,5 +1,6 @@
+import { TableSkeleton } from "../../components/ui";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Clock3, Download, FileText, Loader2, RefreshCcw, ShieldCheck, Truck, Wallet, X } from "lucide-react";
+import { CheckCircle2, Clock3, Download, FileText, RefreshCcw, ShieldCheck, Truck, Wallet, X } from "lucide-react";
 import { ChartCard, PerformanceChart, RevenueChart } from "../../components/charts";
 import { DataTable, EmptyState, Modal, PageHeader, SearchInput, StatCard, StatusBadge, Tabs } from "../../components/ui";
 import { useApp } from "../../context/AppContext";
@@ -119,7 +120,7 @@ export function AdminPayments() {
           <RefreshCcw size={14}/>{error ? "Retry" : "Refresh Payments"}
         </button>
       </div>}/>
-    {loading ? <div className="card card-body" role="status"><Loader2 className="spin" size={16}/> Loading payments…</div>
+    {loading ? <TableSkeleton label="Loading payments..." />
       : error ? <div className="card card-body" role="alert">{error}</div>
       : !rows.length ? <EmptyState title="No payments" message="The server returned no payment records." icon={Wallet}/>
       : <>

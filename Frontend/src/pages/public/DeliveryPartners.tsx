@@ -1,3 +1,4 @@
+import { cardPhotos } from "../../utils/cataloguePhotos";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -142,7 +143,7 @@ export default function DeliveryPartners() {
       <section className="section alt">
         <div className="container">
           <SectionHead eyebrow="Recommended fleet" title="Bikes that earn their keep" subtitle="Cargo-ready and commuter models suited to long shifts and frequent stops." action={<Link to="/bikes" className="section-link">All bikes <ArrowRight size={14} /></Link>} />
-          {notice}<div className="bike-grid">{recommended.map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
+          {notice}<div className="bike-grid">{cardPhotos(recommended, "/images/delivery-rider.jpg").map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
         </div>
       </section>
       <section className="section">

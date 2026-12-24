@@ -1,3 +1,5 @@
+import { useEntrance } from "../components/motion";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { getBackendHealth } from "../services/adminApi";
 import { useAdminNotifications } from "../context/AdminNotificationsContext";
 import { NotificationDropdown } from "../pages/admin/AdminNotifications";
@@ -50,6 +52,9 @@ export default function DashboardLayout({ role }: { role: Role }) {
   }, [role, online]);
   const connectionLabel = !online ? "Offline" : role !== "admin" ? "Demo online"
     : healthy == null ? "Checking API" : healthy ? "API online" : "API unavailable";
+  const page = useEntrance<HTMLDivElement>(location.pathname);
+  const [compact, setCompact] = useState(false);
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -68,12 +73,34 @@ export default function DashboardLayout({ role }: { role: Role }) {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector(".modal-root")) return;
+      if (profileOpen) profileRef.current?.querySelector("button")?.focus();
+      if (notifOpen) notifRef.current?.querySelector("button")?.focus();
+      if (sidebarOpen) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".topbar-burger")?.focus());
+      setProfileOpen(false);
+      setNotifOpen(false);
+      setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", escape);
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [profileOpen, notifOpen, sidebarOpen]);
   useEffect(() => {
     document.body.style.overflow = sidebarOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    document.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
+    const desktop = matchMedia("(min-width: 1025px)");
+    const closeDrawer = () => { if (desktop.matches) setSidebarOpen(false); };
+    desktop.addEventListener("change", closeDrawer);
+    return () => desktop.removeEventListener("change", closeDrawer);
   }, [sidebarOpen]);
 
   const { unread, rows: notices, inbox } = useAdminNotifications();
@@ -117,11 +144,11 @@ export default function DashboardLayout({ role }: { role: Role }) {
   const displayName = profile?.name || session?.name || meta.label;
 
   return (
-    <div className="dash-shell">
+    <div className={compact ? "dash-shell compact-nav" : "dash-shell"}>
       {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`} aria-label={`${meta.label} navigation`}>
         <div className="sidebar-head">
-          <Link to={rolePath[role]}><Logo invert /></Link>
+          <Link to={rolePath[role]} aria-label="Dashboard home"><Logo invert /></Link>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><X size={16} /></button>
         </div>
         <div className="sidebar-role">
@@ -132,17 +159,23 @@ export default function DashboardLayout({ role }: { role: Role }) {
         <div className="sidebar-scroll">
           {groups.map((group) => (
             <div className="nav-group" key={group.label}>
-              <div className="nav-group-label">{group.label}</div>
+              <button className="nav-group-label" aria-expanded={!closedGroups.includes(group.label)}
+                onClick={() => setClosedGroups(prev => prev.includes(group.label)
+                  ? prev.filter(label => label !== group.label) : [...prev, group.label])}>
+                {group.label}<ChevronDown size={13} />
+              </button>
+              <div className="nav-fold"><div>
               {group.items.map((item) => {
                 const badge = badgeFor(item.to);
                 return (
-                  <NavLink key={item.to} to={item.to} end={item.to === rolePath[role]} className={({ isActive }) => `side-link ${isActive ? "active" : ""}`}>
+                  <NavLink title={item.label} aria-label={item.label} key={item.to} to={item.to} end={item.to === rolePath[role]} className={({ isActive }) => `side-link ${isActive ? "active" : ""}`}>
                     <item.icon size={15} />
                     <span>{item.label}</span>
                     {badge && <span className={`side-badge ${badge.alert ? "alert" : ""}`}>{badge.n}</span>}
                   </NavLink>
                 );
               })}
+              </div></div>
             </div>
           ))}
         </div>
@@ -175,11 +208,15 @@ export default function DashboardLayout({ role }: { role: Role }) {
           </div>
         </div>
       </aside>
-      <div className="dash-main">
+      <div className="dash-main" inert={sidebarOpen}>
         {!online && <div className="offline-bar"><WifiOff size={13} /> {role === "admin" ? "Backend offline" : <>Offline mode · showing locally stored demo data</>}</div>}
         <header className="topbar">
-          <button className="icon-btn topbar-burger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={18} /></button>
-          <div className="topbar-title">
+          <button className="icon-btn nav-size" aria-expanded={!compact}
+            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCompact(v => !v)}>
+            {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+          <button aria-expanded={sidebarOpen} className="icon-btn topbar-burger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={18} /></button>
+          <div className="topbar-title" key={location.pathname}>
             <small><RoleIcon size={10} /> {meta.label} workspace</small>
             <b>{currentLabel}</b>
           </div>
@@ -194,7 +231,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
               <button className="icon-btn topbar-bell" onClick={() => setNotifOpen(v => !v)}
                 aria-label={countKnown ? `Open notifications, ${unread} unread` : "Open notifications"} aria-expanded={notifOpen}>
                 <Bell size={17} />
-                {unread > 0 && <span className="notification-count" aria-label={unread + " unread"}>{unread}</span>}
+                {unread > 0 && <span key={unread} className="notification-count" aria-label={unread + " unread"}>{unread}</span>}
               </button>
               {notifOpen && <NotificationDropdown close={() => setNotifOpen(false)} />}
             </div> : <Link className="icon-btn" aria-label={role === "delivery" ? "Assigned tasks" : "Open notifications"}
@@ -223,7 +260,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
             </div>
           </div>
         </header>
-        <div className="page-content">
+        <div className="page-content" ref={page}>
           {role === "admin" && adminBootstrap.error && (
             <div className="info-strip" role="alert">
               <ShieldAlert size={16} />
