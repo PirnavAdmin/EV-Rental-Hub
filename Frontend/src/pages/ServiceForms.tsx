@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LocateFixed, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { Field, Modal } from "../components/ui";
 import {
@@ -49,8 +49,48 @@ export function TechnicianForm({
   busy,
   error,
 }: FormProps) {
+  const [photo, setPhoto] = useState<string>();
+  const [processing, setProcessing] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  async function preparePhoto(file?: File) {
+    if (!file) return;
+    setProcessing(true);
+    setPhotoError("");
+    try {
+      if (
+        !["image/jpeg", "image/png"].includes(file.type) ||
+        file.size > 5 * 1024 * 1024
+      )
+        throw Error("Choose a JPG or PNG up to 5 MB.");
+      const image = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 192;
+      const context = canvas.getContext("2d")!;
+      const side = Math.min(image.width, image.height);
+      context.fillStyle = "white";
+      context.fillRect(0, 0, 192, 192);
+      context.drawImage(
+        image,
+        (image.width - side) / 2,
+        (image.height - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        192,
+        192,
+      );
+      image.close();
+      setPhoto(canvas.toDataURL("image/jpeg", 0.85));
+    } catch (e) {
+      setPhotoError(message(e));
+    } finally {
+      setProcessing(false);
+    }
+  }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (processing || photoError) return;
     const f = new FormData(e.currentTarget);
     const get = (k: string) => String(f.get(k) ?? "").trim();
     const lat = get("lat"),
@@ -59,6 +99,10 @@ export function TechnicianForm({
       "/technicians",
       {
         ...tech,
+        account: get("account") || null,
+        opens: get("opens") || null,
+        closes: get("closes") || null,
+        photo,
         name: get("name"),
         phone: get("phone"),
         area: get("area"),
@@ -80,6 +124,41 @@ export function TechnicianForm({
       title={tech.id ? "Edit technician" : "Add technician"}
     >
       <form onSubmit={save} className="svc-form">
+        <div className="svc-wide svc-portrait">
+          <img
+            src={(photo ?? tech.photo) || "/images/sample-avatar.jpg"}
+            alt="Technician preview"
+          />
+          <Field label="Profile photo" hint="JPG or PNG, up to 5 MB">
+            <input
+              type="file"
+              disabled={processing || busy}
+              accept="image/jpeg,image/png"
+              onChange={(e) => {
+                void preparePhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </Field>
+          {(photo ?? tech.photo) && (
+            <button
+              type="button"
+              className="link-btn"
+              disabled={processing}
+              onClick={() => {
+                setPhoto("");
+                setPhotoError("");
+              }}
+            >
+              Remove photo
+            </button>
+          )}
+        </div>
+        {photoError && (
+          <p className="form-error svc-wide" role="alert">
+            {photoError}
+          </p>
+        )}
         <Field label="Full name" required>
           <input
             name="name"
@@ -98,7 +177,23 @@ export function TechnicianForm({
             defaultValue={tech.phone}
           />
         </Field>
-        <Field label="Service area" required>
+        <Field
+          label="Linked customer account ID"
+          hint="Optional technician access. Verify identity and matching phone before linking."
+        >
+          <input name="account" defaultValue={tech.account || ""} />
+        </Field>
+        <Field label="Daily opening (IST)">
+          <input name="opens" type="time" defaultValue={tech.opens || ""} />
+        </Field>
+        <Field label="Daily closing (IST)">
+          <input name="closes" type="time" defaultValue={tech.closes || ""} />
+        </Field>
+        <Field
+          label="Service areas"
+          hint="Separate multiple areas with commas"
+          required
+        >
           <input
             name="area"
             required
@@ -177,7 +272,10 @@ export function TechnicianForm({
             {error}
           </p>
         )}
-        <button className="btn btn-primary svc-wide" disabled={busy}>
+        <button
+          className="btn btn-primary svc-wide"
+          disabled={busy || processing || !!photoError}
+        >
           Save technician
         </button>
       </form>
@@ -197,6 +295,8 @@ export function RequestForm({
   locate,
   locating,
   chat,
+  claimPin,
+  emergencyPin,
   data,
 }: FormProps & {
   rental?: Rental;
@@ -204,14 +304,17 @@ export function RequestForm({
   locate: () => void;
   locating: boolean;
   chat: boolean;
+  claimPin?: string;
+  emergencyPin?: string;
   data: ServiceData;
 }) {
   const [issue, setIssue] = useState("");
   const [address, setAddress] = useState("");
-  const [pin, setPin] = useState("");
+  const [pin, setPin] = useState(claimPin ?? emergencyPin ?? "");
   const [landmark, setLandmark] = useState("");
   const [share, setShare] = useState(false);
-  const [later, setLater] = useState(false);
+  const [priority, setPriority] = useState("now");
+  const later = priority === "later";
   const [time, setTime] = useState("");
   const [quote, setQuote] = useState<Quote>();
   const [problem, setProblem] = useState("");
@@ -222,7 +325,7 @@ export function RequestForm({
   useEffect(() => {
     setQuote(undefined);
     setProblem("");
-    if (chat || !booking || (later && !scheduled)) return;
+    if (!booking || (later && !scheduled)) return;
     const controller = new AbortController();
     const query = new URLSearchParams({
       booking,
@@ -253,17 +356,34 @@ export function RequestForm({
     .join(", ");
   const text = [
     "Hello, I am an EV Rental Hub customer. I need immediate repair assistance.",
-    rental && "Customer: " + rental.name,
+    (rental?.name || data.profile?.name) &&
+      "Customer: " + (rental?.name || data.profile?.name),
     rental && "Bike: " + rental.bike + " (" + rental.regNo + ")",
     "Location: " + (location || "To be confirmed"),
     "Problem: " + (issue || "To be confirmed"),
+    "Service eligibility: " +
+      (!rental
+        ? "No active rental"
+        : !quote
+          ? "To be confirmed"
+          : quote.labour
+            ? "Paid (" + rupees(quote.labour) + ")"
+            : "Free service (parts separate)"),
     "Could you please come to my location and repair my bike as soon as possible?",
   ]
     .filter(Boolean)
     .join("\n");
   async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!quote || !booking || reading || busy || chat) return;
+    if (
+      !quote ||
+      !booking ||
+      reading ||
+      busy ||
+      chat ||
+      (claimPin && quote.labour)
+    )
+      return;
     const form = e.currentTarget;
     setReading(true);
     setFileError("");
@@ -286,6 +406,7 @@ export function RequestForm({
             lat: share ? point?.lat : null,
             lng: share ? point?.lng : null,
             scheduled: scheduled || null,
+            doorstep: priority !== "now",
           },
           images,
           expectedCharge: quote.labour,
@@ -305,7 +426,13 @@ export function RequestForm({
       onClose={() => {
         if (!reading) close();
       }}
-      title={chat ? "Review WhatsApp message" : "Request Service"}
+      title={
+        chat
+          ? "Review WhatsApp message"
+          : claimPin
+            ? "Claim Free Service"
+            : "Book Service"
+      }
       subtitle={tech.name + " / " + tech.area + " / " + tech.phone}
     >
       <form className="svc-form" onSubmit={send}>
@@ -411,14 +538,15 @@ export function RequestForm({
             </Field>
             <Field label="Priority">
               <select
-                value={later ? "later" : "now"}
+                value={priority}
                 onChange={(e) => {
                   setQuote(undefined);
-                  setLater(e.target.value === "later");
+                  setPriority(e.target.value);
                 }}
               >
-                <option value="now">Immediate roadside assistance</option>
-                <option value="later">Schedule for later</option>
+                <option value="now">Emergency roadside assistance</option>
+                <option value="door">Immediate doorstep assistance</option>
+                <option value="later">Scheduled doorstep service</option>
               </select>
             </Field>
             {later && (
@@ -460,6 +588,12 @@ export function RequestForm({
                   : "Checking eligibility...")
               )}
             </div>
+            {claimPin && !!quote?.labour && (
+              <p className="form-error svc-wide" role="alert">
+                This time is outside your free period. Choose an earlier time or
+                use Book Service for a paid visit.
+              </p>
+            )}
             {pin.length === 6 && !covers(tech, pin) && (
               <p className="form-error svc-wide">
                 This PIN is outside the selected service area.
@@ -471,7 +605,13 @@ export function RequestForm({
               </p>
             )}
             <button
-              disabled={!quote || busy || reading || !covers(tech, pin)}
+              disabled={
+                !quote ||
+                busy ||
+                reading ||
+                !covers(tech, pin) ||
+                (!!claimPin && !!quote.labour)
+              }
               className="btn btn-primary svc-wide"
             >
               <ShieldCheck size={16} />
@@ -486,7 +626,7 @@ export function RequestForm({
 
 export function Call({ phone }: { phone: string }) {
   return (
-    <a className="btn btn-ghost" href={"tel:+91" + phone}>
+    <a className="btn svc-contact" href={"tel:+91" + phone}>
       <Phone size={15} /> Call Now
     </a>
   );

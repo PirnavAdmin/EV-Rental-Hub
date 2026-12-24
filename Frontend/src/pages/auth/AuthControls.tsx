@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { Eye, EyeOff, KeyRound, Loader2, LockKeyhole, Phone, ShieldCheck, Smartphone } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Loader2, LockKeyhole, Mail, Phone, ShieldCheck, Smartphone } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { Modal } from "../../components/ui";
 
@@ -27,7 +27,7 @@ export function ConfirmPasswordInput({ error }: { error?: string }) {
   </label>;
 }
 
-function OTPVerificationModal({ phone, finish }: { phone: string; finish: (verified: boolean) => void }) {
+function OTPVerificationModal({ destination, email, finish }: { destination: string; email: boolean; finish: (verified: boolean) => void }) {
   const { toast } = useApp();
   const [digits, setDigits] = useState<string[]>(() => Array(demoCode.length).fill(""));
   const [error, setError] = useState("");
@@ -81,8 +81,8 @@ function OTPVerificationModal({ phone, finish }: { phone: string; finish: (verif
     }, 300);
   }
 
-  return <Modal open onClose={() => finish(false)} title="Verify OTP" icon={Smartphone} size="sm"
-    subtitle={phone ? "Demo mobile verification ending in " + phone.slice(-4) : "Demo sign-in verification"}>
+  return <Modal open onClose={() => finish(false)} title={email ? "Verify email OTP" : "Verify OTP"} icon={email ? Mail : Smartphone} size="sm"
+    subtitle={email ? "Demo sign-in for " + destination : destination ? "Demo mobile verification ending in " + destination.slice(-4) : "Demo sign-in verification"}>
     <form className="auth-otp-stage" onSubmit={verify} aria-busy={checking}>
       <div className="otp-boxes" role="group" aria-label="Verification code">
         {digits.map((digit, i) => <input key={i} ref={el => { inputs.current[i] = el; }}
@@ -95,7 +95,7 @@ function OTPVerificationModal({ phone, finish }: { phone: string; finish: (verif
             if (e.key === "ArrowRight") inputs.current[i + 1]?.focus();
           }}/>)}
       </div>
-      <div className="auth-otp-note"><ShieldCheck size={13}/> Demo Mode: Use OTP {demoCode} for verification. No SMS is sent.</div>
+      <div className="auth-otp-note"><ShieldCheck size={13}/> Demo Mode: Use OTP {demoCode} for verification. No {email ? "email" : "SMS"} is sent.</div>
       {error && <p role="alert" className="form-error boxed">{error}</p>}
       <button type="submit" className="btn btn-primary btn-block" disabled={checking}>
         {checking ? <><Loader2 className="spin" size={15}/> Verifying...</> : "Verify OTP"}
@@ -105,34 +105,34 @@ function OTPVerificationModal({ phone, finish }: { phone: string; finish: (verif
         setDigits(Array(demoCode.length).fill(""));
         setError("");
         inputs.current[0]?.focus();
-        toast("info", "Demo OTP refreshed", "No SMS was sent.");
+        toast("info", "Demo OTP refreshed", email ? "No email was sent." : "No SMS was sent.");
       }}>Resend OTP{seconds ? " (" + seconds + "s)" : ""}</button>
     </form>
   </Modal>;
 }
 
 // This local demonstration cannot grant a session or change a password.
-export function useDemoVerification() {
-  const [phone, setPhone] = useState<string | null>(null);
+export function useDemoVerification(channel: "mobile" | "email" = "mobile") {
+  const [destination, setDestination] = useState<string | null>(null);
   const pending = useRef<((ok: boolean) => void) | null>(null);
   useEffect(() => () => {
     pending.current?.(false);
     pending.current = null;
   }, []);
-  function request(mobile = "") {
+  function request(value = "") {
     if (!import.meta.env.DEV) return Promise.resolve(true);
     if (pending.current) return Promise.resolve(false);
     return new Promise<boolean>(resolve => {
       pending.current = resolve;
-      setPhone(mobile);
+      setDestination(value);
     });
   }
   function finish(verified: boolean) {
     pending.current?.(verified);
     pending.current = null;
-    setPhone(null);
+    setDestination(null);
   }
-  const modal = import.meta.env.DEV && phone !== null && <OTPVerificationModal phone={phone} finish={finish}/>;
+  const modal = import.meta.env.DEV && destination !== null && <OTPVerificationModal destination={destination} email={channel === "email"} finish={finish}/>;
   return { request, modal };
 }
 

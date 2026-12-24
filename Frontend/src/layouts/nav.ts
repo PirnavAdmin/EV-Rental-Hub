@@ -17,6 +17,7 @@ export const customerNav: NavGroup[] = [
       { to: "/customer/bookings", label: "My bookings", icon: CalendarCheck },
       { to: "/customer/active", label: "Active rental", icon: Gauge },
       { to: "/customer/history", label: "Booking history", icon: ClipboardList },
+      { to: "/customer/safety", label: "Safety & SOS", icon: ShieldCheck },
       { to: "/customer/tracking", label: "Bike Service", icon: Wrench },
       { to: "/customer/hubs", label: "Battery hubs", icon: BatteryCharging },
     ],
@@ -113,9 +114,11 @@ export const adminNav: NavGroup[] = [
     items: [
       { to: "/admin/bookings", label: "Bookings", icon: CalendarCheck },
       { to: "/admin/payments", label: "Payments", icon: ReceiptText },
+      { to: "/admin/loyalty", label: "Rewards desk", icon: Gift },
       { to: "/admin/memberships", label: "Memberships", icon: Sparkles },
       { to: "/admin/offers", label: "Offers", icon: Tag },
       { to: "/admin/complaints", label: "Complaints", icon: AlertOctagon },
+      { to: "/admin/support",label:"Support inbox",icon:Headphones },
       { to: "/admin/requests", label: "Customer requests", icon: MessageSquare },
     ],
   },
@@ -143,4 +146,3 @@ export const findNavLabel = (groups: NavGroup[], pathname: string) => {
   }
   return pathname.includes("bikes/") ? "Bike details" : "Workspace";
 };
-

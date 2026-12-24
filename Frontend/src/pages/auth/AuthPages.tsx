@@ -280,6 +280,7 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
   const navigate = useNavigate();
   const { state } = useLocation();
   const [completed, setCompleted] = useState(false);
+  const emailVerification = useDemoVerification("email");
   const [error, setError] = useState("");
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -336,6 +337,7 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
     onBusy?.(true);
     setError("");
     try {
+      if (import.meta.env.DEV && !register && !common && !(await emailVerification.request(email))) return;
       controller.signal.throwIfAborted();
       timeout = window.setTimeout(() => controller.abort(), 20000);
       if (common) {
@@ -422,6 +424,7 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
         </button>
       </fieldset>
     </form>
+    {emailVerification.modal}
     {register && !common && !busy && <div className="auth-switch"><Link to="/register/common">Common registration (no password or dashboard access)</Link></div>}
     <div className="auth-switch">{register ? <>Already have an account? <Link to="/login" state={{ role: "customer", rentalBikeId: state?.rentalBikeId, rental: state?.rental }}>Sign in</Link></>
       : <>New to EV Rental Hub? <Link to="/register" state={{ rentalBikeId: state?.rentalBikeId, rental: state?.rental }}>Create a customer account</Link></>}</div>

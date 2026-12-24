@@ -1,4 +1,4 @@
-﻿.svc-banner {
+.svc-banner {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -228,5 +228,234 @@
     display: flex;
     overflow: auto;
     flex-wrap: nowrap;
+  }
+}
+
+/* Repair directory */
+.svc-banner > div:first-child {
+  flex: 1 1 380px;
+}
+.svc-banner .btn-primary {
+  margin-top: 8px;
+  width: 100%;
+}
+.svc-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.svc-metrics .card {
+  margin: 0;
+  padding: 18px;
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--border);
+}
+.svc-metrics span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.svc-metrics svg {
+  color: var(--yellow-dark);
+  flex: none;
+}
+.svc-metrics strong {
+  font: 800 28px/1.15 var(--font-card);
+}
+.svc-metrics small {
+  color: var(--muted);
+}
+.svc-directory {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.svc-directory .svc-tech {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(14px, 1.4vw, 22px);
+}
+.svc-directory .svc-tech dl {
+  flex: 1;
+  align-content: start;
+}
+.svc-person .status-success {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.svc-person .status-success::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.svc-person img {
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+}
+.svc-local {
+  display: block;
+  color: var(--green);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.svc-tech .svc-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.svc-tech .btn {
+  white-space: normal;
+  line-height: 1.3;
+  min-width: 0;
+}
+.svc-tech .btn-primary:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.btn.svc-contact {
+  background: #137540;
+  color: white;
+  border-color: transparent;
+}
+.btn.svc-contact:hover {
+  background: #0c5e31;
+}
+.svc-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.svc-choices .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.svc-portrait {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.svc-portrait .field {
+  flex: 1 1 180px;
+}
+.svc-portrait img {
+  border-radius: 50%;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .svc-person .status-success::before {
+    animation: svc-pulse 1.6s ease-out 2;
+  }
+}
+@keyframes svc-pulse {
+  from {
+    box-shadow: 0 0 0 0 #16a34a66;
+  }
+  to {
+    box-shadow: 0 0 0 6px #16a34a00;
+  }
+}
+@media (max-width: 1199px) {
+  .svc-directory {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .svc-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+@media (max-width: 680px) {
+  .svc-directory {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .svc-metrics .card {
+    padding: 12px;
+  }
+  .svc-metrics span {
+    font-size: 12px;
+  }
+  .svc-banner > div:last-child {
+    flex: 1 1 100%;
+  }
+}
+
+.svc-urgent {
+  margin-bottom: 16px;
+  min-height: 48px;
+  max-width: 100%;
+  white-space: normal;
+}
+.svc-support {
+  margin-block: 18px;
+  display: grid;
+  gap: 12px;
+}
+.svc-support h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.svc-support .svc-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.svc-part {
+  display: grid;
+  grid-template-columns: 1fr 96px auto;
+  gap: 8px;
+  margin-block: 8px;
+}
+.svc-part input {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--surface-2);
+}
+.svc-history details,
+.svc-support,
+.svc-history .svc-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.svc-history .svc-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.svc-history .svc-actions .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 520px) {
+  .svc-urgent {
+    width: 100%;
+  }
+  .svc-part {
+    grid-template-columns: 1fr 80px;
+  }
+  .svc-part button {
+    grid-column: 1/-1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .svc-events li:last-child,
+  .svc-support {
+    animation: svc-fade 0.25s ease-out;
+  }
+}
+@keyframes svc-fade {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
   }
 }

@@ -1,6 +1,7 @@
 import { CancelBookingButton } from "../../components/BookingCancellation";
 import { PaymentDetailsLink } from "./paymentSummary";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiFetch, customerConnection, getAuthToken } from "../../services/adminApi";
 import { AssignedDriverDetails, DriverSelection } from "../../components/DriverSelection";
 import { money } from "../../context/CustomerPaymentsContext";
 import { Link, useNavigate } from "react-router-dom";
@@ -23,29 +24,30 @@ export default function CustomerOverview() {
   const [showDrivers, setShowDrivers] = useState(false);
   const navigate = useNavigate();
   const { dashboard, loading, refreshing, error, stale, updated, refresh } = useCustomerDashboard();
+  const [term, setTerm] = useState<{plan:string; until?:string}>();
+  useEffect(() => {
+    const token = getAuthToken();
+    setTerm(undefined);
+    if (!token || !updated) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      apiFetch<{plan:string; until?:string}>("/customer/loyalty/term", {
+        cache:"no-store", redirect:"error", signal:AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+      }, {...customerConnection, token}).then(result => {
+        if (!controller.signal.aborted && token === getAuthToken() && result?.plan) setTerm(result);
+      }).catch(() => { /* Keep the profile summary if loyalty is unavailable. */ });
+    }, 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [session?.userId, updated]);
   const activeDetails = useBikeDetails(dashboard?.activeRental?.bikeId, "rental");
   const activeBike = activeDetails.bike;
-  const firstName = (dashboard?.profile.name || session?.name || "rider").split(" ")[0];
+  const fullName = dashboard?.profile.name?.trim() || session?.name?.trim() || "rider";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   const header = (
     <div className="hero-greeting">
-      <div>
-        <div className="eyebrow">Rider dashboard · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div>
-        <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, <span>{firstName}</span></h1>
-        {dashboard ? (
-          <p>
-            {dashboard.profile.id}
-            {dashboard.profile.phone ? ` · ${dashboard.profile.phone}` : ""}
-            {dashboard.profile.email ? ` · ${dashboard.profile.email}` : ""}
-            {dashboard.profile.area ? ` · ${dashboard.profile.area}` : ""}
-            {dashboard.profile.kycStatus ? ` · KYC ${dashboard.profile.kycStatus}` : ""}
-            {dashboard.profile.status ? ` · Account ${dashboard.profile.status}` : ""}
-            {dashboard.profile.membership ? ` · Membership ${dashboard.profile.membership}` : ""}
-          </p>
-        ) : (
-          <p>Here's your electric journey at a glance. Battery, bookings and payments — all in one place.</p>
-        )}
-      </div>
+      <h1>{greeting}, <span>{fullName}</span></h1>
       <div className="greeting-actions">
         <button className="btn btn-ghost btn-sm" onClick={() => { refresh(); activeDetails.refresh(); }} disabled={refreshing || loading}>
           <RefreshCcw size={14} className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing" : "Refresh Dashboard"}
@@ -100,7 +102,10 @@ export default function CustomerOverview() {
     );
   }
 
-  const { profile, activeRental: active, upcoming, recent, counts, payments, paymentTotals, membership, charts, alerts, available } = dashboard;
+  const { profile, activeRental: active, upcoming, recent, counts, payments, paymentTotals, charts, alerts, available } = dashboard;
+  const membership = term ? {active: term.plan !== "None", plan: term.plan === "None" ? null : term.plan} : dashboard.membership;
+  const end = term?.until ? new Date(term.until + "Z") : null;
+  const renewal = end?.toLocaleDateString("en-IN", {timeZone:"Asia/Kolkata",dateStyle:"medium"});
   const paidOnActive = active ? paidForBooking(payments, active.id) : null;
 
   return (
@@ -295,12 +300,12 @@ export default function CustomerOverview() {
             <div className="membership-spotlight">
               <div className="eyebrow">Your membership</div>
               <h3>{membership.plan}</h3>
-              <p>Your plan is active. Renewal date, benefits and renewal amount are managed by the EV Rental Hub team.</p>
+              <p>{end ? (end.getTime() - Date.now() <= 7 * 86400000 ? "Renew soon · " : "Term ends ") + renewal : "Open Membership for plan details and renewal options."}</p>
               <div className="between"><span className="mini-tag" style={{ background: "rgba(17,17,17,.1)", color: "#3f3200" }}>Active</span><Link to="/customer/membership" className="btn btn-secondary btn-sm">Manage</Link></div>
             </div>
           ) : (
             <div className="membership-spotlight">
-              <div className="eyebrow">Membership</div><h3>Make every ride cost less</h3><p>Join Ride+ and save on rentals with priority battery swaps.</p>
+              <div className="eyebrow">Membership</div><h3>{end ? "Membership expired" : "Explore rider benefits"}</h3><p>{end ? "Your term ended on " + renewal : "Compare plans and eligible rental credits."}</p>
               <Link to="/customer/membership" className="btn btn-secondary btn-sm">View plans <ArrowRight size={12} /></Link>
             </div>
           )}

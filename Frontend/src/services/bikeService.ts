@@ -1,7 +1,15 @@
-﻿import { apiFetch, customerConnection, getAuthToken } from "./adminApi";
+import { jsPDF } from "jspdf";
+import { autoTable } from "jspdf-autotable";
+import { apiFetch, customerConnection, getAuthToken } from "./adminApi";
 
 export type Point = { lat: number; lng: number };
 export type Technician = {
+  account?: string | null;
+  opens?: string | null;
+  closes?: string | null;
+  busy?: boolean;
+  outsideHours?: boolean;
+  photo?: string | null;
   id: string;
   name: string;
   phone: string;
@@ -29,6 +37,21 @@ export type Ticket = {
   id: string;
   revision: number;
   detail: {
+    items?: { name: string; amount: number }[];
+    rejected?: boolean;
+    reassign?: boolean;
+    review?: string;
+    inspection?: string;
+    repair?: string;
+    before?: string;
+    after?: string;
+    codeSent?: string;
+    closed?: string;
+    latitude?: number;
+    longitude?: number;
+    located?: string;
+    eta?: string;
+    earnings?: number | null;
     rental: Rental;
     technician: string;
     contact: string;
@@ -49,6 +72,7 @@ export type Ticket = {
       address: string;
       landmark: string;
       pin: string;
+      doorstep?: boolean;
       scheduled: string | null;
       lat: number | null;
       lng: number | null;
@@ -56,7 +80,16 @@ export type Ticket = {
   };
 };
 export type ServiceData = {
-  technicians: { info: Technician; rating: number | null }[];
+  profile?: { name: string; area: string } | null;
+  supportPhone?: string;
+  supportWhatsApp?: string;
+  workerId?: string;
+  jobs?: Ticket[];
+  technicians: {
+    reviews?: { stars: number; comment?: string }[];
+    info: Technician;
+    rating: number | null;
+  }[];
   issues: string[];
   stages: string[];
   daily: number;
@@ -107,34 +140,71 @@ export const covers = (t: Technician, pin: string) =>
 export const message = (e: unknown) =>
   e instanceof Error ? e.message : "Service request failed.";
 
-export function invoice(ticket: Ticket) {
+export function invoice(ticket: Ticket, view = false) {
   const d = ticket.detail;
-  const text = [
-    "EV Rental Hub | Bike service invoice",
-    ticket.id,
-    localTime(d.serviceTime),
-    d.rental.name,
-    d.rental.bike + " / " + d.rental.regNo,
-    d.technician,
-    d.visit.issue,
-    "Service: " + rupees(d.labour),
-    "Parts: " + rupees(d.parts),
-    d.note || "",
-    "Total: " + rupees(d.parts + d.labour),
-    d.parts + d.labour === 0
-      ? "No payment due"
-      : d.paid
-        ? "Paid"
-        : "Payment pending",
-  ].join("\n");
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "text/plain;charset=utf-8" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = ticket.id + ".txt";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const doc = new jsPDF();
+  doc.setFillColor(250, 204, 21).roundedRect(17, 15, 13, 13, 3, 3, "F");
+  doc
+    .setFillColor(17, 24, 39)
+    .triangle(24, 16, 20, 23, 24, 23, "F")
+    .triangle(23, 21, 27, 21, 23, 27, "F");
+  doc
+    .setFont("helvetica", "bold")
+    .setFontSize(17)
+    .text("EV Rental Hub", 34, 24)
+    .text("Service invoice", 193, 24, { align: "right" });
+  const rows = [
+    ["Invoice", "INV-" + ticket.id.slice(3)],
+    ["Service request", ticket.id],
+    ["Customer", d.rental.name + " / " + d.rental.phone],
+    ["Bike", d.rental.bike + " / " + d.rental.regNo],
+    ["Technician", d.technician],
+    ["Service time", localTime(d.serviceTime)],
+    [
+      "Completed",
+      localTime(
+        d.closed ??
+          d.events.find((e) => e.label === "Service completed")?.time ??
+          d.serviceTime,
+      ),
+    ],
+    ["Issue", d.visit.issue],
+    ["Repair", d.repair || "Not recorded"],
+    ["Standard service", "INR 500"],
+    ...(!d.labour
+      ? [
+          [
+            Date.parse(d.serviceTime) - Date.parse(d.rental.start) <
+            30 * 86400000
+              ? "Free service discount"
+              : "Daily fee already covered",
+            "- INR 500",
+          ],
+        ]
+      : []),
+    ...(d.items?.length
+      ? d.items.map((i) => [i.name, "INR " + i.amount.toFixed(2)])
+      : [["Parts " + (d.note || ""), "INR " + d.parts.toFixed(2)]]),
+    ["Taxes", "No separate tax recorded"],
+    ["Total", "INR " + (d.labour + d.parts).toFixed(2)],
+    [
+      "Payment",
+      !d.labour && !d.parts ? "Nothing due" : d.paid ? "Paid" : "Pending",
+    ],
+  ];
+  autoTable(doc, {
+    startY: 36,
+    body: rows,
+    margin: 17,
+    columnStyles: { 0: { cellWidth: 58, fontStyle: "bold" } },
+    styles: { cellPadding: 3, textColor: [17, 24, 39] },
+    alternateRowStyles: { fillColor: [246, 247, 249] },
+  });
+  if (view) {
+    const url = URL.createObjectURL(doc.output("blob"));
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } else doc.save(ticket.id + ".pdf");
 }
 
 export async function readDamage(files: FileList | null) {

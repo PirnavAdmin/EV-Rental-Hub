@@ -330,7 +330,7 @@ export function DemoNotice({ children, compact = false }: { children?: React.Rea
   return (
     <div className={`demo-notice ${compact ? "compact" : ""}`}>
       <ShieldCheck size={compact ? 14 : 16} />
-      <span>{children || "Demo prototype — OTP, payments, GPS, KYC and SOS are simulated. No real transactions occur."}</span>
+      <span>{children || "This section contains demo features. SOS call links open your device’s dialer."}</span>
     </div>
   );
 }

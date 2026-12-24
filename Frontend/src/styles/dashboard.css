@@ -1,3 +1,17 @@
+.card .payment-booking-preview {
+  width: min(100%, 240px);
+  height: 128px;
+  margin: 12px auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.card .payment-booking-preview img {
+  object-fit: contain;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .stat-grid > .stat-card {
     animation: stat-enter 320ms ease-out backwards;
@@ -373,9 +387,6 @@
   background: color-mix(in srgb, var(--surface) 91%, transparent);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
-}
-.topbar-burger {
-  display: none;
 }
 .topbar-title {
   min-width: 0;
@@ -3432,9 +3443,6 @@
   }
   .dash-main {
     margin-left: 0;
-  }
-  .topbar-burger {
-    display: inline-grid;
   }
   .grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));

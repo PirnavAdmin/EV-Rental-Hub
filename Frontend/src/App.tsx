@@ -24,6 +24,8 @@ import DeliveryPartnersPage from "./pages/public/DeliveryPartners";
 import { DeliveryRegisterPage, LoginPage, RegisterPage } from "./pages/auth/AuthPages";
 
 import CustomerOverview from "./pages/customer/CustomerOverview";
+import Loyalty from "./pages/Loyalty";
+import SupportHub from "./pages/SupportHub";
 import BikeService from "./pages/BikeService";
 import { BrowseBikesDashboard, CustomerActiveRental, CustomerBookings, CustomerHistory, CustomerHubs, CustomerTracking } from "./pages/customer/CustomerRentals";
 import { CustomerComplaints, CustomerFeedback, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRequests, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
@@ -111,6 +113,7 @@ export default function App() {
               <Route path="bookings" element={<CustomerBookings />} />
               <Route path="active" element={<CustomerActiveRental />} />
               <Route path="history" element={<CustomerHistory />} />
+              <Route path="safety" element={<SupportHub initial="incident"/>}/>
               <Route path="tracking" element={<BikeService />} />
               <Route path="drivers" element={<CustomerTracking />} />
               <Route path="hubs" element={<CustomerHubs />} />
@@ -170,9 +173,11 @@ export default function App() {
               <Route path="bookings" element={<><Link className="btn btn-ghost" to="/admin/kyc">Review rental applications</Link><AdminBookings /></>} />
               <Route path="payments" element={<AdminPayments />} />
               <Route path="memberships" element={<AdminMemberships />} />
+              <Route path="loyalty" element={<Loyalty page="admin"/>}/>
               <Route path="offers" element={<AdminOffers />} />
               <Route path="complaints" element={<AdminComplaints />} />
               <Route path="requests" element={<AdminRequests />} />
+              <Route path="support" element={<SupportHub admin />} />
               <Route path="notifications" element={<AdminNotifications />} />
               <Route path="settings" element={<AdminSettings />} />
             </Route>

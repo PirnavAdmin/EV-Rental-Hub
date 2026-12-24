@@ -1,0 +1,126 @@
+.help-hub {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.help-row,
+.help-kinds button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.help-row .input-control {
+  flex: 1;
+  min-width: 120px;
+  width: auto;
+}
+.help-kinds,
+.help-columns {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.help-kinds button {
+  font-weight: 650;
+  text-align: left;
+  transition:
+    transform 0.18s,
+    border-color 0.18s;
+}
+.help-kinds svg {
+  background: var(--yellow);
+  color: #18181b;
+  padding: 7px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+.help-kinds button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.help-columns {
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+}
+.help-hub section,
+.help-list,
+.help-log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.help-list,
+.help-log {
+  max-height: 390px;
+  overflow: auto;
+}
+.help-log {
+  min-height: 160px;
+}
+.help-list button,
+.help-me,
+.help-other {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 5px;
+  background: var(--surface-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.help-me,
+.help-other {
+  max-width: 88%;
+  align-self: flex-start;
+  white-space: pre-wrap;
+}
+.help-list button[aria-pressed="true"],
+.help-me {
+  background: var(--yellow-soft);
+  border-color: var(--yellow);
+}
+.help-me {
+  align-self: flex-end;
+}
+.help-hub small {
+  color: var(--muted);
+}
+.help-hub summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.help-hub details {
+  border-top: 1px solid var(--border);
+}
+.help-hub :focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .help-kinds button:enabled:hover {
+    transform: translateY(-3px);
+    border-color: var(--yellow);
+  }
+}
+@media (max-width: 1100px) {
+  .help-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  .help-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .help-list {
+    max-height: 200px;
+  }
+  .help-kinds button {
+    padding: 12px;
+    font-size: 13px;
+  }
+}

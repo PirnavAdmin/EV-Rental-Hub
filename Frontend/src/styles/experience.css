@@ -180,13 +180,11 @@ input:is([type=radio],[type=checkbox]), progress { accent-color: var(--yellow-da
 .side-link:focus-visible { outline-offset: -3px; outline-color: var(--yellow); }
 .side-link.active:focus-visible { outline-color: var(--focus); }
 .sidebar .side-link:not(.active) svg { color: #aaaab4; }
-.topbar .nav-size { display: none; }
 .topbar-title, .topbar-search { min-width: 0; }
 .topbar-title b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-menu a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; }
 .profile-menu a:hover { background: var(--surface-2); }
 @media (min-width:1025px) {
-  .topbar .nav-size { display: inline-flex; }
   .dash-main { transition: margin-left .24s var(--ease-ui); }
   .compact-nav .sidebar { width: 82px; }
   .compact-nav .dash-main { margin-left: 82px; }

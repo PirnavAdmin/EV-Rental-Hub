@@ -1,5 +1,5 @@
+import Safety from "../pages/Safety";
 import { useEntrance } from "../components/motion";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { getBackendHealth } from "../services/adminApi";
 import { useAdminNotifications } from "../context/AdminNotificationsContext";
 import { NotificationDropdown } from "../pages/admin/AdminNotifications";
@@ -54,6 +54,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
     : healthy == null ? "Checking API" : healthy ? "API online" : "API unavailable";
   const page = useEntrance<HTMLDivElement>(location.pathname);
   const [compact, setCompact] = useState(false);
+  const [desktop, setDesktop] = useState(() => matchMedia("(min-width: 1025px)").matches);
   const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -95,13 +96,18 @@ export default function DashboardLayout({ role }: { role: Role }) {
   }, [sidebarOpen]);
 
   useEffect(() => {
-    if (!sidebarOpen) return;
-    document.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
-    const desktop = matchMedia("(min-width: 1025px)");
-    const closeDrawer = () => { if (desktop.matches) setSidebarOpen(false); };
-    desktop.addEventListener("change", closeDrawer);
-    return () => desktop.removeEventListener("change", closeDrawer);
+    if (sidebarOpen) document.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
   }, [sidebarOpen]);
+
+  useEffect(() => {
+    const query = matchMedia("(min-width: 1025px)");
+    const sync = () => {
+      setDesktop(query.matches);
+      if (query.matches) setSidebarOpen(false);
+    };
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   const { unread, rows: notices, inbox } = useAdminNotifications();
   const countKnown = notices && inbox.every(n => n.read !== null);
@@ -146,7 +152,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
   return (
     <div className={compact ? "dash-shell compact-nav" : "dash-shell"}>
       {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`} aria-label={`${meta.label} navigation`}>
+      <aside id="dashboard-sidebar" className={`sidebar ${sidebarOpen ? "open" : ""}`} aria-label={`${meta.label} navigation`}>
         <div className="sidebar-head">
           <Link to={rolePath[role]} aria-label="Dashboard home"><Logo invert /></Link>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><X size={16} /></button>
@@ -211,11 +217,12 @@ export default function DashboardLayout({ role }: { role: Role }) {
       <div className="dash-main" inert={sidebarOpen}>
         {!online && <div className="offline-bar"><WifiOff size={13} /> {role === "admin" ? "Backend offline" : <>Offline mode · showing locally stored demo data</>}</div>}
         <header className="topbar">
-          <button className="icon-btn nav-size" aria-expanded={!compact}
-            aria-label={compact ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCompact(v => !v)}>
-            {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          <button className="icon-btn topbar-burger" aria-controls="dashboard-sidebar"
+            aria-expanded={desktop ? !compact : sidebarOpen}
+            aria-label={desktop ? (compact ? "Expand sidebar" : "Collapse sidebar") : "Open navigation"}
+            onClick={() => desktop ? setCompact(v => !v) : setSidebarOpen(true)}>
+            <Menu size={18} />
           </button>
-          <button aria-expanded={sidebarOpen} className="icon-btn topbar-burger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={18} /></button>
           <div className="topbar-title" key={location.pathname}>
             <small><RoleIcon size={10} /> {meta.label} workspace</small>
             <b>{currentLabel}</b>
@@ -274,29 +281,9 @@ export default function DashboardLayout({ role }: { role: Role }) {
         </div>
       </div>
       {role === "customer" && (
-        <button className="sos-fab" onClick={() => setSosOpen(true)} aria-label="Open SOS demonstration"><Phone size={13} /> SOS</button>
+        <button className="sos-fab" onClick={() => setSosOpen(true)} aria-label="Open emergency contacts"><Phone size={13} /> SOS</button>
       )}
-      <SosModal open={sosOpen} onClose={() => setSosOpen(false)} />
+      {role === "customer" && sosOpen && <Modal open onClose={() => setSosOpen(false)} title="Emergency SOS" icon={LifeBuoy}><Safety close={()=>setSosOpen(false)}/></Modal>}
     </div>
-  );
-}
-
-function SosModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { toast } = useApp();
-  return (
-    <Modal open={open} onClose={onClose} title="Emergency SOS" subtitle="Simulated emergency assistance demo" size="sm" icon={LifeBuoy}
-      footer={<><button className="btn btn-ghost" onClick={onClose}>Close</button><button className="btn btn-danger" onClick={() => { toast("warning", "SOS simulation activated", "No real emergency service was contacted. This is a frontend demonstration."); onClose(); }}>Activate SOS demo</button></>}>
-      <div className="sos-modal">
-        <span className="success-badge"><ShieldAlert size={27} /></span>
-        <h3>Help is one tap away</h3>
-        <p>In a real deployment, this button would share live GPS with emergency contacts, roadside assistance and our safety desk.</p>
-        <div className="sos-contacts">
-          <div><span>EV Rental Hub safety desk</span><b>+91 40 4850 1199</b></div>
-          <div><span>Roadside assistance</span><b>+91 40 4850 1188</b></div>
-          <div><span>Emergency services</span><b>112</b></div>
-        </div>
-        <div className="demo-hint"><ShieldCheck size={14} /> GPS, calling and incident logging are simulated in this prototype.</div>
-      </div>
-    </Modal>
   );
 }
