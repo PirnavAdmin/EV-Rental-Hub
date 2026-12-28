@@ -28,7 +28,7 @@ import Loyalty from "./pages/Loyalty";
 import SupportHub from "./pages/SupportHub";
 import BikeService from "./pages/BikeService";
 import { BrowseBikesDashboard, CustomerActiveRental, CustomerBookings, CustomerHistory, CustomerHubs, CustomerTracking } from "./pages/customer/CustomerRentals";
-import { CustomerComplaints, CustomerFeedback, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRequests, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
+import { CustomerFeedback, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
 
 import DeliveryOverview from "./pages/delivery/DeliveryOverview";
 import { DeliveryAttendance, DeliveryBattery, DeliveryCollections, DeliveryComplaints, DeliveryCustomers, DeliveryHandovers, DeliveryInspections, DeliveryParts, DeliveryPerformance, DeliveryProfile, DeliveryRepairs, DeliveryReports, DeliveryReturns, DeliveryTasks } from "./pages/delivery/DeliveryPages";
@@ -97,7 +97,6 @@ export default function App() {
               <Route path="/agreement/:bikeId" element={<RentalAgreement />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/hubs" element={<HubsPage />} />
-              <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="/login" element={<LoginPage />} />
@@ -124,8 +123,7 @@ export default function App() {
               <Route path="kyc" element={<RentalList />} />
               <Route path="book/:bikeId" element={<RentalForm />} />
               <Route path="application/:id" element={<RentalForm />} />
-              <Route path="requests" element={<CustomerRequests />} />
-              <Route path="complaints" element={<CustomerComplaints />} />
+              <Route path="delivery-partners" element={<DeliveryPartnersPage />} />
               <Route path="support" element={<CustomerSupport />} />
               <Route path="notifications" element={<CustomerNotifications />} />
               <Route path="feedback" element={<CustomerFeedback />} />

@@ -13,6 +13,9 @@ import { useApp } from "../context/AppContext";
 import type { Role } from "../data/seed";
 import { Logo, Modal, ThemeToggle } from "../components/ui";
 import { findNavLabel, navForRole, roleMeta } from "./nav";
+import { MobileBottomNavigation } from "../pages/customer/features/MobileBottomNavigation";
+import { CustomerCommandPalette } from "../pages/customer/features/CustomerCommandPalette";
+import "../pages/customer/features/CustomerFeatures.css";
 
 export function ProtectedRoute({ role, children }: { role: Role; children: React.ReactNode }) {
   const { session, delivery } = useApp();
@@ -232,6 +235,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={role === "admin" ? "Search fleet, people…" : "Search bikes, bookings…"} aria-label="Search workspace" />
           </form>
           <div className="topbar-actions">
+            {role === "customer" && <CustomerCommandPalette />}
             <span className={`topbar-chip ${online && (role !== "admin" || healthy !== false) ? "" : "offline"}`}><i /> {connectionLabel}</span>
             <ThemeToggle />
             {role === "admin" ? <div className="notif-wrap" ref={notifRef}>
@@ -280,6 +284,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
           <Outlet />
         </div>
       </div>
+      {role === "customer" && <MobileBottomNavigation />}
       {role === "customer" && (
         <button className="sos-fab" onClick={() => setSosOpen(true)} aria-label="Open emergency contacts"><Phone size={13} /> SOS</button>
       )}

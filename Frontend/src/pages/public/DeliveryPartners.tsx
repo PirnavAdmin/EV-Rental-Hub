@@ -1,186 +1,950 @@
-import { cardPhotos } from "../../utils/cataloguePhotos";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, BatteryCharging, Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Fuel, Leaf,
-  MapPin, Package, Route as RouteIcon, ShieldCheck, Star, Tag, TrendingDown, Truck, Users, Wallet, Zap,
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  Download,
+  ExternalLink,
+  Filter,
+  Flame,
+  Info,
+  MapPin,
+  Search,
+  Sparkles,
+  TrendingUp,
+  X,
+  Zap,
 } from "lucide-react";
-import { useApp, currency } from "../../context/AppContext";
-import { BikeCard, useRentalFleet } from "../../components/bikes";
+import { useApp } from "../../context/AppContext";
 import { SectionHead } from "../../components/ui";
-import { PageHero } from "../../layouts/PublicLayout";
+import {
+  bannerSlides,
+  deliveryPlatforms,
+  hyderabadAreas,
+  peakWindows,
+  verifiedOffers,
+} from "./delivery/data";
+import {
+  addDaysToDateKey,
+  computeOfferStatus,
+  formatIstClock,
+  formatIstDisplayDate,
+  getIstParts,
+  getOfferTimeSlot,
+  isWeekendDateKey,
+} from "./delivery/timeUtils";
+import type {
+  DateOfferFilter,
+  FilterCategory,
+  PayoutType,
+  TimeSlotFilter,
+} from "./delivery/types";
+import { PlatformLogo } from "./delivery/PlatformLogo";
+import { OfferCard } from "./delivery/OfferCard";
+import { OfferBannerCarousel } from "./delivery/OfferBannerCarousel";
+import { OfferCalendar } from "./delivery/OfferCalendar";
+import { PeakHoursSection } from "./delivery/PeakHoursSection";
+import { HotspotsSection } from "./delivery/HotspotsSection";
+import { PlatformModal } from "./delivery/PlatformModal";
+import "./DeliveryPartners.css";
 
-const platforms = ["Amazon", "Flipkart", "Zomato", "Swiggy", "Blinkit", "Zepto", "Rapido", "Uber Moto"];
-const planOptions = ["Weekly", "Monthly", "Flex"];
-const planRates = { Weekly: 3199, Monthly: 11999, Flex: 179 };
-const faqs = [
-  { q: "Can I use the bike across delivery platforms?", a: "Yes. The rental is a standard personal two-wheeler rental — you can use it for delivery work on any platform. Names shown on this page reflect supported work use cases, not official partnerships or integrations." },
-  { q: "How many kilometres can I ride in a day?", a: "All plans include unlimited kilometres. You can swap the battery at any of our seven Hyderabad hubs as often as your workday requires, within fair-use limits." },
-  { q: "What documents do I need?", a: "A valid two-wheeler driving licence and a government ID. In this prototype, KYC uploads are simulated and stored only as demo file names in your browser." },
-  { q: "What happens if the bike breaks down?", a: "Raise an issue from the support section of your dashboard. In a live deployment, roadside assistance is dispatched within 45 minutes and a replacement vehicle is arranged for major repairs." },
+const categoryFilters: FilterCategory[] = [
+  "All",
+  "Food Delivery",
+  "Grocery Delivery",
+  "E-Commerce Delivery",
+  "Parcel Delivery",
+  "Courier Delivery",
 ];
 
-export default function DeliveryPartners() {
-  const { session } = useApp();
-  const { bikes, notice } = useRentalFleet();
-  const [plan, setPlan] = useState("Weekly");
-  const [dailyKm, setDailyKm] = useState(70);
-  const [load, setLoad] = useState("Up to 80 kg");
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
+const dateFilters: { id: DateOfferFilter; label: string }[] = [
+  { id: "all", label: "All dates" },
+  { id: "today", label: "Today" },
+  { id: "tomorrow", label: "Tomorrow" },
+  { id: "weekend", label: "Weekend" },
+  { id: "upcoming", label: "Upcoming" },
+  { id: "live", label: "Live now" },
+];
 
-  const recommended = useMemo(() => bikes.filter((b) => ["Cargo", "Commuter"].includes(b.category)).slice(0, 4), [bikes]);
-  const rentalPerDay = Math.round(planRates[plan as keyof typeof planRates] / (plan === "Weekly" ? 7 : plan === "Monthly" ? 30 : 1));
-  const energyCost = Math.round(dailyKm * 0.34);
-  const swapCost = plan === "Monthly" ? 0 : plan === "Weekly" ? 12 : 25;
-  const dailyTotal = rentalPerDay + energyCost + swapCost;
-  const monthlyTotal = dailyTotal * 30;
+const slotFilters: { id: TimeSlotFilter; label: string }[] = [
+  { id: "all", label: "Any time" },
+  { id: "morning", label: "Morning" },
+  { id: "afternoon", label: "Afternoon" },
+  { id: "evening", label: "Evening" },
+  { id: "night", label: "Night" },
+];
+
+const payoutTabs: { id: PayoutType; label: string; help: string }[] = [
+  { id: "per-order", label: "Per-order payout", help: "Compare single-order payouts only" },
+  { id: "completion-bonus", label: "Completion bonus", help: "Compare target/milestone bonuses only" },
+  { id: "delivery-block", label: "Delivery block", help: "Compare full shift block payouts only" },
+  { id: "hourly-estimate", label: "Hourly estimate", help: "Compare estimated hourly earnings only" },
+];
+
+const scrollToId = (id: string) => {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+export default function DeliveryPartners() {
+  const { db } = useApp();
+  const [now, setNow] = useState(() => new Date());
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<FilterCategory>("All");
+  const [dateFilter, setDateFilter] = useState<DateOfferFilter>("all");
+  const [slotFilter, setSlotFilter] = useState<TimeSlotFilter>("all");
+  const [areaFilter, setAreaFilter] = useState("All areas");
+  const [minIncentive, setMinIncentive] = useState("");
+  const [sortBy, setSortBy] = useState<"recommended" | "name" | "areas">("recommended");
+  const [selectedPayoutTab, setSelectedPayoutTab] = useState<PayoutType>("per-order");
+  const [selectedPlatformId, setSelectedPlatformId] = useState<string | null>(null);
+  const [selectedHotspot, setSelectedHotspot] = useState("Madhapur");
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const ist = useMemo(() => getIstParts(now), [Math.floor(now.getTime() / 60000)]);
+  const todayKey = ist.dateKey;
+  const tomorrowKey = useMemo(() => addDaysToDateKey(todayKey, 1), [todayKey]);
+  const nowMs = now.getTime();
+
+  const activePlatforms = useMemo(
+    () => deliveryPlatforms.filter((p) => p.hyderabadAvailable),
+    [],
+  );
+  const directPlatforms = useMemo(
+    () => activePlatforms.filter((p) => p.registrationMode === "direct"),
+    [activePlatforms],
+  );
+
+  const nonExpiredOffers = useMemo(
+    () =>
+      verifiedOffers.filter(
+        (o) =>
+          o.verificationStatus === "verified" &&
+          computeOfferStatus(o, nowMs) !== "Expired",
+      ),
+    [nowMs],
+  );
+
+  const todaysOffers = useMemo(
+    () =>
+      nonExpiredOffers.filter(
+        (o) => o.startDate <= todayKey && o.endDate >= todayKey,
+      ),
+    [nonExpiredOffers, todayKey],
+  );
+
+  const upcomingOffers = useMemo(
+    () => nonExpiredOffers.filter((o) => o.startDate > todayKey),
+    [nonExpiredOffers, todayKey],
+  );
+
+  const campaignOffers = useMemo(
+    () => nonExpiredOffers.filter((o) => !!o.campaignTag),
+    [nonExpiredOffers],
+  );
+
+  const topOffersByPayout = useMemo(
+    () =>
+      nonExpiredOffers
+        .filter((o) => o.payoutType === selectedPayoutTab)
+        .sort(
+          (a, b) =>
+            (b.additionalIncentiveAmount ?? b.basePayout ?? 0) -
+            (a.additionalIncentiveAmount ?? a.basePayout ?? 0),
+        ),
+    [nonExpiredOffers, selectedPayoutTab],
+  );
+
+  const matchesCategory = (subTags: string[], cat: FilterCategory) => {
+    if (cat === "All") return true;
+    if (cat === "Food Delivery") return subTags.includes("food");
+    if (cat === "Grocery Delivery") return subTags.includes("grocery");
+    if (cat === "E-Commerce Delivery") return subTags.includes("ecommerce");
+    if (cat === "Parcel Delivery") return subTags.includes("parcel");
+    if (cat === "Courier Delivery") return subTags.includes("courier");
+    return true;
+  };
+
+  const filteredOffers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const minVal = Number(minIncentive) || 0;
+    return nonExpiredOffers.filter((o) => {
+      const pf = deliveryPlatforms.find((p) => p.id === o.platformId);
+      if (pf && !matchesCategory(pf.subTags, category)) return false;
+      if (dateFilter === "today" && !(o.startDate <= todayKey && o.endDate >= todayKey)) return false;
+      if (dateFilter === "tomorrow" && !(o.startDate <= tomorrowKey && o.endDate >= tomorrowKey)) return false;
+      if (dateFilter === "weekend" && !isWeekendDateKey(o.startDate) && !isWeekendDateKey(o.endDate)) return false;
+      if (dateFilter === "upcoming" && o.startDate <= todayKey) return false;
+      if (dateFilter === "live" && computeOfferStatus(o, nowMs) !== "Live Now") return false;
+      if (slotFilter !== "all" && getOfferTimeSlot(o.startTime) !== slotFilter) return false;
+      if (areaFilter !== "All areas" && !o.applicableAreas.includes(areaFilter)) return false;
+      if (minVal > 0 && (o.additionalIncentiveAmount ?? o.basePayout ?? 0) < minVal) return false;
+      if (q && !`${o.platformName} ${o.offerTitle} ${o.category} ${o.applicableAreas.join(" ")}`.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [nonExpiredOffers, search, category, dateFilter, slotFilter, areaFilter, minIncentive, todayKey, tomorrowKey, nowMs]);
+
+  const filteredPlatforms = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = deliveryPlatforms.filter((p) => {
+      if (!matchesCategory(p.subTags, category)) return false;
+      if (slotFilter !== "all" && !p.peakSlots.includes(slotFilter)) return false;
+      if (areaFilter !== "All areas" && !p.areas.includes(areaFilter)) return false;
+      if (
+        q &&
+        !`${p.name} ${p.category} ${p.description} ${p.registrationLabel} ${p.areas.join(" ")}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (sortBy === "name") return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    if (sortBy === "areas") return [...list].sort((a, b) => b.areas.length - a.areas.length);
+    return [...list].sort((a, b) => {
+      const rank = (m: string) =>
+        m === "direct" ? 0 : m === "open-network" ? 1 : m === "partner-3pl" ? 2 : 3;
+      return rank(a.registrationMode) - rank(b.registrationMode);
+    });
+  }, [search, category, slotFilter, areaFilter, sortBy]);
+
+  const hasFilters =
+    search !== "" ||
+    category !== "All" ||
+    dateFilter !== "all" ||
+    slotFilter !== "all" ||
+    areaFilter !== "All areas" ||
+    minIncentive !== "";
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategory("All");
+    setDateFilter("all");
+    setSlotFilter("all");
+    setAreaFilter("All areas");
+    setMinIncentive("");
+    setSortBy("recommended");
+  };
+
+  const selectedPlatform = useMemo(
+    () => deliveryPlatforms.find((p) => p.id === selectedPlatformId) ?? null,
+    [selectedPlatformId],
+  );
+
+  const areaNames = useMemo(() => hyderabadAreas.map((a) => a.name), []);
+
+  const quickLaunchPlatforms = useMemo(
+    () =>
+      deliveryPlatforms.filter((p) =>
+        ["swiggy", "zomato", "blinkit", "zepto", "amazon-flex", "flipkart", "shadowfax", "porter"].includes(p.id),
+      ),
+    [],
+  );
 
   return (
-    <div>
-      <PageHero eyebrow="Delivery partners" title="Your workday, powered better" subtitle="Purpose-built electric rentals for delivery and gig work. Cargo-ready bikes, unlimited swaps and predictable costs across Hyderabad." meta={<>
-        <span><Truck size={13} /> Cargo-ready fleet</span><span><BatteryCharging size={13} /> Unlimited monthly swaps</span><span><Wallet size={13} /> Plans from {currency(179)}/day</span><span><ShieldCheck size={13} /> Free roadside demo support</span>
-      </>}>
-        <div className="row" style={{ marginTop: 20 }}><Link to="/bikes" className="btn btn-primary">Find a work bike <ArrowRight size={15} /></Link><Link to="/pricing" className="btn btn-ghost" style={{ background: "rgba(255,255,255,.06)", color: "#fff", borderColor: "rgba(255,255,255,.2)", boxShadow: "none" }}>Compare all plans</Link></div>
-      </PageHero>
+    <div className="dp-page">
+      {/* 1. Premium Hero Banner */}
+      <section className="dp-hero" aria-label="Delivery Partner Opportunities">
+        <img
+          src="/images/delivery/hero-hyderabad-ev.jpg"
+          alt="Indian delivery riders on electric scooters along Hyderabad skyline at twilight"
+          className="dp-hero-img"
+        />
+        <div className="dp-hero-scrim" aria-hidden="true" />
+        <div className="container dp-hero-inner">
+          <div className="dp-hero-copy">
+            <span className="dp-hero-label">
+              <Zap size={13} aria-hidden="true" />
+              Delivery Partner Opportunities
+            </span>
+            <h1>More Deliveries. More Opportunities. Better Earnings.</h1>
+            <p>
+              Discover delivery apps, explore daily rider incentives, find peak
+              earning hours, and make the most of your rented EV bike across Hyderabad.
+            </p>
+            <div className="dp-hero-ctas">
+              <button
+                type="button"
+                className="btn btn-primary btn-lg"
+                onClick={() => scrollToId("todays-offers")}
+              >
+                Explore Today&apos;s Offers <ArrowRight size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-lg dp-hero-ghost"
+                onClick={() => scrollToId("offer-calendar")}
+              >
+                <CalendarDays size={16} aria-hidden="true" /> View Offer Calendar
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-lg dp-hero-ghost"
+                onClick={() => scrollToId("high-demand-areas")}
+              >
+                <MapPin size={16} aria-hidden="true" /> Find High-Demand Areas
+              </button>
+              <Link to="/bikes" className="btn btn-ghost btn-lg dp-hero-ghost">
+                Rent an EV Bike
+              </Link>
+            </div>
+
+            <div className="dp-hero-apps" aria-label="Quick download delivery partner apps">
+              <span className="dp-hero-apps-label">
+                <Download size={13} aria-hidden="true" />
+                Download Official Rider Apps
+              </span>
+              <div className="dp-hero-app-row">
+                {quickLaunchPlatforms.map((pf) => (
+                  <a
+                    key={pf.id}
+                    href={pf.playStoreUrl ?? pf.officialUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="dp-hero-app-chip"
+                    title={`Download ${pf.name} app`}
+                  >
+                    <PlatformLogo platform={pf} size="sm" />
+                    <span>{pf.name}</span>
+                    <Download size={11} aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Today's Date & Available Offers Summary */}
+      <section className="dp-summary-band" aria-label="Today's summary">
+        <div className="container dp-summary-grid">
+          <div className="dp-summary-date">
+            <span className="dp-summary-icon is-yellow" aria-hidden="true">
+              <CalendarDays size={18} />
+            </span>
+            <div>
+              <small>Asia/Kolkata (IST) · Live Clock</small>
+              <strong>{formatIstDisplayDate(now)}</strong>
+              <span className="dp-live-clock">{formatIstClock(now)}</span>
+            </div>
+          </div>
+
+          <div className="dp-summary-stat">
+            <small>Active Platforms</small>
+            <strong>{activePlatforms.length}</strong>
+            <span>{directPlatforms.length} direct rider apps</span>
+          </div>
+
+          <div className="dp-summary-stat">
+            <small>Verified Offers Today</small>
+            <strong>{todaysOffers.length}</strong>
+            <span>{todaysOffers.length ? "Verified live feed" : "Check rider apps"}</span>
+          </div>
+
+          <div className="dp-summary-stat">
+            <small>Hyderabad Corridors</small>
+            <strong>{hyderabadAreas.length}</strong>
+            <span>Suggested delivery zones</span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Featured Delivery Offer Banner Carousel */}
       <section className="section tight">
         <div className="container">
-          <div className="brand-strip-inner" style={{ alignItems: "center" }}>
-            <div><p>Work with the platforms you already know</p><small className="muted tiny">Supported use cases — not official partnerships or integrations</small></div>
-            <div className="brand-marks">{platforms.map((p) => <span key={p}>{p}</span>)}</div>
-          </div>
-        </div>
-      </section>
-      <section className="section" style={{ paddingTop: 20 }}>
-        <div className="container">
-          <div className="rider-cta">
-            <div className="rider-cta-copy">
-              <div className="eyebrow">Built for full-time riders</div>
-              <h2>Cover more deliveries, spend less on fuel</h2>
-              <p>Your bike should be the cheapest, most reliable part of your workday. We include charged batteries, maintenance checks and a network of swap stations around Hyderabad's delivery corridors.</p>
-              <div className="rider-points">
-                <span><Package size={15} /> Cargo capacity up to 120 kg</span>
-                <span><BatteryCharging size={15} /> Swap in under 3 minutes at seven hubs</span>
-                <span><Wallet size={15} /> Estimated 60% lower running cost than petrol</span>
-                <span><ShieldCheck size={15} /> Breakdown replacement in the demo workflow</span>
-              </div>
-              <div className="row">
-                <Link to={session ? "/customer/browse" : "/login"} state={{ role: "customer" }} className="btn btn-primary">Start a delivery plan <ArrowRight size={15} /></Link>
-                <Link to="/hubs" className="btn btn-ghost"><MapPin size={14} /> View swap hubs</Link>
-              </div>
-            </div>
-            <div className="rider-cta-visual">
-              <img src="/images/delivery-rider.jpg" alt="Delivery professional riding an electric cargo scooter" loading="lazy" />
-              <div className="rider-float"><div><small>Ev Hub delivery partner</small><b>96% on-time handovers</b></div><span><Star size={11} fill="currentColor" /> 4.8</span></div>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className="section alt">
-        <div className="container">
-          <SectionHead eyebrow="Choose your plan" title="Plans built around shifts, not calendar days" subtitle="Switch between flexible daily rentals and long-term monthly plans. All plans include unlimited kilometres." />
-          <div className="plan-grid">
+          <div className="dp-cat-showcase" aria-label="Browse delivery categories">
             {[
-              { name: "Weekly", price: 3199, period: "7 days", desc: "Try the work setup with a low commitment.", save: "Save 15%", features: ["Cargo or commuter bike", "1 battery swap included", "Insurance & helmet", "Hub pickup"] },
-              { name: "Monthly", price: 11999, period: "30 days", desc: "Best for full-time delivery partners.", save: "Save 22%", features: ["Any cargo bike", "Unlimited battery swaps", "Free doorstep delivery", "Priority maintenance"], popular: true },
-              { name: "Flex", price: 179, period: "per day", desc: "Pay only for days you ride.", save: "No lock-in", features: ["Daily bike access", "Swap at hub rate", "Insurance included", "Cancel anytime"] },
-            ].map((p) => (
-              <article className={`plan-card ${p.popular ? "popular" : ""}`} key={p.name}>
-                {p.popular && <span className="plan-ribbon">Most popular</span>}
-                <div className="plan-name">{p.name}</div><p className="plan-desc">{p.desc}</p>
-                <div className="plan-price"><strong>{currency(p.price)}</strong><span>/ {p.period}</span></div>
-                <span className="plan-save"><Tag /> {p.save}</span>
-                <ul className="plan-features">{p.features.map((f) => <li key={f}><Check size={12} /> {f}</li>)}</ul>
-                <button className={`btn ${p.popular ? "btn-primary" : "btn-ghost"} btn-block`} onClick={() => { setPlan(p.name); document.getElementById("work-estimate")?.scrollIntoView({ behavior: "smooth" }); }}>Estimate this plan</button>
-              </article>
-            ))}
-          </div>
-          <p className="paper-note" style={{ textAlign: "center", justifyContent: "center" }}><ShieldCheck size={12} /> A refundable deposit of {currency(2000)} applies to cargo bikes. Prices include GST and site delivery within Hyderabad.</p>
-        </div>
-      </section>
-      <section className="section" id="work-estimate">
-        <div className="container grid-main-side">
-          <div className="card">
-            <div className="card-head"><div><h3>Workday cost estimator</h3><p>Indicative daily and monthly operating cost</p></div><TrendingDown size={17} style={{ color: "var(--green)" }} /></div>
-            <div className="card-body">
-              <div className="role-note"><Leaf size={13} /><span>Simulated estimate. Actual costs vary with distance, swaps and plan terms.</span></div>
-              <div className="form-row">
-                <label className="field"><span className="field-label">Rental plan</span>
-                  <select value={plan} onChange={(e) => setPlan(e.target.value)}>{planOptions.map((p) => <option key={p}>{p}</option>)}</select>
-                </label>
-                <label className="field"><span className="field-label">Cargo load</span>
-                  <select value={load} onChange={(e) => setLoad(e.target.value)}><option>Up to 80 kg</option><option>Up to 120 kg</option><option>No cargo box</option></select>
-                </label>
-              </div>
-              <label className="field"><span className="field-label">Average distance per day — <b className="yellow-text">{dailyKm} km</b></span>
-                <input className="price-range" type="range" min={20} max={140} step={5} value={dailyKm} onChange={(e) => setDailyKm(Number(e.target.value))} />
-                <span className="field-hint">Daily city distance including waiting time and returns.</span>
-              </label>
-              <div className="grid-3" style={{ marginTop: 14 }}>
-                <div className="card card-pad" style={{ textAlign: "center" }}><small className="muted tiny">Rental / day</small><div className="price-display" style={{ fontSize: 22 }}>{currency(rentalPerDay)}</div></div>
-                <div className="card card-pad" style={{ textAlign: "center" }}><small className="muted tiny">Energy / day</small><div className="price-display green" style={{ fontSize: 22 }}>{currency(energyCost)}</div></div>
-                <div className="card card-pad" style={{ textAlign: "center" }}><small className="muted tiny">Swaps / day</small><div className="price-display" style={{ fontSize: 22 }}>{swapCost ? currency(swapCost) : "Free"}</div></div>
-              </div>
-              <div className="insight-strip" style={{ marginTop: 14 }}><Wallet size={15} /><span><b>{currency(monthlyTotal)} estimated monthly cost.</b> Includes rental, energy and swaps for {load.toLowerCase()}. No fuel or servicing costs.</span></div>
-            </div>
-          </div>
-          <aside className="stack">
-            <div className="panel-dark">
-              <div className="eyebrow">Typical savings</div>
-              <h3 style={{ marginBottom: 6 }}>Electric vs petrol, per month</h3>
-              <p style={{ marginBottom: 14 }}>Based on 70 km a day and 30 working days at demo rates.</p>
-              {[["Petrol scooter fuel", 5400], ["Petrol servicing", 950], ["EV rental — monthly", 11999], ["EV energy + swaps", 714]].map(([label, amount], i) => (
-                <div className="metric-row" key={label as string} style={{ borderColor: "#2d2d31" }}><span style={{ color: "#a1a1aa" }}>{label as string}</span><b style={{ color: i > 1 ? "#facc15" : "#f4f4f5" }}>{currency(amount as number)}</b></div>
-              ))}
-              <div className="info-strip green" style={{ marginTop: 12 }}><Fuel size={15} /><span><b>₹0 fuel cost.</b> Energy is included in monthly swaps in this demo estimate.</span></div>
-            </div>
-            <div className="card"><div className="card-body">
-              <h3 style={{ fontSize: 13, marginBottom: 9 }}>Included with every work plan</h3>
-              <div className="detail-list">{[{ icon: ShieldCheck, label: "Comprehensive insurance" }, { icon: BatteryCharging, label: "Unlimited monthly swaps" }, { icon: Truck, label: "Doorstep delivery & pickup" }, { icon: Clock3, label: "Support from 7 AM to 10 PM" }].map((x) => <div key={x.label}><span><x.icon size={13} /> {x.label}</span><span className="status status-success"><i />Included</span></div>)}</div>
-            </div></div>
-          </aside>
-        </div>
-      </section>
-      <section className="section alt">
-        <div className="container">
-          <SectionHead eyebrow="Recommended fleet" title="Bikes that earn their keep" subtitle="Cargo-ready and commuter models suited to long shifts and frequent stops." action={<Link to="/bikes" className="section-link">All bikes <ArrowRight size={14} /></Link>} />
-          {notice}<div className="bike-grid">{cardPhotos(recommended, "/images/delivery-rider.jpg").map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
-        </div>
-      </section>
-      <section className="section">
-        <div className="container grid-2">
-          <div>
-            <SectionHead eyebrow="Get started" title="From sign-up to your first shift" subtitle="A four-step onboarding process, simulated end to end." />
-            {[{ n: "01", title: "Create your customer account", text: "Sign in with the demo customer account or create a new rider profile." }, { n: "02", title: "Submit KYC simulation", text: "Upload a demo licence and ID — no real Aadhaar or personal documents." }, { n: "03", title: "Choose a bike or work plan", text: "Select a cargo model, plan length and doorstep delivery slot." }, { n: "04", title: "Collect with OTP handover", text: "Receive the bike, verify the demo OTP and start your first shift." }].map((s) => (
-              <div className="activity-item" key={s.n} style={{ padding: "11px 0" }}>
-                <span className="activity-icon yellow">{s.n}</span>
-                <div className="activity-copy"><strong>{s.title}</strong><p>{s.text}</p></div>
-              </div>
-            ))}
-            <Link to="/register" className="btn btn-primary" style={{ marginTop: 13 }}>Begin onboarding <ArrowRight size={15} /></Link>
-          </div>
-          <div>
-            <SectionHead eyebrow="Common questions" title="Before your first shift" subtitle="What delivery partners ask us most." />
-            <div className="faq-list">
-              {faqs.map((f, i) => (
-                <div className={`faq-item ${openFaq === i ? "open" : ""}`} key={f.q}>
-                  <button className="faq-q" onClick={() => setOpenFaq(openFaq === i ? null : i)}>{f.q}{openFaq === i ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>
-                  {openFaq === i && <div className="faq-a">{f.a}</div>}
+              { label: "Food Delivery", filter: "Food Delivery" as FilterCategory, image: "/images/delivery/banner-food.jpg", count: deliveryPlatforms.filter((p) => p.subTags.includes("food")).length },
+              { label: "Grocery & Quick Commerce", filter: "Grocery Delivery" as FilterCategory, image: "/images/delivery/banner-grocery.jpg", count: deliveryPlatforms.filter((p) => p.subTags.includes("grocery")).length },
+              { label: "E-Commerce & Parcel", filter: "E-Commerce Delivery" as FilterCategory, image: "/images/delivery/banner-parcel.jpg", count: deliveryPlatforms.filter((p) => p.subTags.includes("ecommerce")).length },
+              { label: "Courier & Logistics", filter: "Courier Delivery" as FilterCategory, image: "/images/delivery/banner-courier.jpg", count: deliveryPlatforms.filter((p) => p.subTags.includes("courier")).length },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                className={`dp-cat-card ${category === item.filter ? "is-active" : ""}`}
+                onClick={() => {
+                  setCategory(item.filter);
+                  scrollToId("all-platforms");
+                }}
+              >
+                <img src={item.image} alt={item.label} loading="lazy" />
+                <div className="dp-cat-scrim" aria-hidden="true" />
+                <div className="dp-cat-copy">
+                  <strong>{item.label}</strong>
+                  <span>{item.count} platforms</span>
                 </div>
-              ))}
-            </div>
-            <div className="info-strip" style={{ marginTop: 13 }}><Users size={15} /><span>Need a bigger fleet for your team? Use the contact form on the home page — fleet sales are simulated in this demo.</span></div>
+              </button>
+            ))}
           </div>
+
+          <SectionHead
+            eyebrow="Featured platforms"
+            title="Delivery Windows & Opportunity Highlights"
+            subtitle="Swipe or browse platform highlights across food, grocery, parcel, and weekend shifts."
+          />
+          <OfferBannerCarousel
+            slides={bannerSlides}
+            platforms={deliveryPlatforms}
+            offers={nonExpiredOffers}
+            onViewPlatform={setSelectedPlatformId}
+          />
         </div>
       </section>
-      <section className="section alt">
+
+      {/* 4. Today's Delivery Offers */}
+      <section className="section alt" id="todays-offers">
+        <div className="container">
+          <SectionHead
+            eyebrow={`Today · ${formatIstDisplayDate(now)}`}
+            title="Today's Delivery Offers & Rider Incentives"
+            subtitle="Live incentive status calculated in Asia/Kolkata (IST). Expired offers are removed automatically."
+          />
+
+          {todaysOffers.length > 0 ? (
+            <div className="dp-offer-grid">
+              {todaysOffers.map((offer) => (
+                <OfferCard
+                  key={offer.offerId}
+                  offer={offer}
+                  platform={deliveryPlatforms.find((p) => p.id === offer.platformId)}
+                  onSelectPlatform={setSelectedPlatformId}
+                  nowMs={nowMs}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="dp-honest-panel dp-app-hub">
+              <div className="dp-app-hub-visual">
+                <img
+                  src="/images/delivery/banner-rider-app.jpg"
+                  alt="Indian EV delivery rider checking smartphone mounted on electric scooter"
+                  loading="lazy"
+                />
+              </div>
+              <div className="dp-app-hub-body">
+                <div className="dp-honest-top">
+                  <span className="dp-honest-icon" aria-hidden="true">
+                    <Info size={20} />
+                  </span>
+                  <div>
+                    <h3>Check your official rider app for personalized offers.</h3>
+                    <p>
+                      No live public offer feed is connected right now. Delivery payouts,
+                      peak surge multipliers, and daily milestone bonuses are personalized
+                      inside authenticated rider apps by city zone and shift.
+                    </p>
+                  </div>
+                </div>
+                <div className="dp-honest-links">
+                  {quickLaunchPlatforms.map((pf) => (
+                    <a
+                      key={pf.id}
+                      href={pf.playStoreUrl ?? pf.officialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="dp-quick-chip"
+                    >
+                      <PlatformLogo platform={pf} size="sm" />
+                      <span>{pf.name}</span>
+                      <Download size={12} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 5. All Delivery Applications + Sticky Filter Toolbar */}
+      <section className="section" id="all-platforms">
+        <div className="container">
+          <SectionHead
+            eyebrow="Platform directory"
+            title="All Delivery Applications in Hyderabad"
+            subtitle="Explore food, grocery, quick commerce, e-commerce, parcel, and courier platforms. Direct vs third-party logistics registration is clearly noted."
+          />
+
+          <div className="dp-filter-bar" role="search" aria-label="Search and filter delivery apps and offers">
+            <div className="dp-filter-row">
+              <div className="search-input dp-search">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search apps, offers, or Hyderabad areas..."
+                  aria-label="Search apps, offers, or Hyderabad areas"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearch("")}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              <select
+                className="input-control dp-select"
+                aria-label="Filter by Hyderabad area"
+                value={areaFilter}
+                onChange={(e) => setAreaFilter(e.target.value)}
+              >
+                <option value="All areas">All Hyderabad areas</option>
+                {areaNames.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="number"
+                min={0}
+                step={10}
+                className="input-control dp-min-input"
+                placeholder="Min ₹ incentive"
+                aria-label="Minimum incentive amount in rupees"
+                value={minIncentive}
+                onChange={(e) => setMinIncentive(e.target.value)}
+              />
+
+              <select
+                className="input-control dp-select"
+                aria-label="Sort applications"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              >
+                <option value="recommended">Sort: Direct first</option>
+                <option value="name">Sort: A – Z</option>
+                <option value="areas">Sort: Most areas</option>
+              </select>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={clearFilters}
+                >
+                  <X size={13} aria-hidden="true" /> Clear all
+                </button>
+              )}
+            </div>
+
+            <div className="dp-filter-pills">
+              <div className="dp-chip-scroll" role="group" aria-label="Category filters">
+                <span className="dp-filter-tag">
+                  <Filter size={12} aria-hidden="true" /> Category
+                </span>
+                {categoryFilters.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`dp-filter-chip ${category === c ? "is-active" : ""}`}
+                    aria-pressed={category === c}
+                    onClick={() => setCategory(c)}
+                  >
+                    {c === "All" ? "All Applications" : c}
+                  </button>
+                ))}
+              </div>
+
+              <div className="dp-chip-scroll" role="group" aria-label="Offer date and timing filters">
+                {dateFilters.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`dp-filter-chip is-subtle ${dateFilter === d.id ? "is-active" : ""}`}
+                    aria-pressed={dateFilter === d.id}
+                    onClick={() => setDateFilter(d.id)}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+                {slotFilters.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`dp-filter-chip is-subtle ${slotFilter === s.id ? "is-active" : ""}`}
+                    aria-pressed={slotFilter === s.id}
+                    onClick={() => setSlotFilter(s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="dp-results-meta">
+            <span>
+              Showing <strong>{filteredPlatforms.length}</strong> of{" "}
+              {deliveryPlatforms.length} delivery platforms
+              {nonExpiredOffers.length > 0 && ` · ${filteredOffers.length} matching verified offers`}
+            </span>
+            <span className="dp-independent-note">
+              Independent directory — no official affiliation implied.
+            </span>
+          </div>
+
+          {filteredPlatforms.length > 0 ? (
+            <div className="dp-platform-grid">
+              {filteredPlatforms.map((pf) => {
+                const pfOfferCount = nonExpiredOffers.filter(
+                  (o) => o.platformId === pf.id,
+                ).length;
+                return (
+                  <article
+                    key={pf.id}
+                    className={`dp-platform-card ${
+                      pf.registrationMode === "acquired" ? "is-acquired" : ""
+                    }`}
+                    style={
+                      {
+                        "--platform-accent": pf.accent,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {pf.coverImage && (
+                      <div className="dp-platform-cover">
+                        <img
+                          src={pf.coverImage}
+                          alt={`${pf.name} — ${pf.category}`}
+                          loading="lazy"
+                        />
+                        <div className="dp-platform-cover-scrim" aria-hidden="true" />
+                        <span
+                          className={`dp-reg-badge dp-reg-badge--${pf.registrationMode} dp-cover-badge`}
+                        >
+                          {pf.registrationLabel}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="dp-platform-body">
+                      <div className="dp-platform-top">
+                        <div className="dp-platform-head">
+                          <PlatformLogo platform={pf} />
+                          <div>
+                            <h3>{pf.name}</h3>
+                            <span className="dp-platform-cat">{pf.category}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="dp-platform-desc">{pf.description}</p>
+
+                      <div className="dp-platform-info">
+                        <div>
+                          <small>Current rider offers</small>
+                          <strong>
+                            {pfOfferCount > 0
+                              ? `${pfOfferCount} verified offer(s)`
+                              : "Check official rider app"}
+                          </strong>
+                        </div>
+                        <div>
+                          <small>Peak earning hours</small>
+                          <strong>{pf.peakWindows[0]}</strong>
+                        </div>
+                        <div>
+                          <small>Hyderabad coverage</small>
+                          <strong>{pf.availabilityNote}</strong>
+                        </div>
+                      </div>
+
+                      <div className="dp-platform-stamp">
+                        <span>
+                          <CheckCircle2 size={12} aria-hidden="true" /> Updated{" "}
+                          {pf.lastVerified}
+                        </span>
+                      </div>
+
+                      <div className="dp-platform-actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setSelectedPlatformId(pf.id)}
+                        >
+                          View Offers
+                        </button>
+                        {pf.playStoreUrl ? (
+                          <a
+                            href={pf.playStoreUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-primary btn-sm"
+                            title={`Download ${pf.name} on Google Play`}
+                          >
+                            <Download size={13} aria-hidden="true" />
+                            Get App
+                          </a>
+                        ) : (
+                          <a
+                            href={pf.officialUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-primary btn-sm"
+                          >
+                            Official Site
+                            <ExternalLink size={12} aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dp-empty-box">
+              <Search size={24} aria-hidden="true" />
+              <h3>No delivery platforms match your filters</h3>
+              <p>Try clearing the search query or selecting a broader Hyderabad area.</p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={clearFilters}
+              >
+                Clear All Filters
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 6. Highest Earning Opportunities (same payout type comparison only) */}
+      <section className="section alt" id="top-earning">
+        <div className="container">
+          <SectionHead
+            eyebrow="Apples-to-apples comparison"
+            title="Top Earning Opportunities Today"
+            subtitle="Compare verified offers strictly within the same payout type — block payouts are never mixed with single-order payouts."
+          />
+
+          <div className="dp-payout-tabs" role="tablist" aria-label="Payout type comparison">
+            {payoutTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={selectedPayoutTab === t.id}
+                className={`dp-payout-tab ${selectedPayoutTab === t.id ? "is-active" : ""}`}
+                onClick={() => setSelectedPayoutTab(t.id)}
+              >
+                <TrendingUp size={14} aria-hidden="true" />
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <p className="dp-tab-help">
+            <Info size={13} aria-hidden="true" />{" "}
+            {payoutTabs.find((t) => t.id === selectedPayoutTab)?.help}
+          </p>
+
+          {topOffersByPayout.length > 0 ? (
+            <div className="dp-offer-grid">
+              {topOffersByPayout.map((offer) => (
+                <OfferCard
+                  key={offer.offerId}
+                  offer={offer}
+                  platform={deliveryPlatforms.find((p) => p.id === offer.platformId)}
+                  onSelectPlatform={setSelectedPlatformId}
+                  nowMs={nowMs}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="dp-honest-panel is-compact">
+              <div className="dp-honest-top">
+                <span className="dp-honest-icon" aria-hidden="true">
+                  <Flame size={19} />
+                </span>
+                <div>
+                  <h3>No verified {payoutTabs.find((t) => t.id === selectedPayoutTab)?.label.toLowerCase()} offers published yet</h3>
+                  <p>
+                    Check your official rider app for personalized offers. Verified
+                    offers added from authorized feeds will automatically rank here.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 7. Interactive Delivery Offer Calendar */}
+      <section className="section" id="offer-calendar">
+        <div className="container">
+          <SectionHead
+            eyebrow="Plan your week"
+            title="Delivery Offers Calendar"
+            subtitle="Switch between monthly and weekly views to inspect verified offers by date (Asia/Kolkata time zone)."
+          />
+          <OfferCalendar
+            todayKey={todayKey}
+            offers={nonExpiredOffers}
+            platforms={deliveryPlatforms}
+            onSelectPlatform={setSelectedPlatformId}
+          />
+        </div>
+      </section>
+
+      {/* 8. Peak Delivery Earning Hours */}
+      <section className="section alt" id="peak-hours">
+        <div className="container">
+          <SectionHead
+            eyebrow="24-hour guide"
+            title="Peak Delivery Earning Hours"
+            subtitle="General suggested shift windows across food, grocery, parcel, and courier deliveries."
+          />
+          <PeakHoursSection
+            windows={peakWindows}
+            currentHourIst={ist.hour}
+            todayKey={todayKey}
+          />
+        </div>
+      </section>
+
+      {/* 9. High-Demand Hyderabad Delivery Locations */}
+      <section className="section" id="high-demand-areas">
+        <div className="container">
+          <SectionHead
+            eyebrow="Hyderabad map"
+            title="Find Your Next Delivery Hotspot"
+            subtitle="Explore 19 suggested delivery corridors alongside nearby EV Rental Hub stations."
+          />
+          <HotspotsSection
+            areas={hyderabadAreas}
+            hubs={db.hubs}
+            selectedAreaName={selectedHotspot}
+            onSelectArea={setSelectedHotspot}
+          />
+        </div>
+      </section>
+
+      {/* 10. Weekend & Festival Offers (Hidden when no verified campaigns exist) */}
+      {campaignOffers.length > 0 && (
+        <section className="section alt" id="seasonal-campaigns">
+          <div className="container">
+            <SectionHead
+              eyebrow="Special campaigns"
+              title="Weekend & Festival Offers"
+              subtitle="Verified seasonal and weekend delivery campaigns with confirmed dates."
+            />
+            <div className="dp-offer-grid">
+              {campaignOffers.map((offer) => (
+                <OfferCard
+                  key={offer.offerId}
+                  offer={offer}
+                  platform={deliveryPlatforms.find((p) => p.id === offer.platformId)}
+                  onSelectPlatform={setSelectedPlatformId}
+                  nowMs={nowMs}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 11. Explore Upcoming Offers */}
+      <section className="section alt" id="upcoming-offers">
+        <div className="container">
+          <SectionHead
+            eyebrow="Coming up"
+            title="Explore Upcoming Offers"
+            subtitle="Verified offers scheduled after today in Asia/Kolkata (IST)."
+          />
+          {upcomingOffers.length > 0 ? (
+            <div className="dp-offer-grid">
+              {upcomingOffers.map((offer) => (
+                <OfferCard
+                  key={offer.offerId}
+                  offer={offer}
+                  platform={deliveryPlatforms.find((p) => p.id === offer.platformId)}
+                  onSelectPlatform={setSelectedPlatformId}
+                  nowMs={nowMs}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="dp-honest-panel is-compact">
+              <div className="dp-honest-top">
+                <span className="dp-honest-icon" aria-hidden="true">
+                  <Sparkles size={19} />
+                </span>
+                <div>
+                  <h3>No verified upcoming campaigns scheduled yet</h3>
+                  <p>
+                    Check your official rider app for upcoming weekend boosts and
+                    festival incentives in Hyderabad, or revisit the offer calendar.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => scrollToId("offer-calendar")}
+                >
+                  Open Calendar <ArrowRight size={14} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 12. Rent an EV Bike CTA */}
+      <section className="section">
         <div className="container">
           <div className="contact-banner">
-            <div><div className="eyebrow">Ready to ride for work?</div><h2>Let's get you on the right bike.</h2><p>Start with a weekly plan and upgrade to monthly once you know your daily routine.</p></div>
-            <div className="row"><Link to="/bikes" className="btn btn-primary">Browse work-ready bikes <ArrowRight size={15} /></Link><Link to="/pricing" className="btn btn-ghost" style={{ color: "#fff", background: "rgba(255,255,255,.06)", borderColor: "rgba(255,255,255,.2)" }}>See all pricing</Link></div>
+            <div>
+              <div className="eyebrow">Ready to ride and earn?</div>
+              <h2>Rent an EV Bike Built for Hyderabad Shifts</h2>
+              <p>
+                Browse available electric scooters and cargo-ready bikes near your
+                preferred delivery corridor.
+              </p>
+            </div>
+            <div className="row">
+              <Link to="/bikes" className="btn btn-primary btn-lg">
+                Rent an EV Bike <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link
+                to="/pricing"
+                className="btn btn-ghost btn-lg dp-hero-ghost"
+              >
+                <Clock3 size={15} aria-hidden="true" /> View Plans
+              </Link>
+            </div>
           </div>
-          <div className="row" style={{ marginTop: 16, justifyContent: "center" }}><Zap size={13} style={{ color: "var(--yellow-dark)" }} /><span className="muted tiny">EV Rental Hub is an independent rental platform and is not officially affiliated with any delivery company named on this page.</span><CheckCircle2 size={13} style={{ color: "var(--green)" }} /><RouteIcon size={13} /></div>
+          <p className="dp-disclaimer">
+            EV Rental Hub is an independent EV rental service and is not officially
+            affiliated with any delivery platform listed on this page. Platform offers
+            are personalized inside each official rider application.
+          </p>
         </div>
       </section>
+
+      {/* Platform Details Modal */}
+      <PlatformModal
+        platform={selectedPlatform}
+        offers={nonExpiredOffers}
+        onClose={() => setSelectedPlatformId(null)}
+      />
     </div>
   );
 }

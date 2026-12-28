@@ -10,20 +10,26 @@ export interface NavGroup { label: string; items: NavItem[] }
 
 export const customerNav: NavGroup[] = [
   {
-    label: "Ride",
+    label: "Workspace",
     items: [
       { to: "/customer", label: "Overview", icon: LayoutDashboard },
+      { to: "/customer/notifications", label: "Notifications", icon: Bell },
+    ],
+  },
+  {
+    label: "Rental management",
+    items: [
       { to: "/customer/browse", label: "Browse bikes", icon: Bike },
       { to: "/customer/bookings", label: "My bookings", icon: CalendarCheck },
       { to: "/customer/active", label: "Active rental", icon: Gauge },
       { to: "/customer/history", label: "Booking history", icon: ClipboardList },
-      { to: "/customer/safety", label: "Safety & SOS", icon: ShieldCheck },
-      { to: "/customer/tracking", label: "Bike Service", icon: Wrench },
       { to: "/customer/hubs", label: "Battery hubs", icon: BatteryCharging },
+      { to: "/customer/tracking", label: "Bike Service", icon: Wrench },
+      { to: "/customer/safety", label: "Safety & SOS", icon: ShieldCheck },
     ],
   },
   {
-    label: "Travel & rewards",
+    label: "Payments & benefits",
     items: [
       { to: "/customer/payments", label: "Payments", icon: CreditCard },
       { to: "/customer/membership", label: "Membership", icon: Sparkles },
@@ -32,13 +38,11 @@ export const customerNav: NavGroup[] = [
     ],
   },
   {
-    label: "Account",
+    label: "Account & support",
     items: [
       { to: "/customer/kyc", label: "Documents & KYC", icon: FileCheck2 },
-      { to: "/customer/requests", label: "My requests", icon: ClipboardCheck },
-      { to: "/customer/complaints", label: "Complaints", icon: MessageSquare },
+      { to: "/customer/delivery-partners", label: "Delivery partners", icon: Truck },
       { to: "/customer/support", label: "Help & support", icon: Headphones },
-      { to: "/customer/notifications", label: "Notifications", icon: Bell },
       { to: "/customer/feedback", label: "Feedback", icon: Star },
       { to: "/customer/profile", label: "Profile & settings", icon: User },
     ],

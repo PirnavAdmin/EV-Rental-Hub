@@ -14,26 +14,36 @@ const SHELL = [
   "/images/bike-cargo.jpg",
   "/images/bike-ryder.jpg",
   "/images/battery-hub.jpg",
-  "/images/delivery-rider.jpg"
+  "/images/delivery-rider.jpg",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      Promise.all(
-        SHELL.map((asset) =>
-          cache.add(new Request(asset, { cache: "reload" })).catch(() => undefined)
-        )
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        Promise.all(
+          SHELL.map((asset) =>
+            cache
+              .add(new Request(asset, { cache: "reload" }))
+              .catch(() => undefined),
+          ),
+        ),
       )
-    ).then(() => self.skipWaiting())
+      .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
-    ).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -52,7 +62,11 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE).then((cache) => cache.put("/index.html", copy));
           return response;
         })
-        .catch(() => caches.match("/index.html").then((cached) => cached || caches.match("/")))
+        .catch(() =>
+          caches
+            .match("/index.html")
+            .then((cached) => cached || caches.match("/")),
+        ),
     );
     return;
   }
@@ -70,6 +84,6 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() => cached);
-    })
+    }),
   );
 });

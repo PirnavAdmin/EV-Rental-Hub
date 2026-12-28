@@ -1,107 +1,291 @@
-﻿import { useEffect, useRef, useState } from "react";
-import { useInView } from "motion/react";
-import { ArrowLeft, ArrowRight, Pause, Play, ShieldCheck } from "lucide-react";
+import { motion, useReducedMotion, type Variants } from "motion/react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  Clock,
+  CreditCard,
+  EyeOff,
+  FileCheck2,
+  FileText,
+  HardHat,
+  IdCard,
+  Info,
+  Lock,
+  MapPin,
+  PhoneCall,
+  ShieldCheck,
+  Smartphone,
+  UserCheck,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import "./RentalDocuments.css";
 
-const documents = [
+type RequirementLevel = "mandatory" | "conditional" | "optional";
+
+interface DocumentItem {
+  id: string;
+  title: string;
+  badge: string;
+  level: RequirementLevel;
+  description: string;
+  detail: string;
+  icon: LucideIcon;
+  detailIcon: LucideIcon;
+}
+
+const documents: DocumentItem[] = [
   {
-    kind: "licence", title: "Driving Licence", number: "DL •••• 2048",
-    text: "If your bike requires a licence, upload both sides. It must stay valid through your return date.",
+    id: "aadhaar",
+    title: "Aadhaar Card",
+    badge: "Mandatory",
+    level: "mandatory",
+    description:
+      "Government-issued identity proof used for KYC verification. Masked Aadhaar (both sides) or an accepted alternative such as Passport or Voter ID may be used.",
+    detail: "Last 4 digits only · JPG, PNG, PDF (max 5 MB)",
+    icon: IdCard,
+    detailIcon: ShieldCheck,
   },
   {
-    kind: "aadhaar", title: "Aadhaar Card", number: "XXXX XXXX 2048",
-    text: "If Masked Aadhaar is offered, upload both sides for identity and address checks. Enter only the last four digits.",
+    id: "driving-licence",
+    title: "Driving Licence",
+    badge: "If required",
+    level: "conditional",
+    description:
+      "Valid driving licence, where required for the selected EV bike category. Upload both front and back sides when applicable.",
+    detail: "Valid through return date · JPG, PNG, PDF",
+    icon: CreditCard,
+    detailIcon: Clock,
   },
   {
-    kind: "pan", title: "PAN Card", number: "XXXXX •••• X",
-    text: "Keep your PAN handy for additional identity checks if requested. Choose your main ID from the options in the booking form.",
+    id: "pan",
+    title: "PAN Card",
+    badge: "Optional",
+    level: "optional",
+    description:
+      "Additional identity verification, if requested during your booking application.",
+    detail: "Format: AAAAA9999A · Masked after review",
+    icon: FileText,
+    detailIcon: EyeOff,
   },
   {
-    kind: "photo", title: "Passport-Size Photograph",
-    text: "Upload a recent, clear photo of yourself facing the camera. Use a JPG, PNG or PDF file up to 5 MB.",
+    id: "photograph",
+    title: "Passport Size Photograph",
+    badge: "Mandatory",
+    level: "mandatory",
+    description:
+      "Recent, clear front-facing photograph used for profile verification during booking.",
+    detail: "JPG, PNG, or PDF · Max 5 MB",
+    icon: UserRound,
+    detailIcon: FileCheck2,
+  },
+  {
+    id: "address-proof",
+    title: "Address Proof",
+    badge: "Optional",
+    level: "optional",
+    description:
+      "Valid residential address proof, if required by the active verification policy for your booking.",
+    detail: "Matches entered address · JPG, PNG, PDF",
+    icon: MapPin,
+    detailIcon: FileCheck2,
+  },
+  {
+    id: "mobile",
+    title: "Mobile Number",
+    badge: "Mandatory",
+    level: "mandatory",
+    description:
+      "Active mobile number for OTP verification, booking updates, and handover confirmation.",
+    detail: "10-digit active Indian mobile number",
+    icon: Smartphone,
+    detailIcon: PhoneCall,
   },
 ];
 
-export default function RentalDocuments() {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [hover, setHover] = useState(false);
-  const [focus, setFocus] = useState(false);
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const slide = documents[index];
-  const section = useRef<HTMLElement>(null);
-  const visible = useInView(section);
-  const playing = visible && !paused && !hover && !focus;
-  const move = (by: number) => setIndex(i => (i + by + documents.length) % documents.length);
+const tips: { text: string; icon: LucideIcon }[] = [
+  { text: "Ensure all documents are valid and clearly readable.", icon: FileCheck2 },
+  { text: "Keep your original documents available for verification if required.", icon: IdCard },
+  { text: "Ensure your name matches your submitted documents.", icon: UserCheck },
+  { text: "Complete your KYC verification before bike pickup, where required.", icon: BadgeCheck },
+  { text: "Keep your registered mobile number active.", icon: PhoneCall },
+  { text: "Check your driving licence validity.", icon: Clock },
+  { text: "Wear a helmet and follow traffic regulations.", icon: HardHat },
+];
 
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setTimeout(() => move(1), 4000);
-    return () => window.clearTimeout(timer);
-  }, [playing, index]);
+const privacyHighlights: { label: string; icon: LucideIcon }[] = [
+  { label: "Protected private file storage", icon: Lock },
+  { label: "Masked PAN & licence display", icon: EyeOff },
+  { label: "Scheduled 30-day cleanup", icon: Clock },
+];
+
+const ease = [0.2, 0.75, 0.25, 1] as const;
+
+const headerVariants: Variants = {
+  hidden: { opacity: 0, y: 14 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease } },
+};
+
+const gridVariants: Variants = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.06 } },
+};
+
+const cardVariants: Variants = {
+  hidden: { opacity: 0, y: 18 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.42, ease } },
+};
+
+export default function RentalDocuments() {
+  const reduceMotion = useReducedMotion();
+  const initial = reduceMotion ? false : "hidden";
 
   return (
-    <section ref={section} className="section rental-docs" aria-labelledby="docs-heading" aria-roledescription="carousel">
+    <section
+      id="documents-required"
+      className="section rental-docs"
+      aria-labelledby="docs-heading"
+    >
       <div className="container">
-        <div className="docs-panel"
-          onPointerEnter={e => { if (e.pointerType === "mouse") setHover(true); }}
-          onPointerLeave={() => setHover(false)}
-          onFocus={e => setFocus(e.target.matches(":focus-visible"))}
-          onBlur={() => setFocus(false)}
-          onTouchStart={e => {
-            const touch = e.touches[0];
-            start.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
-          }}
-          onTouchEnd={e => {
-            if (!start.current) return;
-            const touch = e.changedTouches[0];
-            const dx = touch.clientX - start.current.x;
-            const dy = touch.clientY - start.current.y;
-            start.current = null;
-            if (Math.abs(dx) > Math.max(45, Math.abs(dy))) move(dx < 0 ? 1 : -1);
-          }}>
-          <header>
-            <div className="docs-label"><ShieldCheck size={16} /> Before you ride</div>
-            <h2 id="docs-heading">Documents Required <span>to Rent an EV Bike</span></h2>
-            <p>Get ready to ride with these essential documents.</p>
-          </header>
-          <div className="docs-copy" aria-live={playing ? "off" : "polite"} aria-atomic="true">
-            <div key={index}>
-              <h3><span>0{index + 1}</span>{slide.title}</h3>
-              <p>{slide.text}</p>
+        <motion.div
+          className="docs-header"
+          variants={headerVariants}
+          initial={initial}
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.25 }}
+        >
+          <div className="docs-header-copy">
+            <div className="docs-label">
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>Before You Ride</span>
+            </div>
+            <h2 id="docs-heading">Documents Required to Rent an EV Bike</h2>
+            <p className="docs-subtitle">
+              Get your documents ready and enjoy a smooth, secure, and hassle-free EV rental experience.
+            </p>
+          </div>
+
+          <ul className="docs-legend" aria-label="Document requirement legend">
+            <li className="docs-legend-item is-mandatory">
+              <span className="docs-legend-dot" aria-hidden="true" />
+              Mandatory
+            </li>
+            <li className="docs-legend-item is-conditional">
+              <span className="docs-legend-dot" aria-hidden="true" />
+              If required
+            </li>
+            <li className="docs-legend-item is-optional">
+              <span className="docs-legend-dot" aria-hidden="true" />
+              Optional
+            </li>
+          </ul>
+        </motion.div>
+
+        <motion.div
+          className="docs-grid"
+          variants={gridVariants}
+          initial={initial}
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.12 }}
+        >
+          {documents.map((doc) => {
+            const Icon = doc.icon;
+            const DetailIcon = doc.detailIcon;
+            return (
+              <motion.article
+                key={doc.id}
+                className={`doc-card doc-card--${doc.level}`}
+                variants={cardVariants}
+                tabIndex={0}
+              >
+                <div className="doc-card-top">
+                  <span className="doc-card-icon" aria-hidden="true">
+                    <Icon size={21} strokeWidth={2} />
+                  </span>
+                  <span className={`doc-badge doc-badge--${doc.level}`}>
+                    <span className="doc-badge-dot" aria-hidden="true" />
+                    {doc.badge}
+                  </span>
+                </div>
+
+                <div className="doc-card-body">
+                  <h3>{doc.title}</h3>
+                  <p>{doc.description}</p>
+                </div>
+
+                <div className="doc-card-meta">
+                  <DetailIcon size={13} aria-hidden="true" />
+                  <span>{doc.detail}</span>
+                </div>
+              </motion.article>
+            );
+          })}
+        </motion.div>
+
+        <motion.div
+          className="docs-tips"
+          variants={headerVariants}
+          initial={initial}
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.2 }}
+        >
+          <div className="docs-tips-head">
+            <div className="docs-tips-title-wrap">
+              <span className="docs-tips-icon" aria-hidden="true">
+                <Info size={18} strokeWidth={2.1} />
+              </span>
+              <div>
+                <h3>Before You Ride — Important Tips</h3>
+                <p>A quick checklist to make pickup and KYC review effortless.</p>
+              </div>
+            </div>
+            <Link to="/bikes" className="btn btn-primary btn-sm docs-cta">
+              Browse EV Bikes <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <ul className="docs-tips-grid">
+            {tips.map(({ text, icon: TipIcon }) => (
+              <li key={text} className="docs-tip-item">
+                <span className="docs-tip-icon" aria-hidden="true">
+                  <TipIcon size={15} strokeWidth={2} />
+                </span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+        </motion.div>
+
+        <motion.aside
+          className="docs-privacy"
+          aria-labelledby="docs-privacy-heading"
+          variants={headerVariants}
+          initial={initial}
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.25 }}
+        >
+          <div className="docs-privacy-main">
+            <span className="docs-privacy-icon" aria-hidden="true">
+              <ShieldCheck size={20} strokeWidth={2} />
+            </span>
+            <div className="docs-privacy-copy">
+              <h3 id="docs-privacy-heading">Your Privacy Matters</h3>
+              <p>
+                Your documents are used for authorized identity and rental verification purposes.
+              </p>
             </div>
           </div>
-          <div className="docs-stage">
-            <div key={slide.kind} className={`docs-print docs-${slide.kind}`} role="img"
-              aria-label={`Fictional ${slide.title} example for Aarav Rao`}>
-              {slide.number && <strong><ShieldCheck />{slide.title}</strong>}
-              <img src="/images/sample-avatar.jpg" alt="" loading="lazy" />
-              {slide.number && <div>
-                <small>Name</small><b>Aarav Rao</b>
-                <small>{index === 1 ? "Address" : "Date of birth"}</small>
-                <b>{index === 1 ? "Hyderabad, Telangana" : "14 June 1998"}</b>
-              </div>}
-              {slide.number && <code>{slide.number}</code>}
-              <em>Sample</em>
-            </div>
-          </div>
-          <div className="docs-actions">
-            <Link className="btn btn-primary" to="/bikes">Book Your Ride <ArrowRight size={16} /></Link>
-            <div className="docs-controls">
-              <button aria-label="Previous document" onClick={() => move(-1)}><ArrowLeft size={18} /></button>
-              {documents.map((doc, i) => (
-                <button key={doc.kind} className="docs-dot" aria-label={doc.title}
-                  aria-current={i === index ? "true" : undefined} onClick={() => setIndex(i)} />
-              ))}
-              <button aria-label="Next document" onClick={() => move(1)}><ArrowRight size={18} /></button>
-              <button aria-label={paused ? "Play slideshow" : "Pause slideshow"}
-                onClick={() => { setPaused(!paused); setFocus(false); }}>
-                {paused ? <Play size={15} /> : <Pause size={15} />}
-              </button>
-            </div>
-          </div>
-        </div>
+
+          <ul className="docs-privacy-pills" aria-label="Document handling safeguards">
+            {privacyHighlights.map(({ label, icon: PillIcon }) => (
+              <li key={label} className="docs-privacy-pill">
+                <PillIcon size={13} aria-hidden="true" />
+                <span>{label}</span>
+              </li>
+            ))}
+          </ul>
+        </motion.aside>
       </div>
     </section>
   );

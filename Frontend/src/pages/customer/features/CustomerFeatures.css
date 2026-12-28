@@ -1,0 +1,1518 @@
+/* Customer Workspace Enhancements & Print CSS */
+
+/* One-Click Copy Button */
+.cw-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  margin-left: 6px;
+  vertical-align: middle;
+  transition: all 0.16s ease;
+}
+
+.cw-copy-btn:hover {
+  border-color: var(--yellow-dark);
+  color: var(--text);
+  background: var(--yellow-soft);
+}
+
+.cw-copy-btn.is-copied {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+/* Active Rental Countdown */
+.cw-countdown {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f4f5;
+  display: grid;
+  gap: 8px;
+}
+
+.cw-countdown--soon,
+.cw-countdown--today {
+  border-color: rgba(250, 204, 21, 0.5);
+  background: rgba(250, 204, 21, 0.1);
+}
+
+.cw-countdown--overdue {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.cw-countdown-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cw-countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.22);
+  color: #fde047;
+  font-size: 10.5px;
+  font-weight: 750;
+}
+
+.cw-countdown--overdue .cw-countdown-pill {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+}
+
+.cw-countdown-tz {
+  font-size: 10.5px;
+  color: #a1a1aa;
+}
+
+.cw-countdown-main {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.cw-countdown-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11.5px;
+  color: #d4d4d8;
+}
+
+.cw-countdown-dates span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cw-countdown-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cw-countdown-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.cw-countdown-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--yellow), #22c55e);
+}
+
+.cw-countdown-bar small {
+  font-size: 10.5px;
+  color: #d4d4d8;
+  white-space: nowrap;
+}
+
+.cw-countdown-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cw-countdown-actions .btn-ghost {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+/* Pickup Hub Card */
+.cw-hub-card {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.cw-hub-eyebrow {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.cw-hub-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cw-hub-top strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.cw-hub-addr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.cw-hub-dist {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .cw-hub-dist {
+  color: #4ade80;
+}
+
+.cw-hub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cw-hub-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cw-hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cw-hub-map {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.cw-hub-fallback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+/* EV vs Petrol Savings Calculator */
+.cw-calc-card {
+  margin-top: 14px;
+}
+
+.cw-calc-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--yellow-soft);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  color: #713f12;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+
+[data-theme="dark"] .cw-calc-note {
+  color: #fde68a;
+}
+
+.cw-calc-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.cw-calc-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cw-calc-inputs .field {
+  margin-bottom: 0;
+}
+
+.cw-calc-inputs .field input {
+  min-height: 40px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.cw-calc-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cw-calc-stat {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 2px;
+}
+
+.cw-calc-stat small {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.cw-calc-stat strong {
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: var(--text);
+}
+
+.cw-calc-stat span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cw-calc-stat.is-saving {
+  background: var(--green-soft);
+  border-color: rgba(22, 163, 74, 0.3);
+}
+
+.cw-calc-stat.is-saving strong,
+.cw-calc-stat.is-saving span {
+  color: #15803d;
+}
+
+[data-theme="dark"] .cw-calc-stat.is-saving strong,
+[data-theme="dark"] .cw-calc-stat.is-saving span {
+  color: #4ade80;
+}
+
+.cw-calc-stat.is-higher {
+  background: var(--red-soft);
+}
+
+.cw-calc-empty {
+  padding: 28px 18px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  text-align: center;
+  color: var(--muted);
+}
+
+.cw-calc-empty h4 {
+  color: var(--text);
+  margin: 8px 0 4px;
+}
+
+.cw-calc-chart {
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+/* Notifications */
+.cw-notif-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cw-notif-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.cw-notif-tab span {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.cw-notif-tab.is-active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.cw-notif-tab.is-active span {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+[data-theme="dark"] .cw-notif-tab.is-active {
+  background: var(--yellow);
+  color: #111;
+  border-color: var(--yellow);
+}
+
+[data-theme="dark"] .cw-notif-tab.is-active span {
+  background: rgba(17, 17, 17, 0.16);
+  color: #111;
+}
+
+.cw-notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.cw-notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cw-notif-item.is-unread {
+  border-color: rgba(234, 179, 8, 0.45);
+  background: var(--surface-2);
+}
+
+.cw-notif-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cw-notif-icon.is-green {
+  background: var(--green-soft);
+  color: #15803d;
+}
+
+.cw-notif-icon.is-yellow {
+  background: var(--yellow-soft);
+  color: #a16207;
+}
+
+.cw-notif-icon.is-blue {
+  background: var(--blue-soft);
+  color: #1d4ed8;
+}
+
+.cw-notif-icon.is-red {
+  background: var(--red-soft);
+  color: #b91c1c;
+}
+
+.cw-notif-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.cw-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cw-notif-head strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.cw-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--yellow-dark);
+  flex-shrink: 0;
+}
+
+.cw-notif-copy p {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 3px 0 8px;
+}
+
+.cw-notif-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cw-notif-foot small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Favorite Heart Toggle on BikeCard */
+.cw-fav-btn {
+  position: absolute;
+  top: 44px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.62);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(6px);
+  z-index: 3;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.cw-fav-btn:hover {
+  transform: scale(1.08);
+}
+
+.cw-fav-btn.is-active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+/* Rent Again Modal */
+.cw-rebook-hero {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.cw-rebook-img {
+  width: 110px;
+  height: 78px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cw-plan-pick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.cw-plan-pill {
+  padding: 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+
+.cw-plan-pill.is-active {
+  border-color: var(--yellow-dark);
+  background: var(--yellow-soft);
+}
+
+.cw-plan-pill span {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.cw-plan-pill strong {
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+.cw-alt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.cw-alt-row small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Responsive */
+@media (max-width: 1080px) {
+  .cw-calc-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .cw-calc-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cw-calc-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .cw-plan-pick {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Dedicated Print Stylesheet for Booking Summary & Payment Receipt */
+.cw-print-sheet {
+  display: none;
+}
+
+@media print {
+  body.cw-printing > *:not(#cw-print-root) {
+    display: none !important;
+  }
+
+  body.cw-printing {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  #cw-print-root.cw-print-sheet {
+    display: block !important;
+    padding: 24px;
+    font-family: Inter, system-ui, sans-serif;
+    color: #111;
+    background: #fff;
+  }
+
+  .cw-print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #eab308;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+
+  .cw-print-brand {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .cw-print-sub {
+    font-size: 12px;
+    color: #475569;
+  }
+
+  .cw-print-ref {
+    text-align: right;
+    font-size: 12px;
+    display: grid;
+    gap: 2px;
+  }
+
+  .cw-print-table {
+    display: grid;
+    gap: 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 14px;
+  }
+
+  .cw-print-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 12.5px;
+    border-bottom: 1px dashed #e2e8f0;
+    padding-bottom: 6px;
+  }
+
+  .cw-print-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .cw-print-footer {
+    margin-top: 18px;
+    font-size: 11px;
+    color: #64748b;
+  }
+}
+
+/* -------- Phase 2 Enhancements -------- */
+
+/* Battery Range Estimator & Trip Checker */
+.cw-range-card {
+  margin-top: 12px;
+  padding: 15px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+}
+
+.cw-range-card.is-compact {
+  padding: 12px;
+}
+
+.cw-range-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cw-range-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.cw-bat-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 750;
+}
+
+.cw-bat-badge.is-good {
+  background: var(--green-soft);
+  color: #15803d;
+}
+
+.cw-bat-badge.is-moderate {
+  background: var(--blue-soft);
+  color: #1d4ed8;
+}
+
+.cw-bat-badge.is-plan,
+.cw-bat-badge.is-low {
+  background: var(--yellow-soft);
+  color: #854d0e;
+}
+
+.cw-bat-badge.is-critical {
+  background: var(--red-soft);
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .cw-bat-badge.is-good {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .cw-bat-badge.is-moderate {
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .cw-bat-badge.is-plan,
+[data-theme="dark"] .cw-bat-badge.is-low {
+  color: #fde047;
+}
+
+[data-theme="dark"] .cw-bat-badge.is-critical {
+  color: #fca5a5;
+}
+
+.cw-range-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cw-range-metrics > div {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.cw-range-metrics > div.is-highlight {
+  background: var(--yellow-soft);
+  border-color: rgba(234, 179, 8, 0.35);
+}
+
+.cw-range-metrics small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.cw-range-metrics b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--text);
+}
+
+.cw-range-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.cw-range-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green);
+}
+
+.cw-range--plan .cw-range-track i,
+.cw-range--low .cw-range-track i {
+  background: var(--yellow-dark);
+}
+
+.cw-range--critical .cw-range-track i {
+  background: var(--red);
+}
+
+.cw-range-guidance {
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.cw-range-footnote {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.cw-range-missing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 10px;
+}
+
+/* Trip Range Checker */
+.cw-trip-checker {
+  border-top: 1px dashed var(--border);
+  padding-top: 12px;
+  display: grid;
+  gap: 9px;
+}
+
+.cw-trip-checker h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.cw-trip-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cw-trip-inputs .field {
+  margin: 0;
+}
+
+.cw-trip-inputs .field input {
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+
+.cw-trip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cw-trip-result {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  display: grid;
+  gap: 6px;
+}
+
+.cw-trip-result.is-sufficient {
+  background: var(--green-soft);
+  border-color: rgba(22, 163, 74, 0.3);
+  color: #15803d;
+}
+
+.cw-trip-result.is-limited {
+  background: var(--yellow-soft);
+  border-color: rgba(234, 179, 8, 0.4);
+  color: #854d0e;
+}
+
+.cw-trip-result.is-insufficient {
+  background: var(--red-soft);
+  border-color: rgba(220, 38, 38, 0.3);
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .cw-trip-result.is-sufficient {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .cw-trip-result.is-limited {
+  color: #fde047;
+}
+
+[data-theme="dark"] .cw-trip-result.is-insufficient {
+  color: #fca5a5;
+}
+
+.cw-trip-msg {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+}
+
+.cw-trip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+  font-size: 11.5px;
+}
+
+/* Calendar .ics Export */
+.cw-cal-export {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 9px;
+}
+
+.cw-cal-export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cw-cal-export-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cw-cal-export-head select {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.cw-cal-export-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cw-cal-export-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Low Battery Nearest Hub Alert */
+.cw-lowbat-alert {
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  background: var(--yellow-soft);
+  color: #713f12;
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.cw-lowbat-alert.is-critical {
+  border-color: rgba(220, 38, 38, 0.55);
+  background: var(--red-soft);
+  color: #7f1d1d;
+}
+
+[data-theme="dark"] .cw-lowbat-alert {
+  color: #fef08a;
+}
+
+[data-theme="dark"] .cw-lowbat-alert.is-critical {
+  color: #fecaca;
+}
+
+.cw-lowbat-head {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+}
+
+.cw-lowbat-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(234, 179, 8, 0.25);
+  flex-shrink: 0;
+}
+
+.cw-lowbat-alert.is-critical .cw-lowbat-icon {
+  background: rgba(220, 38, 38, 0.25);
+}
+
+.cw-lowbat-head h3 {
+  font-size: 14.5px;
+  margin-bottom: 2px;
+}
+
+.cw-lowbat-head p {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.cw-lowbat-hub {
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+
+.cw-lowbat-hub strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.cw-lowbat-hub small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cw-lowbat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.cw-lowbat-manual {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.cw-lowbat-manual select {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Recently Viewed Bikes */
+.cw-recent-section {
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.cw-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.cw-recent-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+}
+
+.cw-recent-head small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cw-recent-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cw-recent-card {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cw-recent-media {
+  position: relative;
+  height: 110px;
+  overflow: hidden;
+}
+
+.cw-recent-body {
+  padding: 10px 11px;
+  display: grid;
+  gap: 4px;
+}
+
+.cw-recent-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cw-recent-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Share Button & Popover */
+.cw-share-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.cw-share-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 175px;
+  padding: 6px;
+  border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  z-index: 40;
+  display: grid;
+  gap: 2px;
+}
+
+.cw-share-menu button,
+.cw-share-menu a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cw-share-menu button:hover,
+.cw-share-menu a:hover {
+  background: var(--surface-2);
+}
+
+/* Monthly Spend Snapshot */
+.cw-spend-card {
+  margin-top: 14px;
+}
+
+.cw-spend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.cw-month-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cw-month-input input {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+
+.cw-spend-layout {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 16px;
+  align-items: center;
+}
+
+.cw-spend-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cw-spend-box {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 2px;
+}
+
+.cw-spend-box.is-accent {
+  background: var(--yellow-soft);
+  border-color: rgba(234, 179, 8, 0.4);
+}
+
+.cw-spend-box small {
+  font-size: 10px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.cw-spend-box strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--text);
+}
+
+.cw-spend-box span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cw-spend-chart {
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+/* Mobile Bottom Navigation (< 768px) */
+.cw-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .cw-bottom-nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 60;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.14);
+  }
+
+  .cw-bottom-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--muted);
+    min-height: 48px;
+  }
+
+  .cw-bottom-link.is-active {
+    color: var(--yellow-dark);
+    background: var(--yellow-soft);
+  }
+
+  [data-theme="dark"] .cw-bottom-link.is-active {
+    color: var(--yellow);
+  }
+
+  .page-content:has(~ .cw-bottom-nav),
+  .dash-main:has(~ .cw-bottom-nav) .page-content {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sos-fab {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* Quick Navigation Command Palette (Ctrl+K / Cmd+K) */
+.cw-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(9, 10, 14, 0.65);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: start center;
+  padding: 10vh 16px 24px;
+}
+
+.cw-cmd-panel {
+  width: min(560px, 100%);
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  display: grid;
+}
+
+.cw-cmd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cw-cmd-input-row input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+
+.cw-cmd-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  gap: 3px;
+}
+
+.cw-cmd-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cw-cmd-item.is-active {
+  background: var(--yellow-soft);
+}
+
+.cw-cmd-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cw-cmd-item div {
+  flex: 1;
+  min-width: 0;
+}
+
+.cw-cmd-item strong {
+  display: block;
+  font-size: 13px;
+}
+
+.cw-cmd-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cw-cmd-enter {
+  color: var(--muted);
+}
+
+.cw-cmd-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cw-cmd-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cw-cmd-hint {
+  margin-left: auto;
+  font-weight: 700;
+}
+
+/* Post-Rental Feedback Card */
+.cw-fb-card {
+  margin-bottom: 14px;
+  border-color: rgba(234, 179, 8, 0.45);
+}
+
+.cw-fb-bike {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cw-fb-thumb {
+  width: 72px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cw-fb-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--green-soft);
+  color: #15803d;
+  font-size: 12.5px;
+}
+
+[data-theme="dark"] .cw-fb-done {
+  color: #4ade80;
+}
+
+/* Phase 2 Responsive */
+@media (max-width: 1080px) {
+  .cw-recent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cw-spend-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .cw-recent-grid,
+  .cw-spend-metrics,
+  .cw-trip-inputs {
+    grid-template-columns: 1fr;
+  }
+
+  .cw-range-metrics {
+    grid-template-columns: 1fr;
+  }
+}

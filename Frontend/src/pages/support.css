@@ -4,6 +4,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
 .help-row,
 .help-kinds button {
   display: flex;
@@ -11,24 +12,364 @@
   align-items: center;
   flex-wrap: wrap;
 }
+
 .help-row .input-control {
   flex: 1;
   min-width: 120px;
   width: auto;
 }
+
+/* Status Pill & Operating Hours */
+.sup-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.sup-status-pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sup-status-pill.is-online {
+  background: var(--green-soft);
+  border-color: rgba(22, 163, 74, 0.3);
+  color: #15803d;
+}
+
+.sup-status-pill.is-away {
+  background: var(--yellow-soft);
+  border-color: rgba(234, 179, 8, 0.35);
+  color: #854d0e;
+}
+
+.sup-status-pill.is-offline {
+  background: var(--red-soft);
+  border-color: rgba(220, 38, 38, 0.3);
+  color: #b91c1c;
+}
+
+[data-theme="dark"] .sup-status-pill.is-online {
+  color: #4ade80;
+}
+
+[data-theme="dark"] .sup-status-pill.is-away {
+  color: #fde047;
+}
+
+[data-theme="dark"] .sup-status-pill.is-offline {
+  color: #fca5a5;
+}
+
+.sup-hours-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: -8px;
+}
+
+/* Emergency Callout */
+.sup-emergency {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 15px 18px;
+  border-radius: var(--radius);
+  background: var(--red-soft);
+  border: 1px solid rgba(220, 38, 38, 0.38);
+  color: #7f1d1d;
+}
+
+[data-theme="dark"] .sup-emergency {
+  color: #fecaca;
+}
+
+.sup-emergency-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 320px;
+}
+
+.sup-emergency-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: rgba(220, 38, 38, 0.16);
+  flex-shrink: 0;
+}
+
+.sup-emergency-copy h3 {
+  font-size: 14.5px;
+  margin-bottom: 2px;
+}
+
+.sup-emergency-copy p {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.sup-emergency-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Offline / API Fallback Panel */
+.sup-offline-panel {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--yellow-soft);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #713f12;
+  display: grid;
+  gap: 12px;
+}
+
+.sup-offline-panel.is-auth {
+  background: var(--blue-soft);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #1e3a8a;
+}
+
+[data-theme="dark"] .sup-offline-panel {
+  color: #fef08a;
+}
+
+[data-theme="dark"] .sup-offline-panel.is-auth {
+  color: #bfdbfe;
+}
+
+.sup-offline-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.sup-offline-head h3 {
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+
+.sup-offline-head p {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.sup-offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Direct Contact Cards */
+.sup-contact-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sup-contact-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.sup-contact-card h3 {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.sup-contact-card strong {
+  display: block;
+  font-size: 14px;
+  color: var(--text);
+  margin: 2px 0;
+}
+
+.sup-contact-card small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sup-contact-card .btn {
+  margin-top: auto;
+  width: 100%;
+}
+
+.sup-contact-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.sup-contact-icon.is-yellow {
+  background: var(--yellow-soft);
+  color: #a16207;
+}
+
+.sup-contact-icon.is-blue {
+  background: var(--blue-soft);
+  color: #1d4ed8;
+}
+
+.sup-contact-icon.is-green {
+  background: var(--green-soft);
+  color: #15803d;
+}
+
+[data-theme="dark"] .sup-contact-icon.is-yellow {
+  color: var(--yellow);
+}
+
+[data-theme="dark"] .sup-contact-icon.is-blue {
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .sup-contact-icon.is-green {
+  color: #4ade80;
+}
+
+/* Self-Service Quick Actions */
+.sup-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sup-quick-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.sup-quick-card:hover {
+  border-color: var(--yellow-dark);
+  transform: translateY(-2px);
+}
+
+.sup-quick-card > span {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--yellow-soft);
+  color: #a16207;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .sup-quick-card > span {
+  color: var(--yellow);
+}
+
+.sup-quick-card strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.sup-quick-card small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Guided Issue Templates */
+.sup-template-grid,
+.sup-faq-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sup-template-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.16s ease;
+}
+
+.sup-template-chip:hover {
+  border-color: var(--yellow-dark);
+}
+
+.sup-template-chip.is-active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+[data-theme="dark"] .sup-template-chip.is-active {
+  background: var(--yellow);
+  color: #111;
+  border-color: var(--yellow);
+}
+
+.sup-template-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--yellow-soft);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.sup-template-guide p {
+  font-size: 12.5px;
+  margin: 3px 0;
+}
+
+/* Action Kind Cards */
 .help-kinds,
 .help-columns {
   display: grid;
   gap: 14px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+
 .help-kinds button {
   font-weight: 650;
   text-align: left;
-  transition:
-    transform 0.18s,
-    border-color 0.18s;
+  transition: transform 0.18s, border-color 0.18s;
 }
+
 .help-kinds svg {
   background: var(--yellow);
   color: #18181b;
@@ -36,14 +377,123 @@
   width: 36px;
   height: 36px;
   border-radius: 12px;
+  flex-shrink: 0;
 }
+
 .help-kinds button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.help-columns {
-  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+
+/* Offline Saved Draft Card */
+.sup-draft-card {
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px dashed var(--yellow-dark);
+  display: grid;
+  gap: 10px;
 }
+
+.sup-draft-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sup-draft-head .link-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Booking Attachment & Photo Previews */
+.sup-booking-attach {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+
+.sup-attach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sup-attach-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sup-attach-preview {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sup-photo-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.sup-photo-thumb {
+  width: 82px;
+  display: grid;
+  gap: 3px;
+}
+
+.sup-photo-thumb img {
+  width: 82px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+
+.sup-photo-thumb small {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Conversations */
+.help-columns {
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+}
+
+.sup-conv-filters {
+  display: grid;
+  gap: 8px;
+}
+
+.sup-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sup-filter-row select {
+  flex: 1 1 110px;
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
 .help-hub section,
 .help-list,
 .help-log {
@@ -52,14 +502,17 @@
   gap: 12px;
   min-width: 0;
 }
+
 .help-list,
 .help-log {
   max-height: 390px;
   overflow: auto;
 }
+
 .help-log {
   min-height: 160px;
 }
+
 .help-list button,
 .help-me,
 .help-other {
@@ -72,53 +525,159 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
+
 .help-me,
 .help-other {
   max-width: 88%;
   align-self: flex-start;
   white-space: pre-wrap;
 }
+
 .help-list button[aria-pressed="true"],
 .help-me {
   background: var(--yellow-soft);
   border-color: var(--yellow);
 }
+
 .help-me {
   align-self: flex-end;
 }
+
+.sup-resolved-box {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* Nearby Hyderabad Hub Assistance */
+.sup-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sup-section-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sup-hub-search,
+.sup-faq-search {
+  width: min(260px, 100%) !important;
+  min-height: 38px !important;
+}
+
+.sup-hub-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.sup-hub-info strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.sup-hub-info p {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 3px 0 6px;
+}
+
+.sup-hub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sup-hub-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sup-hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* FAQ */
 .help-hub small {
   color: var(--muted);
 }
+
 .help-hub summary {
   cursor: pointer;
   font-weight: 600;
-  padding: 8px 0;
+  padding: 10px 0;
 }
+
 .help-hub details {
   border-top: 1px solid var(--border);
+  padding-bottom: 6px;
 }
+
+.sup-faq-answer {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.sup-faq-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .help-hub :focus-visible {
   outline: 2px solid var(--yellow);
   outline-offset: -2px;
 }
+
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .help-kinds button:enabled:hover {
     transform: translateY(-3px);
     border-color: var(--yellow);
   }
 }
+
 @media (max-width: 1100px) {
+  .sup-contact-grid,
+  .sup-quick-grid,
   .help-kinds {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
 @media (max-width: 740px) {
-  .help-columns {
+  .help-columns,
+  .sup-contact-grid,
+  .sup-quick-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .help-list {
-    max-height: 200px;
+    max-height: 220px;
   }
+
   .help-kinds button {
     padding: 12px;
     font-size: 13px;

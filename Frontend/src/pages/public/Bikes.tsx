@@ -1,7 +1,7 @@
 import { cardPhotos, cataloguePageSize } from "../../utils/cataloguePhotos";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BatteryCharging, Bike as BikeIcon, Filter, MapPin, Route, Search, SlidersHorizontal, X, Zap } from "lucide-react";
+import { BatteryCharging, Bike as BikeIcon, Filter, Heart, MapPin, Route, Search, SlidersHorizontal, X, Zap } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
 import { useRentalFleet, BikeCard, CompareBar, CompareModal } from "../../components/bikes";
 import { EmptyState, SearchInput } from "../../components/ui";
@@ -235,15 +235,25 @@ export default function Bikes() {
   );
 }
 
-export function ExploreBikesEmbedded() {
+export function ExploreBikesEmbedded({
+  favoriteIds,
+  onToggleFavorite,
+}: {
+  favoriteIds?: string[];
+  onToggleFavorite?: (id: string) => void;
+} = {}) {
   const { bikes, notice, refreshButton, search, setSearch, area, setArea, hubs, categories, allAreas,
-    list: matches, availableOnly, setAvailableOnly, hubFilter, sortFilter, priceFilter, batteryFilter, reset } = useBikeFilters();
+    list: matches, availableOnly, setAvailableOnly, hubFilter, sortFilter, priceFilter, reset } = useBikeFilters();
   const [category, setCategory] = useState("All");
+  const [savedOnly, setSavedOnly] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const { toast } = useApp();
 
-  const list = matches.filter(b => category === "All" || b.category === category);
+  const savedSet = useMemo(() => new Set(favoriteIds ?? []), [favoriteIds]);
+  const list = matches.filter(b =>
+    (category === "All" || b.category === category) &&
+    (!savedOnly || savedSet.has(b.id)));
   const [page, setPage] = useState(1);
   const resultIds = list.map(b => b.id).join(",");
   useEffect(() => setPage(1), [resultIds]);
@@ -272,11 +282,21 @@ export function ExploreBikesEmbedded() {
           </select>
           {hubFilter}{sortFilter}{refreshButton}
           <button className={`btn btn-sm ${availableOnly ? "btn-secondary" : "btn-ghost"}`} onClick={() => setAvailableOnly((v) => !v)}><Zap size={13} /> Available only</button>
+          {onToggleFavorite && (
+            <button
+              type="button"
+              className={`btn btn-sm ${savedOnly ? "btn-primary" : "btn-ghost"}`}
+              aria-pressed={savedOnly}
+              onClick={() => setSavedOnly((v) => !v)}
+            >
+              <Heart size={13} fill={savedOnly ? "currentColor" : "none"} /> Saved Bikes ({savedSet.size})
+            </button>
+          )}
         </div>
         <span className="muted tiny">{list.length} bikes · {hubs.length} hubs</span>
       </div>
-      <div className="grid-2">{priceFilter}{batteryFilter}</div>
-      {list.length ? <div className="dashboard-bike-grid">{cardPhotos(pageBikes).map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compareActive={compareIds.includes(b.id)} onCompare={toggleCompare} compact />)}</div> : <div className="empty-grid"><EmptyState title="No matching bikes" message="Adjust your search or category filter." icon={BikeIcon} action={<button className="btn btn-ghost btn-sm" onClick={() => { reset(); setCategory("All"); }}>Reset filters</button>} /></div>}
+      {priceFilter}
+      {list.length ? <div className="dashboard-bike-grid">{cardPhotos(pageBikes).map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compareActive={compareIds.includes(b.id)} onCompare={toggleCompare} favoriteActive={onToggleFavorite ? savedSet.has(b.id) : undefined} onToggleFavorite={onToggleFavorite} compact />)}</div> : <div className="empty-grid"><EmptyState title={savedOnly ? "No saved bikes yet" : "No matching bikes"} message={savedOnly ? "Tap the heart icon on any bike to save it here." : "Adjust your search or category filter."} icon={savedOnly ? Heart : BikeIcon} action={<button className="btn btn-ghost btn-sm" onClick={() => { reset(); setCategory("All"); setSavedOnly(false); }}>Reset filters</button>} /></div>}
       {pages > 1 && (
         <div className="pagination-row">
           {Array.from({ length: pages }, (_, i) => (

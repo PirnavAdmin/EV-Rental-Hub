@@ -13,8 +13,19 @@ import { formatDate, shortDate, useApp } from "../../context/AppContext";
 import { useCustomerDashboard } from "../../context/CustomerDashboard";
 import { paidForBooking } from "../../utils/dashboardDataMapper";
 import { StatCard, StatusBadge } from "../../components/ui";
-import { BikeImage, useBikeDetails } from "../../components/bikes";
+import { BikeImage, useBikeDetails, useRentalFleet } from "../../components/bikes";
 import { ChartCard, MonthlyBookingChart, RevenueChart } from "../../components/charts";
+import { CopyButton } from "./features/CopyButton";
+import { ActiveRentalCountdown } from "./features/ActiveRentalCountdown";
+import { PickupHubCard } from "./features/PickupHubCard";
+import { SavingsCalculator } from "./features/SavingsCalculator";
+import { BatteryRangeEstimator } from "./features/BatteryRangeEstimator";
+import { LowBatteryHubAlert } from "./features/LowBatteryHubAlert";
+import { MonthlySpendSnapshot } from "./features/MonthlySpendSnapshot";
+import { RecentlyViewedBikes } from "./features/RecentlyViewedBikes";
+import { useRecentlyViewed } from "./features/useRecentlyViewed";
+import { useFavoriteBikes } from "./features/useFavoriteBikes";
+import "./features/CustomerFeatures.css";
 
 const countHint = (value: number | null, singular: string, plural = singular + "s") =>
   value == null ? "Not provided by the API" : `${value} ${value === 1 ? singular : plural}`;
@@ -22,6 +33,9 @@ const countHint = (value: number | null, singular: string, plural = singular + "
 export default function CustomerOverview() {
   const { session } = useApp();
   const [showDrivers, setShowDrivers] = useState(false);
+  const { recentIds, clearRecent } = useRecentlyViewed(session?.role === "customer" ? session.userId : null);
+  const { favoriteIds, toggleFavorite } = useFavoriteBikes(session?.role === "customer" ? session.userId : null);
+  const { bikes: fleetBikes } = useRentalFleet();
   const navigate = useNavigate();
   const { dashboard, loading, refreshing, error, stale, updated, refresh } = useCustomerDashboard();
   const [term, setTerm] = useState<{plan:string; until?:string}>();
@@ -164,9 +178,15 @@ export default function CustomerOverview() {
       <div className="grid-main-side">
         <div>
           {active ? (
+            <>
+            <LowBatteryHubAlert
+              battery={activeBike?.battery}
+              ratedRange={activeBike?.range}
+              fallbackHubId={active.hubId}
+            />
             <div className="active-rental-card">
               <div className="between" style={{ position: "relative", zIndex: 1 }}>
-                <div className="eyebrow">Active rental · {active.id}</div>
+                <div className="eyebrow">Active rental · {active.id} <CopyButton value={active.id} label="Booking ID" /></div>
                 <StatusBadge status={active.status ?? "Active"} />
               </div>
               <div className="rental-main">
@@ -218,10 +238,19 @@ export default function CustomerOverview() {
                   )}
                 </div>
               </div>
+              <ActiveRentalCountdown
+                start={active.start}
+                end={active.end}
+                status={active.status}
+                detailsTo={"/customer/active?id=" + encodeURIComponent(active.id)}
+              />
               <div className="otp-banner" style={{ background: "rgba(255,255,255,.05)", borderColor: "rgba(250,204,21,.4)", marginTop: 12 }}>
                 <div>
                   <small style={{ color: "#a1a1aa" }}>{active.driverId ? "Assigned driver" : "Handover OTP"}</small>
-                  <b style={{ color: "#fff" }}>{active.driverId ? active.driverName ?? active.driverId : active.otp ?? "Not assigned"}</b>
+                  <b style={{ color: "#fff" }}>
+                    {active.driverId ? active.driverName ?? active.driverId : active.otp ?? "Not assigned"}
+                    {!active.driverId && active.otp && <CopyButton value={active.otp} label="OTP" />}
+                  </b>
                 </div>
                 <div className="row">
                   {active.driverId ? <AssignedDriverDetails id={active.driverId} /> :
@@ -229,6 +258,13 @@ export default function CustomerOverview() {
                   <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
                 </div>
               </div>
+              <PickupHubCard hubId={active.hubId} pickupDate={active.start ? formatDate(active.start) : null} compact />
+              <BatteryRangeEstimator
+                battery={activeBike?.battery}
+                ratedRange={activeBike?.range}
+                showTripChecker={false}
+                compact
+              />
               <p className="muted tiny" style={{ marginTop: 8 }}>
                 {activeDetails.loading && "Loading bike details..."}
                 {activeDetails.checking && "Checking bike availability... "}
@@ -239,13 +275,29 @@ export default function CustomerOverview() {
                   activeBike.range != null && activeBike.range + " km estimated range"].filter(Boolean).join(" | ")}
               </p>
             </div>
+            </>
           ) : (
+            <>
             <div className="card"><div className="empty-state">
               <span className="empty-icon"><BikeIcon size={25} /></span>
-              <h3>{available.bookings ? "No active rental right now" : "Active rentals unavailable"}</h3>
-              <p>{available.bookings ? "Pick a bike from the fleet and your ride details will appear here." : "The dashboard response did not include rental bookings."}</p>
-              <Link to="/customer/browse" className="btn btn-primary btn-sm">Browse available bikes <ArrowRight size={13} /></Link>
+              <h3>{available.bookings ? "Ready for Your Next Ride?" : "Active rentals unavailable"}</h3>
+              <p>{available.bookings ? "Explore available electric bikes and choose a rental plan that fits your needs." : "The dashboard response did not include rental bookings."}</p>
+              <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+                <Link to="/customer/browse" className="btn btn-primary btn-sm">Browse available bikes <ArrowRight size={13} /></Link>
+                <Link to="/customer/delivery-partners" className="btn btn-ghost btn-sm"><Truck size={13} /> Delivery Partners</Link>
+                <Link to="/customer/hubs" className="btn btn-ghost btn-sm"><BatteryCharging size={13} /> Battery Hubs</Link>
+              </div>
             </div></div>
+            <div style={{ marginTop: 14 }}>
+              <RecentlyViewedBikes
+                recentIds={recentIds}
+                bikes={fleetBikes}
+                favoriteIds={favoriteIds}
+                onToggleFavorite={toggleFavorite}
+                onClear={clearRecent}
+              />
+            </div>
+            </>
           )}
 
           <div className="card" style={{ marginTop: 14 }}>
@@ -259,7 +311,8 @@ export default function CustomerOverview() {
                   { icon: Wallet, title: "Make a payment", sub: paymentTotals.pendingAmount == null ? "Payment history" : money(paymentTotals.pendingAmount), to: "/customer/payments" },
                   { icon: BatteryCharging, title: "Battery swap", sub: "Find a nearby hub", to: "/customer/hubs" },
                   { icon: Sparkles, title: "Membership", sub: membership.plan ?? "No plan yet", to: "/customer/membership" },
-                  { icon: Headphones, title: "Prepare a request", sub: "Swap, extend, invoice", to: "/customer/requests" },
+                  { icon: Truck, title: "Delivery Partners", sub: "Apps, incentives & peak hours", to: "/customer/delivery-partners" },
+                  { icon: Headphones, title: "Help & Support", sub: "Swap, extend, invoice", to: "/customer/support" },
                   { icon: ShieldCheck, title: "KYC documents", sub: profile.kycStatus ?? "Status unavailable", to: "/customer/kyc" },
                 ].map((a) => (
                   <button className="quick-action" key={a.title} onClick={() => navigate(a.to)}><span><a.icon size={15} /></span><div><b>{a.title}</b><small>{a.sub}</small></div></button>
@@ -399,6 +452,10 @@ export default function CustomerOverview() {
             : <p className="muted small" style={{ padding: "12px 0" }}>{available.payments ? "No confirmed payments to chart yet." : "Payments were not included in the dashboard response."}</p>}
         </ChartCard>
       </div>
+
+      <MonthlySpendSnapshot />
+
+      <SavingsCalculator />
 
       <div className="grid-3" style={{ marginTop: 14 }}>
         {[

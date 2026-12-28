@@ -24,6 +24,7 @@ import {
   Clock3,
   Gauge,
   GitCompareArrows,
+  Heart,
   MapPin,
   Route,
   ShieldCheck,
@@ -180,6 +181,8 @@ export function BikeCard({
   fleet,
   compareActive,
   onCompare,
+  favoriteActive,
+  onToggleFavorite,
   onRent,
   compact = false,
 }: {
@@ -187,6 +190,8 @@ export function BikeCard({
   fleet: Bike[];
   compareActive?: boolean;
   onCompare?: (id: string) => void;
+  favoriteActive?: boolean;
+  onToggleFavorite?: (id: string) => void;
   onRent?: (bike: Bike) => void;
   compact?: boolean;
 }) {
@@ -222,6 +227,22 @@ export function BikeCard({
               </span>
             )}
           </div>
+          {onToggleFavorite && (
+            <button
+              type="button"
+              className={`cw-fav-btn ${favoriteActive ? "is-active" : ""}`}
+              aria-pressed={!!favoriteActive}
+              aria-label={favoriteActive ? `Remove ${bike.name} from saved bikes` : `Save ${bike.name}`}
+              title={favoriteActive ? "Remove from saved bikes" : "Save bike"}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleFavorite(bike.id);
+              }}
+            >
+              <Heart size={14} fill={favoriteActive ? "currentColor" : "none"} aria-hidden="true" />
+            </button>
+          )}
           <div className="bike-media-bottom">
             <span className="media-chip">
               <BatteryCharging size={13} /> {measure(bike.battery, "%")}

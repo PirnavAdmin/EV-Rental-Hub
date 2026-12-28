@@ -15,11 +15,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, getAuthToken } from "../../services/adminApi";
 import {
-  Eye, RefreshCw, X, AlertTriangle, ArrowRight, Bell, Check, CheckCircle2, CreditCard,
-  Download, FileCheck2, FileText, Headphones, LifeBuoy, LockKeyhole, Phone,
-  Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, UploadCloud, User, Wallet, Zap,
+  Eye, RefreshCw, X, AlertTriangle, ArrowRight, CheckCircle2, CreditCard,
+  Download, FileText, LifeBuoy, LockKeyhole, Phone,
+  Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, User, Wallet, Zap,
 } from "lucide-react";
 import { formatDate, useApp } from "../../context/AppContext";
+import { CopyButton } from "./features/CopyButton";
+import { PrintActionButtons } from "./features/PrintDocument";
+import { AdvancedCustomerNotifications } from "./features/CustomerNotifications";
+import { MonthlySpendSnapshot } from "./features/MonthlySpendSnapshot";
+import { PostRentalFeedbackCard } from "./features/PostRentalFeedbackCard";
+import "./features/CustomerFeatures.css";
 import { ConfirmModal, DataTable, SearchInput, DemoNotice, EmptyState, Field, Modal, PageHeader, StatusBadge, Tabs, Toggle } from "../../components/ui";
 
 function useCustomer() {
@@ -260,7 +266,7 @@ export function CustomerPayments() {
   return (
     <>
       <PageHeader eyebrow="Billing" title="Payments & invoices"
-        subtitle={updated ? "Last updated " + updated.toLocaleString("en-IN") : "Your payment history and booking charges"}
+        subtitle={updated ? "Live account data · Last updated " + updated.toLocaleString("en-IN") : "Your payment history and booking charges"}
         actions={<>
           <button className="btn btn-primary btn-sm" disabled={loading || !payable.size} onClick={() => billing.setCheckout("")}>
             <CreditCard size={14} /> Pay now
@@ -365,6 +371,38 @@ export function CustomerPayments() {
           {summaryRow && complete && confirmed && <button className="btn btn-ghost" onClick={() => downloadSummary([summaryRow])}>
             <Download size={14}/> Download summary
           </button>}
+          {receipt && (
+            <PrintActionButtons
+              label="Receipt"
+              doc={{
+                title: "Payment Receipt",
+                subtitle: "Personal payment summary (not an official tax invoice)",
+                referenceId: receipt.id,
+                status: receipt.status ?? "Unavailable",
+                rows: [
+                  { label: "Customer", value: receipt.customer ?? owner ?? "Unavailable" },
+                  { label: "Payment ID", value: receipt.id },
+                  { label: "Booking ID", value: receipt.bookingId || bookingId || "Unavailable" },
+                  { label: "Payment Type", value: receipt.type ?? "Unavailable" },
+                  { label: "Payment Amount", value: receipt.amount == null ? "Unavailable" : money(receipt.amount) },
+                  { label: "Payment Status", value: receipt.status ?? "Unavailable" },
+                  { label: "Payment Method", value: receipt.method ?? "Unavailable" },
+                  { label: "Payment Date", value: receipt.date ? formatDate(receipt.date) : "Unavailable" },
+                  ...(booking
+                    ? [
+                        { label: "Bike", value: booking.bikeName ?? booking.bikeId ?? "Unavailable" },
+                        { label: "Rental Plan", value: booking.plan ?? "Unavailable" },
+                        { label: "Rental Start", value: booking.start ? formatDate(booking.start) : "Unavailable" },
+                        { label: "Rental End", value: booking.end ? formatDate(booking.end) : "Unavailable" },
+                        { label: "Pickup Hub", value: booking.hubId ?? "Unavailable" },
+                      ]
+                    : []),
+                ],
+                disclaimer:
+                  "This is a personal payment summary generated from your account records. It is not an official tax invoice. OTPs, tokens, and sensitive credentials are omitted.",
+              }}
+            />
+          )}
           {receipt && canReport &&
             <button className="btn btn-danger" disabled={updatingPaymentId !== null} onClick={() => setReportId(receipt.id)}>
               <RefreshCw size={14} className={updatingPaymentId ? "spin" : ""}/>
@@ -382,8 +420,8 @@ export function CustomerPayments() {
           <section className="card card-pad">
             <h3>Payment overview</h3>
             <div className="detail-list">
-              <div><span>Payment ID</span><b>{receipt.id}</b></div>
-              <div><span>Booking ID</span>{bookingId ? <Link className="link-btn" to="/customer/bookings" state={{ detailsId: bookingId }}>{bookingId} - View booking details</Link> : <b>Unavailable</b>}</div>
+              <div><span>Payment ID</span><b>{receipt.id}<CopyButton value={receipt.id} label="Payment ID" /></b></div>
+              <div><span>Booking ID</span>{bookingId ? <><span><Link className="link-btn" to="/customer/bookings" state={{ detailsId: bookingId }}>{bookingId} - View booking details</Link><CopyButton value={bookingId} label="Booking ID" /></span></> : <b>Unavailable</b>}</div>
               <div><span>Customer</span><b>{receipt.customer ?? owner ?? "Unavailable"}</b></div>
               <div><span>Payment type</span><b>{receipt.type ?? "Unavailable"}</b></div>
               <div><span>Payment amount</span><b>{receipt.amount == null ? "Unavailable" : money(receipt.amount)}</b></div>
@@ -460,88 +498,27 @@ export function CustomerRewards() {
   return <Loyalty page="rewards" />;
 }
 
-export function CustomerKyc() {
-  const { session, submitKyc } = useApp();
-  const customer = useCustomer();
-  const [docType, setDocType] = useState("Driving licence");
-  const [fileName, setFileName] = useState("");
-  const statusTone = customer.kycStatus === "Verified" ? "green" : customer.kycStatus === "Rejected" ? "red" : "";
-  return (
-    <>
-      <PageHeader eyebrow="Verification" title="Documents & KYC" subtitle="A licence and government ID are required before riding. Uploads are stored as demonstration file names only." actions={<span className="chip"><ShieldCheck size={12} /> KYC {customer.kycStatus.toLowerCase()}</span>} />
-      <div className={`kyc-banner ${statusTone}`}>
-        <span>{customer.kycStatus === "Verified" ? <CheckCircle2 size={19} /> : customer.kycStatus === "Rejected" ? <AlertTriangle size={19} /> : <AlertTriangle size={19} />}</span>
-        <div style={{ flex: 1 }}><h4>{customer.kycStatus === "Verified" ? "Your identity is verified" : customer.kycStatus === "Rejected" ? "Your documents need attention" : "Verification is pending"}</h4><p>{customer.kycStatus === "Verified" ? "You can book any bike in the demo fleet. Documents are marked verified by an admin." : "An admin reviews submissions in the demo KYC queue. Upload a clear demo licence to continue."}</p></div>
-        <StatusBadge status={customer.kycStatus} />
-      </div>
-      <div className="grid-main-side">
-        <div>
-          <div className="card"><div className="card-head"><div><h3>Upload a demonstration document</h3><p>Do not upload real Aadhaar, PAN or personal identity documents</p></div><FileCheck2 size={17} className="muted" /></div><div className="card-body">
-            <label className="field"><span className="field-label">Document type</span><select value={docType} onChange={(e) => setDocType(e.target.value)}><option>Driving licence</option><option>Government ID</option><option>Address proof</option><option>Delivery partner ID (optional)</option></select></label>
-            <label className="upload-zone">
-              <input type="file" accept="image/*,.pdf" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFileName(f.name); }} />
-              <UploadCloud size={23} /><strong>{fileName || "Choose a demo file or drop it here"}</strong><small>PNG, JPG or PDF · max 5 MB · never sent to a server</small>
-            </label>
-            <div className="row"><button className="btn btn-primary" disabled={!fileName} onClick={() => { submitKyc(docType, fileName); setFileName(""); }}><UploadCloud size={15} /> Submit for review</button><button className="btn btn-ghost" onClick={() => { submitKyc(docType, "demo-licence-front.pdf"); }}>Use demo sample</button></div>
-            <div className="demo-notice" style={{ marginTop: 12 }}><ShieldCheck size={14} /><span>Prototype privacy: only the selected file's name is stored locally. Files are never uploaded, read or transmitted.</span></div>
-          </div></div>
-          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Submitted documents</h3><p>{customer.documents.length} document(s) in your demo profile</p></div><span className="chip">{customer.kycStatus}</span></div><div className="card-body"><div className="doc-grid">
-            {customer.documents.map((d) => <div className="doc-card" key={d.type + d.name}><span className="doc-icon"><FileText size={15} /></span><div><strong>{d.type}</strong><small>{d.name}</small><StatusBadge status={d.status} /></div></div>)}
-            {!customer.documents.length && <EmptyState title="No documents yet" message="Upload a demo licence to start the verification workflow." icon={UploadCloud} />}
-          </div></div></div>
-        </div>
-        <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>Profile verification</h3><p>{session?.name}</p></div><User size={15} className="muted" /></div><div className="card-body"><div className="detail-list"><div><span>Customer ID</span><b>{customer.id}</b></div><div><span>Phone</span><b>{customer.phone}</b></div><div><span>Email</span><b>{customer.email}</b></div><div><span>KYC status</span><StatusBadge status={customer.kycStatus} /></div><div><span>Submitted</span><b>{customer.documents.length} docs</b></div><div><span>Verified on</span><b>{customer.kycStatus === "Verified" ? formatDate(customer.joined) : "—"}</b></div></div></div></div>
-          <div className="card"><div className="card-head"><div><h3>Why we verify</h3><p>Safer rides for everyone</p></div><ShieldCheck size={16} style={{ color: "var(--green)" }} /></div><div className="card-body">{["Ensure every rider holds a valid licence", "Enable insurance and deposit protection", "Unlock delivery and cargo rental plans", "Keep the shared fleet secure"].map((x) => <div className="metric-row" key={x}><span><Check size={13} style={{ color: "var(--green)" }} /> {x}</span></div>)}</div></div>
-          <div className="info-strip"><Headphones size={15} /><span>Verification questions? Raise a support request and our demo operations team will review it.</span></div>
-        </aside>
-      </div>
-    </>
-  );
-}
-
-export function CustomerRequests() {
-  return <SupportHub initial="ticket" />;
-}
-
-export function CustomerComplaints() {
-  return <SupportHub initial="complaint" />;
-}
-
 export function CustomerSupport() {
   return <SupportHub />;
 }
 
 export function CustomerNotifications() {
-  const { pending, pendingAmount, classified } = useCustomerPayments();
-  return (
-    <>
-      <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Review updates from your account." />
-      {classified && pending.length > 0 && <Link className="info-strip" to="/customer/payments"><Wallet size={15} />{pending.length} pending payment(s) · {money(pendingAmount)}</Link>}
-      <div className="grid-side-main">
-        <div className="card card-pad"><Link to="/customer" className="link-btn">View account updates</Link></div>
-        <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>Preferences</h3><p>Demo reminder channels</p></div><Bell size={15} className="muted" /></div><div className="card-body">{[{ label: "Rental reminders", checked: true }, { label: "Payment alerts", checked: true }, { label: "Offers & rewards", checked: true }, { label: "SMS notifications", checked: false }].map((p) => <div className="pref-row" key={p.label}><div><strong>{p.label}</strong><small>Simulated preference</small></div><PrefToggle initial={p.checked} /></div>)}</div></div>
-          <div className="info-strip"><ShieldCheck size={15} /><span>No real push notifications or SMS messages are sent in this prototype.</span></div>
-        </aside>
-      </div>
-    </>
-  );
-}
-
-function PrefToggle({ initial }: { initial: boolean }) {
-  const [value, setValue] = useState(initial);
-  return <Toggle checked={value} onChange={setValue} />;
+  return <AdvancedCustomerNotifications />;
 }
 
 export function CustomerFeedback() {
   const { bikes, notice } = useRentalFleet();
+  const { bookings } = useCustomerPayments();
   const { toast } = useApp();
   const customer = useCustomer();
   const [rating, setRating] = useState(0);
   const [bikeId, setBikeId] = useState("");
   const [comments, setComments] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const latestCompleted = (bookings ?? []).find((b) => b.status === "Completed");
+  const completedBike = latestCompleted
+    ? bikes.find((b) => b.id === latestCompleted.bikeId)
+    : undefined;
   const feedbacks = [
     { name: "Rohan Mehta", bike: "Astrid Glide", rating: 5, text: "Battery still had 38% after a full day of meetings. Doorstep handover was effortless." },
     { name: "Rohan Mehta", bike: "AMO Jaunty", rating: 4, text: "Lovely light bike for Madhapur traffic. Would prefer a slightly softer seat." },
@@ -559,7 +536,14 @@ export function CustomerFeedback() {
   };
   return (
     <>
-      <PageHeader eyebrow="Your voice" title="Feedback" subtitle="Rate your rentals and help us improve the fleet. Copy your feedback to share with support." />
+      <PageHeader eyebrow="Your voice" title="Feedback" subtitle="Rate your completed rentals and share notes with support. Online feedback submission API is not enabled yet." />
+      {latestCompleted && (
+        <PostRentalFeedbackCard
+          booking={latestCompleted}
+          bikeName={completedBike?.name ?? latestCompleted.bikeName}
+          bikeImage={completedBike?.image ?? latestCompleted.bikeImage}
+        />
+      )}
       <div className="grid-main-side">
         <div className="card"><div className="card-head"><div><h3>Rate your latest ride</h3><p>{customer.name}'s feedback demo</p></div><Star size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body">
           {submitted ? <div className="booking-success"><span className="success-badge"><CheckCircle2 size={28} /></span><h3>Feedback copied</h3><p>Send your copied feedback to support for review.</p><button className="btn btn-ghost btn-sm" onClick={() => setSubmitted(false)}>Rate another ride</button></div> : (
@@ -600,8 +584,9 @@ function ProfileSettings() {
   const [prefs, setPrefs] = useState({ ride: true, offers: true, whatsapp: false });
   return (
     <>
-      <PageHeader eyebrow="Account" title="Profile & settings" subtitle="Manage your rider details, preferences, theme and demo data. Changes persist in your browser." actions={<button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Profile export simulated", "A demo profile summary has been prepared.")}><Download size={13} /> Export data</button>} />
-      <div className="grid-side-main">
+      <PageHeader eyebrow="Account" title="Profile & settings" subtitle="Manage your rider details, theme, and local browser preferences. Some profile settings are stored locally (demo data)." actions={<button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Profile export simulated", "A demo profile summary has been prepared.")}><Download size={13} /> Export data</button>} />
+      <MonthlySpendSnapshot showPaymentsLink={false} />
+      <div className="grid-side-main" style={{ marginTop: 14 }}>
         <div>
           <div className="card"><div className="card-head"><div><h3>Personal information</h3><p>This data is stored locally for the demo</p></div><User size={16} className="muted" /></div><div className="card-body">
             <div className="profile-block"><span className="avatar lg">{customer.name.split(" ").map((n) => n[0]).join("")}</span><div style={{ flex: 1 }}><h3>{customer.name}</h3><p>{customer.id} · Rider since {formatDate(customer.joined)}</p><div className="row"><StatusBadge status={customer.kycStatus} /><span className="mini-tag">{customer.membership} member</span><span className="mini-tag">{customer.trips} rides</span></div></div></div>

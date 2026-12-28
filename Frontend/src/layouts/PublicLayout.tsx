@@ -13,7 +13,6 @@ const links = [
   { to: "/bikes", label: "Explore bikes" },
   { to: "/pricing", label: "Pricing" },
   { to: "/hubs", label: "Battery hubs" },
-  { to: "/delivery-partners", label: "Delivery partners" },
 ];
 
 export function OfflineBar() {
@@ -112,7 +111,6 @@ export default function PublicLayout() {
             <Link to="/bikes">Explore fleet</Link>
             <Link to="/pricing">Rental plans</Link>
             <Link to="/hubs">Charging hubs</Link>
-            <Link to="/delivery-partners">Delivery partners</Link>
             <Link to="/register">Create account</Link>
           </div>
           <div className="footer-col">
