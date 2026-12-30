@@ -483,25 +483,71 @@ export function CompareModal({
   open,
   onClose,
   onRemove,
+  allBikes,
+  onAdd,
 }: {
   bikes: Bike[];
   open: boolean;
   onClose: () => void;
   onRemove: (id: string) => void;
+  allBikes?: Bike[];
+  onAdd?: (id: string) => void;
 }) {
   const navigate = useNavigate();
+
+  const bestMin = (pick: (b: Bike) => number | null) => {
+    if (bikes.length < 2) return null;
+    const nums = bikes.map(pick).filter((v): v is number => v != null && Number.isFinite(v));
+    if (nums.length < 2) return null;
+    const min = Math.min(...nums);
+    return nums.every((n) => n === min) ? null : min;
+  };
+  const bestMax = (pick: (b: Bike) => number | null) => {
+    if (bikes.length < 2) return null;
+    const nums = bikes.map(pick).filter((v): v is number => v != null && Number.isFinite(v));
+    if (nums.length < 2) return null;
+    const max = Math.max(...nums);
+    return nums.every((n) => n === max) ? null : max;
+  };
+
+  const minDaily = bestMin((b) => b.daily);
+  const minWeekly = bestMin((b) => b.weekly);
+  const minMonthly = bestMin((b) => b.monthly);
+  const minDeposit = bestMin((b) => b.deposit);
+  const maxBattery = bestMax((b) => b.battery);
+  const maxRange = bestMax((b) => b.range);
+  const maxSpeed = bestMax((b) => b.topSpeed);
+  const maxRating = bestMax((b) => b.rating);
+
+  const cell = (content: React.ReactNode, isBest: boolean, tag?: string) => (
+    <span className={isBest ? "cw-cmp-best" : undefined}>
+      {content}
+      {isBest && tag && <small className="cw-cmp-tag">{tag}</small>}
+    </span>
+  );
+
   const specs = [
-    { label: "Price / day", render: (b: Bike) => money(b.daily) },
-    { label: "Weekly", render: (b: Bike) => money(b.weekly) },
-    { label: "Battery", render: (b: Bike) => measure(b.battery, "%") },
-    { label: "Range", render: (b: Bike) => measure(b.range, " km") },
-    { label: "Top speed", render: (b: Bike) => measure(b.topSpeed, " km/h") },
-    { label: "Charging", render: (b: Bike) => b.chargingTime },
-    { label: "Load", render: (b: Bike) => b.load },
-    { label: "Hub", render: (b: Bike) => b.area },
+    { label: "Brand & model", render: (b: Bike) => [b.brand, b.model].filter(Boolean).join(" ") || "Unavailable" },
+    { label: "Price / day", render: (b: Bike) => cell(money(b.daily), minDaily != null && b.daily === minDaily, "Lowest") },
+    { label: "Weekly", render: (b: Bike) => cell(money(b.weekly), minWeekly != null && b.weekly === minWeekly, "Lowest") },
+    { label: "Monthly", render: (b: Bike) => cell(money(b.monthly), minMonthly != null && b.monthly === minMonthly, "Lowest") },
+    { label: "Deposit", render: (b: Bike) => cell(money(b.deposit), minDeposit != null && b.deposit === minDeposit, "Lowest") },
+    { label: "Battery", render: (b: Bike) => cell(measure(b.battery, "%"), maxBattery != null && b.battery === maxBattery, "Highest") },
+    { label: "Est. range", render: (b: Bike) => cell(measure(b.range, " km"), maxRange != null && b.range === maxRange, "Longest") },
+    { label: "Top speed", render: (b: Bike) => cell(measure(b.topSpeed, " km/h"), maxSpeed != null && b.topSpeed === maxSpeed, "Fastest") },
+    { label: "Charging", render: (b: Bike) => b.chargingTime || "Unavailable" },
+    { label: "Load", render: (b: Bike) => b.load || "Unavailable" },
+    { label: "Rating", render: (b: Bike) => cell(b.rating != null ? `${b.rating} / 5` : "Unavailable", maxRating != null && b.rating === maxRating, "Top") },
+    { label: "Pickup hub", render: (b: Bike) => [b.hubId, b.area].filter(Boolean).join(" · ") || "Unavailable" },
+    { label: "Key features", render: (b: Bike) => b.features?.length ? b.features.slice(0, 3).join(", ") : "Unavailable" },
     { label: "Status", render: (b: Bike) => <StatusBadge status={b.status} /> },
-    { label: "Deposit", render: (b: Bike) => money(b.deposit) },
   ];
+
+  const remainingOptions =
+    onAdd && allBikes && bikes.length < 3
+      ? allBikes.filter((b) => !bikes.some((c) => c.id === b.id))
+      : [];
+
   return (
     <Modal
       open={open}
@@ -511,6 +557,26 @@ export function CompareModal({
       size="xl"
       icon={GitCompareArrows}
     >
+      {remainingOptions.length > 0 && (
+        <div className="cw-cmp-add-row">
+          <label htmlFor="cw-cmp-add-select">Add or replace a bike ({bikes.length}/3):</label>
+          <select
+            id="cw-cmp-add-select"
+            className="input-control"
+            value=""
+            onChange={(e) => {
+              if (e.target.value && onAdd) onAdd(e.target.value);
+            }}
+          >
+            <option value="">Choose a bike to add…</option>
+            {remainingOptions.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} · {money(b.daily)}/day ({b.status})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {bikes.length === 0 ? (
         <p className="modal-message">
           Add up to three bikes using the Compare button on any card.
@@ -527,8 +593,9 @@ export function CompareModal({
                       <BikeImage src={b.image} alt={b.name} />
                       <strong>{b.name}</strong>
                       <button
+                        type="button"
                         onClick={() => onRemove(b.id)}
-                        aria-label={`Remove ${b.name}`}
+                        aria-label={`Remove ${b.name} from comparison`}
                       >
                         <X size={14} /> Remove
                       </button>
@@ -550,23 +617,22 @@ export function CompareModal({
             <tfoot>
               <tr>
                 <th />
-                <td colSpan={bikes.length}>
-                  <div className="compare-actions">
-                    {bikes.map((b) => (
-                      <button
-                        key={b.id}
-                        className="btn btn-primary btn-sm"
-                        disabled={!canRentBike(b)}
-                        onClick={() => {
-                          onClose();
-                          navigate(`/bikes/${encodeURIComponent(b.id)}`);
-                        }}
-                      >
-                        Book {b.name}
-                      </button>
-                    ))}
-                  </div>
-                </td>
+                {bikes.map((b) => (
+                  <td key={b.id}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm btn-block"
+                      disabled={!canRentBike(b)}
+                      title={canRentBike(b) ? `Book ${b.name}` : "Currently unavailable"}
+                      onClick={() => {
+                        onClose();
+                        navigate(`/bikes/${encodeURIComponent(b.id)}`);
+                      }}
+                    >
+                      {canRentBike(b) ? `Book ${b.name}` : "Unavailable"}
+                    </button>
+                  </td>
+                ))}
               </tr>
             </tfoot>
           </table>

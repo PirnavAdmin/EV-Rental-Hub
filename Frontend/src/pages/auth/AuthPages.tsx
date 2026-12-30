@@ -1,12 +1,12 @@
 import { customerLanding } from "../../services/rentalRules";
-import { getBackendHealth, registerUser } from "../../services/adminApi";
+import { apiFetch, customerConnection, getBackendHealth, registerUser } from "../../services/adminApi";
 import { PasswordInput, ConfirmPasswordInput, ResetAccessButton, useDemoVerification } from "./AuthControls";
 import { registerCustomer } from "../../services/customerApi";
 import { registerDeliveryPerson } from "../../services/deliveryApi";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Bike, Loader2, Mail, MapPin, Phone,
+  ArrowLeft, ArrowRight, Bike, Gift, Loader2, Mail, MapPin, Phone,
   ShieldCheck, Truck, User, UserPlus, Users, Zap,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
@@ -278,7 +278,11 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
 }) {
   const { loginWithBackend, toast } = useApp();
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
+  const urlRef = new URLSearchParams(search).get("ref")?.trim().toUpperCase() || "";
+  const [referralCode, setReferralCode] = useState(urlRef);
+  const [refInfo, setRefInfo] = useState<{ valid: boolean; message: string } | null>(null);
+  const [checkingRef, setCheckingRef] = useState(false);
   const [completed, setCompleted] = useState(false);
   const emailVerification = useDemoVerification("email");
   const [error, setError] = useState("");
@@ -289,6 +293,42 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
     pending.current?.abort();
     pending.current = null;
   }, []);
+
+  useEffect(() => {
+    if (!register || common || !referralCode.trim()) {
+      setRefInfo(null);
+      return;
+    }
+    const code = referralCode.trim().toUpperCase();
+    if (code.length < 4) return;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => {
+      setCheckingRef(true);
+      apiFetch<{ valid: boolean; message: string }>(
+        "/customer/referrals/validate",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ code }),
+          signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
+        },
+        customerConnection,
+      )
+        .then((res) => {
+          if (!ctrl.signal.aborted) {
+            setRefInfo({ valid: !!res?.valid, message: res?.message || "" });
+            setCheckingRef(false);
+          }
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) setCheckingRef(false);
+        });
+    }, 350);
+    return () => {
+      ctrl.abort();
+      window.clearTimeout(timer);
+    };
+  }, [register, common, referralCode]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -346,7 +386,13 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
         setCompleted(true);
         toast("success", "Registration completed successfully.");
       } else if (register) {
-        await registerCustomer({ name, email, phone, password, area }, controller.signal);
+        if (referralCode.trim() && refInfo && !refInfo.valid) {
+          throw new Error(refInfo.message || "Enter a valid referral code or clear the field.");
+        }
+        await registerCustomer(
+          { name, email, phone, password, area, referralCode: referralCode.trim() || undefined },
+          controller.signal,
+        );
         controller.signal.throwIfAborted();
         form.reset();
         toast("success", "Account created successfully. Please sign in.");
@@ -415,6 +461,28 @@ function CustomerAuthForm({ register = false, common = false, onBusy }: {
         </label>
         {register ? <ConfirmPasswordInput error={issues.confirmPassword}/> : <div className="auth-row"><ResetAccessButton customer/></div>}
         </>}
+        {register && !common && (
+          <label className="field">
+            <span className="field-label">Referral code (optional)</span>
+            <div className="input-icon">
+              <Gift size={15} />
+              <input
+                name="referralCode"
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                maxLength={16}
+                placeholder="Friend's code (auto-filled from invite link)"
+                autoCapitalize="characters"
+              />
+            </div>
+            {checkingRef && <span className="field-hint">Checking referral code…</span>}
+            {!checkingRef && refInfo && (
+              <span className={refInfo.valid ? "field-hint" : "form-error"} role="status">
+                {refInfo.message}
+              </span>
+            )}
+          </label>
+        )}
         {register && <label className="consent-row"><input name="terms" aria-invalid={!!issues.terms} aria-describedby={issues.terms ? "terms-error" : undefined} type="checkbox" required /><span>I agree to the rental terms.</span></label>}
         {issues.terms && <span id="terms-error" role="alert" className="form-error">{issues.terms}</span>}
         {error && <div role="alert" className="form-error boxed" style={{ overflowWrap: "anywhere", marginBottom: 10 }}>{error}</div>}

@@ -32,6 +32,7 @@ internal static class CustomerMappingExtensions
 }
 
 public class CustomerAuthService(
+    AppDbContext db,
     ICustomerAccountRepository customerRepo,
     ICustomerBookingRepository bookingRepo,
     JwtService jwtService) : ICustomerAuthService
@@ -66,6 +67,39 @@ public class CustomerAuthService(
         };
 
         await customerRepo.AddAsync(customer);
+
+        // Optional referral code association during registration
+        if (!string.IsNullOrWhiteSpace(request.ReferralCode))
+        {
+            var code = request.ReferralCode.Trim().ToUpperInvariant();
+            var settings = await ReferralRules.GetSettingsAsync(db);
+            if (!ReferralRules.IsCampaignActive(settings, DateTime.UtcNow))
+                throw new ArgumentException("The referral campaign is currently inactive.");
+
+            var sponsor = await db.LoyaltyAccounts.FirstOrDefaultAsync(x => x.Code == code);
+            if (sponsor is null)
+                throw new ArgumentException("Invalid referral code. Please check and try again.");
+            if (sponsor.Id == customer.Id || sponsor.Sponsor == customer.Id)
+                throw new ArgumentException("Self-referral and circular referrals are not permitted.");
+
+            var sponsorCustomer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == sponsor.Id);
+            if (sponsorCustomer is null || sponsorCustomer.Status != "Active")
+                throw new ArgumentException("This referral code is no longer active.");
+
+            var myWallet = new EVRentalHub.Api.Data.LoyaltyAccount
+            {
+                Id = customer.Id,
+                Sponsor = sponsor.Id,
+                Linked = DateTime.UtcNow,
+            };
+            db.LoyaltyAccounts.Add(myWallet);
+            await ReferralRules.TryNotifyAsync(
+                db,
+                $"NJ-{customer.Id}-{sponsor.Id}",
+                "Your friend has joined!",
+                "Someone registered using your referral code. Their first eligible completed ride will unlock your reward.");
+            await db.SaveChangesAsync();
+        }
 
         await bookingRepo.AddNoticeAsync(new Notice
         {
@@ -303,6 +337,18 @@ public class CustomerBookingService(
         {
             payment.Status = "Refunded";
             await paymentRepo.UpdateAsync(payment);
+        }
+
+        // Reconcile referral ledger so cancelled/refunded qualifying rides reverse rewards
+        var customerWallet = await db.LoyaltyAccounts.AsNoTracking().FirstOrDefaultAsync(w => w.Id == customer.Id);
+        if (customerWallet?.Sponsor is not null)
+        {
+            var sponsorWallet = await db.LoyaltyAccounts.FirstOrDefaultAsync(w => w.Id == customerWallet.Sponsor);
+            if (sponsorWallet is not null)
+            {
+                var refSettings = await ReferralRules.GetSettingsAsync(db);
+                await ReferralRules.SyncLedgerForCustomerAsync(db, sponsorWallet, refSettings, ReferralRules.GetCurrentWeekIst());
+            }
         }
 
         return booking.ToBookingDto();

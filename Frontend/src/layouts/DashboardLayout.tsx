@@ -15,6 +15,7 @@ import { Logo, Modal, ThemeToggle } from "../components/ui";
 import { findNavLabel, navForRole, roleMeta } from "./nav";
 import { MobileBottomNavigation } from "../pages/customer/features/MobileBottomNavigation";
 import { CustomerCommandPalette } from "../pages/customer/features/CustomerCommandPalette";
+import { CustomerNotifBadge } from "../pages/customer/features/CustomerNotifBadge";
 import "../pages/customer/features/CustomerFeatures.css";
 
 export function ProtectedRoute({ role, children }: { role: Role; children: React.ReactNode }) {
@@ -180,7 +181,11 @@ export default function DashboardLayout({ role }: { role: Role }) {
                   <NavLink title={item.label} aria-label={item.label} key={item.to} to={item.to} end={item.to === rolePath[role]} className={({ isActive }) => `side-link ${isActive ? "active" : ""}`}>
                     <item.icon size={15} />
                     <span>{item.label}</span>
-                    {badge && <span className={`side-badge ${badge.alert ? "alert" : ""}`}>{badge.n}</span>}
+                    {role === "customer" && item.to === "/customer/notifications" ? (
+                      <CustomerNotifBadge variant="sidebar" />
+                    ) : (
+                      badge && <span className={`side-badge ${badge.alert ? "alert" : ""}`}>{badge.n}</span>
+                    )}
                   </NavLink>
                 );
               })}
@@ -245,8 +250,11 @@ export default function DashboardLayout({ role }: { role: Role }) {
                 {unread > 0 && <span key={unread} className="notification-count" aria-label={unread + " unread"}>{unread}</span>}
               </button>
               {notifOpen && <NotificationDropdown close={() => setNotifOpen(false)} />}
-            </div> : <Link className="icon-btn" aria-label={role === "delivery" ? "Assigned tasks" : "Open notifications"}
-              to={role === "delivery" ? "/delivery/tasks" : "/customer/notifications"}><Bell size={17} /></Link>}
+            </div> : <Link className="icon-btn topbar-bell" aria-label={role === "delivery" ? "Assigned tasks" : "Open notifications"}
+              to={role === "delivery" ? "/delivery/tasks" : "/customer/notifications"}>
+              <Bell size={17} />
+              {role === "customer" && <CustomerNotifBadge variant="topbar" />}
+            </Link>}
             <div className="profile-wrap" ref={profileRef}>
               <button className="profile-trigger" onClick={() => setProfileOpen((v) => !v)} aria-label="Open profile menu" aria-expanded={profileOpen}>
                 <span className="avatar">{displayName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}</span>

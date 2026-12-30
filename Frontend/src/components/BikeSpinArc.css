@@ -1,0 +1,479 @@
+/* ==========================================================================
+   EV Rental Hub — Spin Blur Bike Arc Showcase
+   Strictly scoped under `.bsa-section` (zero global CSS leakage).
+   ========================================================================== */
+
+.bsa-section {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: clamp(32px, 4.5vw, 52px) 0 clamp(40px, 5vw, 60px);
+  background:
+    radial-gradient(ellipse 75% 58% at 50% 92%, rgba(250, 204, 21, 0.14), rgba(250, 204, 21, 0.03) 52%, transparent 76%),
+    radial-gradient(ellipse 55% 40% at 50% 10%, rgba(255, 255, 255, 0.04), transparent 70%),
+    linear-gradient(180deg, #070709 0%, #0b0b0f 55%, #070709 100%);
+  color: #f4f4f5;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  isolation: isolate;
+}
+
+.bsa-inner {
+  width: min(1320px, 100%);
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 32px);
+  position: relative;
+  z-index: 2;
+}
+
+/* Active Bike Info Panel */
+.bsa-info-shell {
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin: 0 auto 8px;
+  position: relative;
+  z-index: 5;
+}
+
+.bsa-info-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 640px;
+  width: 100%;
+}
+
+.bsa-meta-top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bsa-counter {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #facc15;
+  font-variant-numeric: tabular-nums;
+}
+
+.bsa-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e4e4e7;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.bsa-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+
+.bsa-status.is-available {
+  background: rgba(22, 163, 74, 0.18);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.bsa-status.is-available i {
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.85);
+}
+
+.bsa-status.is-preview {
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.3);
+}
+
+.bsa-bike-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 2.8vw, 2.05rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: #ffffff;
+  line-height: 1.12;
+}
+
+.bsa-cta-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.bsa-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f4f4f5;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.bsa-btn-outline:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.42);
+  transform: translateY(-1px);
+}
+
+.bsa-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid #eab308;
+  background: #facc15;
+  color: #111111;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 10px 26px -10px rgba(250, 204, 21, 0.65);
+  transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.bsa-btn-primary:hover {
+  background: #fde047;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px -10px rgba(250, 204, 21, 0.85);
+}
+
+/* Fixed Center Indicator Needle */
+.bsa-needle-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 4px auto -2px;
+  position: relative;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.bsa-needle-tri {
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 10px solid #facc15;
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.9));
+}
+
+.bsa-needle-line {
+  width: 2px;
+  height: 18px;
+  background: linear-gradient(180deg, #facc15, rgba(250, 204, 21, 0));
+}
+
+/* Arc Viewport Stage */
+.bsa-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  outline: none;
+  margin: 0 auto;
+  /* Edge fade mask */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 87%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 13%, #000 87%, transparent 100%);
+}
+
+.bsa-stage:active {
+  cursor: grabbing;
+}
+
+.bsa-stage:focus-visible {
+  box-shadow: inset 0 0 0 2px #facc15;
+  border-radius: 16px;
+}
+
+/* Rotating Wheel Layer (blur controlled via MotionValue CSS var --bsa-blur) */
+.bsa-wheel-blur {
+  position: absolute;
+  inset: 0;
+  filter: blur(var(--bsa-blur, 0px));
+  will-change: filter;
+}
+
+.bsa-wheel {
+  position: absolute;
+  left: 50%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* Bike Card on the Arc */
+.bsa-card-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform-origin: center center;
+  outline: none;
+  transition: opacity 220ms ease;
+}
+
+.bsa-card-btn:focus-visible .bsa-card {
+  outline: 3px solid #facc15;
+  outline-offset: 4px;
+}
+
+.bsa-card {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.85);
+  position: relative;
+  transition: border-color 240ms ease, box-shadow 260ms ease, filter 240ms ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.bsa-card-btn.is-active .bsa-card {
+  border-color: rgba(250, 204, 21, 0.9);
+  box-shadow:
+    0 28px 56px -18px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(250, 204, 21, 0.45),
+    0 0 38px -6px rgba(250, 204, 21, 0.48);
+}
+
+.bsa-card-btn:not(.is-active) .bsa-card {
+  filter: brightness(0.68) saturate(0.86);
+}
+
+.bsa-card-btn:not(.is-active):hover .bsa-card {
+  filter: brightness(0.86) saturate(1);
+  border-color: rgba(250, 204, 21, 0.42);
+}
+
+.bsa-card-media {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: #1b1b20;
+  overflow: hidden;
+}
+
+.bsa-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.bsa-card-foot {
+  padding: 9px 12px 10px;
+  background: linear-gradient(180deg, rgba(17, 17, 21, 0.96), #0d0d11);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bsa-card-foot strong {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bsa-card-foot span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #facc15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bsa-card-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(9, 9, 12, 0.78);
+  color: #e4e4e7;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+}
+
+.bsa-card-badge.is-available {
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+/* Bottom Arc Rim Glow */
+.bsa-horizon-glow {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+  width: min(820px, 92%);
+  height: 36px;
+  background: radial-gradient(ellipse, rgba(250, 204, 21, 0.34), transparent 72%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Navigation Controls Bar */
+.bsa-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+  position: relative;
+  z-index: 6;
+}
+
+.bsa-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 170ms ease, border-color 170ms ease, color 170ms ease, transform 170ms ease;
+}
+
+.bsa-icon-btn:hover {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.65);
+  color: #fde047;
+  transform: translateY(-1px);
+}
+
+.bsa-icon-btn:focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+
+.bsa-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.bsa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+  transition: width 220ms ease, background-color 220ms ease;
+}
+
+.bsa-dot.is-active {
+  width: 24px;
+  background: #facc15;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+}
+
+.bsa-hint {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 11.5px;
+  color: #71717a;
+  letter-spacing: 0.03em;
+}
+
+.bsa-hint-mobile {
+  display: none;
+}
+
+/* Loading & Empty States */
+.bsa-state {
+  text-align: center;
+  padding: 48px 18px;
+  color: #a1a1aa;
+}
+
+@media (max-width: 720px) {
+  .bsa-stage {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  }
+  .bsa-hint-desktop {
+    display: none;
+  }
+  .bsa-hint-mobile {
+    display: inline;
+  }
+  .bsa-info-shell {
+    min-height: 128px;
+  }
+  .bsa-cta-row {
+    width: 100%;
+  }
+  .bsa-btn-outline,
+  .bsa-btn-primary {
+    flex: 1 1 140px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bsa-wheel-blur {
+    filter: none !important;
+  }
+  .bsa-card,
+  .bsa-card-btn,
+  .bsa-icon-btn,
+  .bsa-dot {
+    transition: none !important;
+  }
+}

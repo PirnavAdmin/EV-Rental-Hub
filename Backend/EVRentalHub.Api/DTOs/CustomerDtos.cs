@@ -8,7 +8,8 @@ public record CustomerRegisterRequest(
     [Required, EmailAddress, MaxLength(150)] string Email,
     [Required, RegularExpression(@"^(\+91)?[6-9]\d{9}$", ErrorMessage = "Enter a valid 10-digit Indian mobile number.")] string Phone,
     [Required, MinLength(6), MaxLength(100)] string Password,
-    [MaxLength(80)] string? Area);
+    [MaxLength(80)] string? Area,
+    [MaxLength(16)] string? ReferralCode = null);
 
 public record CustomerLoginRequest(
     [Required, EmailAddress] string Email,

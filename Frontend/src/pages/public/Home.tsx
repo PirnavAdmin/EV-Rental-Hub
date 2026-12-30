@@ -1,21 +1,30 @@
 import { RevealSection } from "../../components/motion";
 import RentalDocuments from "./RentalDocuments";
-import { cardPhotos } from "../../utils/cataloguePhotos";
+import { BikeSpinArc } from "../../components/BikeSpinArc";
+import { CinematicHero } from "../../components/CinematicHero";
 import { money } from "../../context/CustomerPaymentsContext";
 import { canRentBike } from "../../services/customerApi";
-import { useInView } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, BatteryCharging, Bike, CalendarDays, Check, Clock3, Headphones,
-  MapPin, Minus, Navigation, Plus, ShieldCheck, Sparkles, Star, Tag, Truck, Users, Wallet, Zap,
+  ArrowRight, ArrowUpRight, BatteryCharging, Bike, Check, Clock3, Headphones,
+  MapPin, Minus, Navigation, Plus, ShieldCheck, Star, Tag, Truck, Users, Wallet, Zap,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
-import { measure, useRentalFleet, BikeCard } from "../../components/bikes";
+import { useRentalFleet } from "../../components/bikes";
 import MapView from "../../components/MapView";
 import { DemoNotice, SectionHead } from "../../components/ui";
 
-const partnerNames = ["amazon", "Flipkart", "zomato", "swiggy", "blinkit", "zepto", "rapido", "Uber Moto"];
+const partnerLogos = [
+  { name: "amazon", src: "/images/delivery/logos/amazon-delivery.png" },
+  { name: "Flipkart", src: "/images/delivery/logos/flipkart.png" },
+  { name: "zomato", src: "/images/delivery/logos/zomato.png" },
+  { name: "swiggy", src: "/images/delivery/logos/swiggy.png" },
+  { name: "blinkit", src: "/images/delivery/logos/blinkit.png" },
+  { name: "zepto", src: "/images/delivery/logos/zepto.png" },
+  { name: "rapido", src: "/images/delivery/logos/rapido-parcel.png" },
+  { name: "Uber Moto", src: "" },
+];
 
 const features = [
   { icon: BatteryCharging, title: "Swap, don't wait", text: "Seven battery hubs across Hyderabad with fresh packs in under three minutes." },
@@ -52,22 +61,16 @@ const testimonials = [
 export default function Home() {
   const { db, toast, canInstall, installApp } = useApp();
   const navigate = useNavigate();
-  const hero = useRef<HTMLElement>(null);
-  const heroVisible = useInView(hero);
   const [area, setArea] = useState("All areas");
   const [date, setDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); });
   const [duration, setDuration] = useState("1 day");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [leadType, setLeadType] = useState("Personal");
 
-  const { bikes, notice } = useRentalFleet();
-  const featured = useMemo(() => bikes.filter(canRentBike).slice(0, 6), [bikes]);
+  const { bikes, loading, error, notice } = useRentalFleet();
   const mapMarkers = useMemo(() => db.hubs.slice(0, 5).map((h) => ({ id: h.id, lat: h.lat, lng: h.lng, title: h.name, subtitle: `${h.area} · ${h.swapAvailable} batteries ready`, type: "hub" as const, href: "/hubs" })), [db.hubs]);
   const available = bikes.filter(canRentBike);
   const availableCount = available.length;
-  const rated = bikes.filter(b => b.rating != null && b.reviews);
-  const reviews = rated.reduce((sum, b) => sum + b.reviews!, 0);
-  const rating = reviews ? (rated.reduce((sum, b) => sum + b.rating! * b.reviews!, 0) / reviews).toFixed(1) : null;
   const featuredBike = available.sort((a, b) => a.daily! - b.daily!)[0];
 
   const search = (e: React.FormEvent) => {
@@ -87,79 +90,44 @@ export default function Home() {
 
   return (
     <div>
-      <section ref={hero} className="hero" data-visible={heroVisible}>
-        <div className="hero-glow" />
-        <div className="container hero-grid">
-          <div className="hero-copy">
-            <span className="hero-eyebrow"><i /> Hyderabad's electric mobility network</span>
-            <h1>Ride smart.<br /><span>Rent electric.</span> Deliver more.</h1>
-            <p>Premium electric bikes on flexible daily, weekly and monthly plans. Battery swaps at participating hubs, doorstep handover and fleet support built for delivery partners.</p>
-            <div className="hero-buttons">
-              <Link to="/bikes" className="btn btn-primary btn-lg">Book a bike <ArrowRight size={17} /></Link>
-              <Link to="/bikes" className="btn btn-ghost btn-lg">Explore the fleet <Bike size={17} /></Link>
-            </div>
-            <div className="hero-stats">
-              <div><b>{notice ? "..." : bikes.length}</b><small>Electric bikes</small></div>
-              <div><b>{notice ? "..." : new Set(bikes.map(b => b.hubId).filter(Boolean)).size}</b><small>Pickup hubs</small></div>
-              {rating && <div><b>{rating}<Star size={12} fill="currentColor" style={{ color: "#facc15" }} /></b><small>Rider rating</small></div>}
-              <div><b>{notice ? "..." : availableCount}</b><small>Available</small></div>
-            </div>
-          </div>
-          <div className="hero-visual">
-            <div className="hero-img-wrap">
-              <img src="/images/scooter-red.jpg" alt="Red electric scooter" />
-              <span className="hero-img-badge"><i /> {featuredBike?.name ?? "Electric bikes"}</span>
-            </div>
-            <div className="float-card fa">
-              <span className="float-icon green"><BatteryCharging size={17} /></span>
-              <div><small>Battery and range</small><b>{featuredBike ? [measure(featuredBike.battery, "%"), measure(featuredBike.range, " km")].join(" | ") : "Unavailable"}</b></div>
-            </div>
-            <div className="float-card fb">
-              <span className="float-icon"><Zap size={17} /></span>
-              <div><small>Daily rentals from</small><b>{money(featuredBike?.daily)} / day</b></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="container hero-search-wrap">
-        <form className="search-panel" onSubmit={search}>
-          <div className="search-field">
-            <label><MapPin size={11} /> Pickup area</label>
-            <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Pickup area">
-              <option>All areas</option>
-              {[...new Set(bikes.map(b => b.area).filter(Boolean))].map((a) => <option key={a}>{a}</option>)}
-            </select>
-          </div>
-          <div className="search-field">
-            <label><CalendarDays size={11} /> Start date</label>
-            <input type="date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} aria-label="Rental start date" />
-          </div>
-          <div className="search-field">
-            <label><Clock3 size={11} /> Rental duration</label>
-            <select value={duration} onChange={(e) => setDuration(e.target.value)} aria-label="Rental duration">
-              <option>1 day</option><option>3 days</option><option>1 week</option><option>2 weeks</option><option>1 month</option>
-            </select>
-          </div>
-          <button className="btn btn-primary" type="submit"><Sparkles size={16} /> Find my ride</button>
-        </form>
-        <p className="search-note">No credit card needed to browse · KYC & payment are simulated in this prototype</p>
-      </div>
+      <CinematicHero
+        bikes={bikes}
+        area={area}
+        setArea={setArea}
+        date={date}
+        setDate={setDate}
+        duration={duration}
+        setDuration={setDuration}
+        onSearch={search}
+      />
 
       <div className="brand-strip">
-        <div className="container brand-strip-inner">
-          <div><p>Built for delivery partners working with</p><small>Supported use cases — not official partnerships</small></div>
-          <div className="brand-marks">{partnerNames.map((p) => <span key={p}>{p}</span>)}</div>
+        <div className="container brand-strip-inner ch-brand-inner">
+          <div className="ch-brand-copy"><p>Built for delivery partners working with</p><small>Supported use cases — not official partnerships</small></div>
+          <div className="ch-marquee" aria-label="Supported delivery platforms">
+            <div className="ch-marquee-track">
+              {partnerLogos.map((p) => (
+                <span key={`a-${p.name}`} className="ch-brand-item" title={p.name}>
+                  <span className="ch-logo-tile" aria-hidden="true">
+                    {p.src ? <img src={p.src} alt="" loading="lazy" decoding="async" /> : <Bike size={15} />}
+                  </span>
+                  <span className="ch-brand-name">{p.name}</span>
+                </span>
+              ))}
+              {partnerLogos.map((p) => (
+                <span key={`b-${p.name}`} className="ch-brand-item" aria-hidden="true">
+                  <span className="ch-logo-tile">
+                    {p.src ? <img src={p.src} alt="" loading="lazy" decoding="async" /> : <Bike size={15} />}
+                  </span>
+                  <span className="ch-brand-name">{p.name}</span>
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
-      <RevealSection className="section">
-        <div className="container">
-          <SectionHead eyebrow="The fleet" title="Electric bikes for every kind of day" subtitle="Choose a nimble commuter, a premium cruiser or a cargo-ready workhorse. Every bike is inspected and charged before handover." action={<Link to="/bikes" className="section-link">View all {bikes.length} bikes <ArrowRight size={15} /></Link>} />
-          {notice}
-          <div className="bike-grid">{cardPhotos(featured, "/images/scooter-red.jpg").map((bike, i) => <div key={bike.id} className="reveal" style={{ animationDelay: `${i * 60}ms` }}><BikeCard fleet={bikes} bike={bike} compact /></div>)}</div>
-        </div>
-      </RevealSection>
+      <BikeSpinArc bikes={bikes} loading={loading} error={error} />
 
       <RevealSection className="section alt">
         <div className="container">

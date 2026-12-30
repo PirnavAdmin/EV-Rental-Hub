@@ -274,6 +274,17 @@ export function CustomerPayments() {
           <button className="btn btn-ghost btn-sm" disabled={loading} onClick={refresh}>
           <RefreshCcw size={14} className={loading ? "spin" : ""} /> {error ? "Retry" : "Refresh payments"}
           </button></>} />
+      <div className="cw-pay-banner" role="img" aria-label="EV Rental Hub secure payments and billing overview">
+        <img src="/images/customer-payments-banner.jpg" alt="" loading="lazy" />
+        <div className="cw-pay-banner-scrim" aria-hidden="true" />
+        <div className="cw-pay-banner-copy">
+          <span className="cw-pay-eyebrow">
+            <ShieldCheck size={12} aria-hidden="true" /> Transparent Billing
+          </span>
+          <h3>Track Rentals, Payments &amp; Receipts in One Place</h3>
+          <p>View verified payment records, monthly spending summaries, and printable personal receipts.</p>
+        </div>
+      </div>
       {error && <div className="form-error boxed" role="alert">{error} <Link to="/login" state={{ role: "customer" }}>Sign in</Link></div>}
       {ledger && !complete && <div className="info-strip" role="alert">Some records could not be verified. Only verified bookings are shown. Totals, filtering and export are unavailable.</div>}
       <div className="stat-grid" aria-busy={loading}>
@@ -604,7 +615,7 @@ function ProfileSettings() {
           </div></div>
           <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Rider preferences</h3><p>Notification and display settings</p></div><Sparkles size={16} className="muted" /></div><div className="card-body">
             <div className="pref-row"><div><strong>Dark theme</strong><small>Switch the dashboard appearance</small></div><button className="btn btn-ghost btn-sm" onClick={toggleTheme}>{theme === "dark" ? "Use light theme" : "Use dark theme"}</button></div>
-            {[{ key: "ride" as const, label: "Ride reminders", desc: "Return dates and battery alerts" }, { key: "offers" as const, label: "Offers & rewards", desc: "Membership and coupon updates" }, { key: "whatsapp" as const, label: "WhatsApp updates", desc: "Simulated channel preference" }].map((p) => <div className="pref-row" key={p.key}><div><strong>{p.label}</strong><small>{p.desc}</small></div><Toggle checked={prefs[p.key]} onChange={(v) => setPrefs({ ...prefs, [p.key]: v })} /></div>)}
+            {[{ key: "ride" as const, label: "Ride reminders", desc: "Return dates and battery alerts" }, { key: "offers" as const, label: "Offers & rewards", desc: "Membership and coupon updates" }, { key: "whatsapp" as const, label: "WhatsApp updates", desc: "Simulated channel preference" }].map((p) => <div className="pref-row" key={p.key}><div><strong>{p.label}</strong><small>{p.desc}</small></div><Toggle ariaLabel={p.label} checked={prefs[p.key]} onChange={(v) => setPrefs({ ...prefs, [p.key]: v })} /></div>)}
             <div className="pref-row"><div><strong>Install EV Hub app</strong><small>Add the PWA to your home screen</small></div><button className="btn btn-primary btn-sm" onClick={installApp}>{canInstall ? "Install now" : "How to install"}</button></div>
           </div></div>
           <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Security & access</h3><p>Account access</p></div><LockKeyhole size={16} className="muted" /></div><div className="card-body">

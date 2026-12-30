@@ -3021,8 +3021,131 @@
   font-size: 9px;
   color: var(--muted);
 }
-.pref-row .toggle-row span:first-child {
-  display: none;
+.pref-row .toggle-row span:first-child { display: none; }
+
+/* ---------- Spring-Animated Dashboard Toggle Switch ---------- */
+.ev-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ev-toggle-row.is-disabled {
+  opacity: 0.62;
+}
+.ev-toggle-label {
+  cursor: pointer;
+  color: var(--text);
+  line-height: 1.35;
+}
+.ev-toggle-row.is-disabled .ev-toggle-label {
+  cursor: not-allowed;
+}
+.ev-toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.ev-toggle-switch.ev-toggle--sm {
+  width: 36px;
+  height: 22px;
+  padding: 3px;
+}
+.ev-toggle-switch.ev-toggle--md {
+  width: 48px;
+  height: 28px;
+  padding: 4px;
+}
+/* Expanded hit area for comfortable mobile/touch interaction */
+.ev-toggle-switch::before {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+.ev-toggle-switch.is-on {
+  background: var(--yellow);
+  border-color: var(--yellow-dark);
+}
+.ev-toggle-switch:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ev-toggle-switch:not(:disabled):hover {
+    border-color: var(--yellow-dark);
+  }
+  .ev-toggle-switch.is-off:not(:disabled):hover {
+    background: color-mix(in srgb, var(--surface-2) 86%, var(--text));
+  }
+  .ev-toggle-switch.is-on:not(:disabled):hover {
+    box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.22);
+  }
+  .ev-toggle-switch:not(:disabled):hover .ev-toggle-thumb {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  }
+}
+.ev-toggle-switch:disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.ev-toggle-thumb {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.26);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+  pointer-events: none;
+}
+.ev-toggle--sm .ev-toggle-thumb {
+  width: 16px;
+  height: 16px;
+}
+.ev-toggle--md .ev-toggle-thumb {
+  width: 20px;
+  height: 20px;
+}
+.ev-toggle-switch.is-on .ev-toggle-thumb {
+  background: #111111;
+  color: var(--yellow);
+}
+/* Non-color accessible state cues: subtle bar for ON, hollow dot for OFF */
+.ev-toggle-glyph.is-off {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid #94a3b8;
+}
+.ev-toggle-glyph.is-on {
+  width: 2px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--yellow);
+}
+:root[data-theme="dark"] .ev-toggle-switch.is-off {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+:root[data-theme="dark"] .ev-toggle-switch.is-off .ev-toggle-thumb {
+  background: #e4e4e7;
+}
+:root[data-theme="dark"] .ev-toggle-glyph.is-off {
+  border-color: #52525b;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ev-toggle-switch,
+  .ev-toggle-thumb {
+    transition: none;
+  }
 }
 .sos-card {
   background: var(--red-soft);

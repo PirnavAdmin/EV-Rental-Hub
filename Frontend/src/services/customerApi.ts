@@ -14,6 +14,7 @@ export interface CustomerRegisterRequest {
   phone: string;
   password: string;
   area: string;
+  referralCode?: string;
 }
 
 const registrationErrors: Record<number, string> = {
@@ -27,8 +28,15 @@ const registrationErrors: Record<number, string> = {
 };
 
 export async function registerCustomer(payload: CustomerRegisterRequest, signal?: AbortSignal) {
-  const { name, email, phone, password, area } = payload;
-  const request = { name: name.trim(), email: email.trim(), phone: phone.trim(), password, area: area.trim() };
+  const { name, email, phone, password, area, referralCode } = payload;
+  const request = {
+    name: name.trim(),
+    email: email.trim(),
+    phone: phone.trim(),
+    password,
+    area: area.trim(),
+    ...(referralCode?.trim() ? { referralCode: referralCode.trim().toUpperCase() } : {}),
+  };
   const uncertain = "Account creation could not be confirmed. Try signing in before submitting again.";
   try {
     const { customer } = await customerAuthRequest("register", request, signal);

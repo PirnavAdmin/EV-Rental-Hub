@@ -1,10 +1,12 @@
 import { cardPhotos, cataloguePageSize } from "../../utils/cataloguePhotos";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BatteryCharging, Bike as BikeIcon, Filter, Heart, MapPin, Route, Search, SlidersHorizontal, X, Zap } from "lucide-react";
+import { BatteryCharging, Bike as BikeIcon, Filter, GitCompareArrows, Heart, MapPin, Route, Search, SlidersHorizontal, X, Zap } from "lucide-react";
 import { useApp, currency } from "../../context/AppContext";
 import { useRentalFleet, BikeCard, CompareBar, CompareModal } from "../../components/bikes";
-import { EmptyState, SearchInput } from "../../components/ui";
+import { EmptyState, Modal, SearchInput, StatusBadge } from "../../components/ui";
+import { money } from "../../context/CustomerPaymentsContext";
+import { useLastBikeSearch } from "../customer/features/useLastBikeSearch";
 import { canRentBike } from "../../services/customerApi";
 import { PageHero } from "../../layouts/PublicLayout";
 
@@ -16,18 +18,31 @@ function useBikeFilters() {
   const [params] = useSearchParams();
   const [search, setSearch] = useState(params.get("q") || "");
   const [area, setArea] = useState(params.get("area") || "All");
-  const [hub, setHub] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [price, setPrice] = useState<number | null>(null);
+  const [hub, setHub] = useState(params.get("hub") || "");
+  const [availableOnly, setAvailableOnly] = useState(params.get("available") === "1");
+  const [price, setPrice] = useState<number | null>(() => {
+    const raw = params.get("maxPrice");
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  });
   const [minBattery, setMinBattery] = useState(0);
-  const [sort, setSort] = useState("recommended");
+  const [sort, setSort] = useState(params.get("sort") || "recommended");
   const categories = options(bikes.map(b => b.category));
   const allAreas = options(bikes.map(b => b.area));
   const hubs = options(bikes.map(b => b.hubId));
   const ceiling = Math.ceil(bikes.reduce((max, b) => Math.max(max, b.daily ?? 0), 0));
   const maxPrice = price == null ? ceiling : Math.min(price, ceiling);
   const setMaxPrice = (v: number) => setPrice(v >= ceiling ? null : v);
-  useEffect(() => { setArea(params.get("area") || "All"); setSearch(params.get("q") || ""); }, [params]);
+  useEffect(() => {
+    setArea(params.get("area") || "All");
+    setSearch(params.get("q") || "");
+    setHub(params.get("hub") || "");
+    setAvailableOnly(params.get("available") === "1");
+    setSort(params.get("sort") || "recommended");
+    const raw = params.get("maxPrice");
+    const n = raw ? Number(raw) : NaN;
+    setPrice(Number.isFinite(n) && n > 0 ? n : null);
+  }, [params]);
   const list = useMemo(() => {
     const query = search.trim().toLowerCase();
     const matches = bikes.filter(b =>
@@ -74,7 +89,7 @@ function useBikeFilters() {
     setSearch(""); setArea("All"); setHub(""); setPrice(null); setMinBattery(0); setAvailableOnly(false); setSort("recommended");
   }
   return { ...fleet, search, setSearch, area, setArea, hub, hubs, categories, allAreas, list, availableOnly, setAvailableOnly,
-    maxPrice, ceiling, minBattery, sort, hubFilter, sortFilter, priceFilter, batteryFilter, reset };
+    price, maxPrice, ceiling, minBattery, sort, hubFilter, sortFilter, priceFilter, batteryFilter, reset };
 }
 
 export default function Bikes() {
@@ -242,15 +257,67 @@ export function ExploreBikesEmbedded({
   favoriteIds?: string[];
   onToggleFavorite?: (id: string) => void;
 } = {}) {
-  const { bikes, notice, refreshButton, search, setSearch, area, setArea, hubs, categories, allAreas,
-    list: matches, availableOnly, setAvailableOnly, hubFilter, sortFilter, priceFilter, reset } = useBikeFilters();
-  const [category, setCategory] = useState("All");
+  const { bikes, notice, refreshButton, search, setSearch, area, setArea, hub, hubs, categories, allAreas,
+    list: matches, availableOnly, setAvailableOnly, price, sort, hubFilter, sortFilter, priceFilter, reset } = useBikeFilters();
+  const [params] = useSearchParams();
+  const [category, setCategory] = useState(params.get("category") || "All");
+  useEffect(() => {
+    const c = params.get("category");
+    if (c) setCategory(c);
+  }, [params]);
   const [savedOnly, setSavedOnly] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
-  const { toast } = useApp();
+  const [pickSavedOpen, setPickSavedOpen] = useState(false);
+  const [savedPickIds, setSavedPickIds] = useState<string[]>([]);
+  const { session, toast } = useApp();
+  const customerId = session?.role === "customer" ? session.userId : null;
+  const { saveLastSearch } = useLastBikeSearch(customerId);
+
+  // Persist customer's most recently selected pickup area & supported filters.
+  useEffect(() => {
+    if (!customerId || !area || area === "All") return;
+    saveLastSearch({
+      area,
+      query: search,
+      category,
+      hub,
+      availableOnly,
+      maxPrice: price,
+      sort,
+    });
+  }, [customerId, area, search, category, hub, availableOnly, price, sort, saveLastSearch]);
 
   const savedSet = useMemo(() => new Set(favoriteIds ?? []), [favoriteIds]);
+  const savedBikes = useMemo(
+    () => bikes.filter((b) => savedSet.has(b.id)),
+    [bikes, savedSet],
+  );
+  const handleCompareSaved = () => {
+    if (savedBikes.length < 2) return;
+    if (savedBikes.length <= 3) {
+      setCompareIds(savedBikes.map((b) => b.id));
+      setCompareOpen(true);
+      return;
+    }
+    setSavedPickIds(savedBikes.slice(0, 3).map((b) => b.id));
+    setPickSavedOpen(true);
+  };
+  const toggleSavedPick = (id: string) => {
+    setSavedPickIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 3) {
+        toast("warning", "Compare limit reached", "Select up to three saved bikes.");
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+  const addToCompare = (id: string) => {
+    setCompareIds((prev) =>
+      prev.includes(id) || prev.length >= 3 ? prev : [...prev, id],
+    );
+  };
   const list = matches.filter(b =>
     (category === "All" || b.category === category) &&
     (!savedOnly || savedSet.has(b.id)));
@@ -283,14 +350,30 @@ export function ExploreBikesEmbedded({
           {hubFilter}{sortFilter}{refreshButton}
           <button className={`btn btn-sm ${availableOnly ? "btn-secondary" : "btn-ghost"}`} onClick={() => setAvailableOnly((v) => !v)}><Zap size={13} /> Available only</button>
           {onToggleFavorite && (
-            <button
-              type="button"
-              className={`btn btn-sm ${savedOnly ? "btn-primary" : "btn-ghost"}`}
-              aria-pressed={savedOnly}
-              onClick={() => setSavedOnly((v) => !v)}
-            >
-              <Heart size={13} fill={savedOnly ? "currentColor" : "none"} /> Saved Bikes ({savedSet.size})
-            </button>
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${savedOnly ? "btn-primary" : "btn-ghost"}`}
+                aria-pressed={savedOnly}
+                onClick={() => setSavedOnly((v) => !v)}
+              >
+                <Heart size={13} fill={savedOnly ? "currentColor" : "none"} /> Saved Bikes ({savedBikes.length})
+              </button>
+              {savedBikes.length === 1 && (
+                <span className="cw-cmp-saved-hint">Save one more bike to compare.</span>
+              )}
+              {savedBikes.length >= 2 && (
+                <button
+                  type="button"
+                  className="btn btn-green btn-sm cw-cmp-saved-btn"
+                  onClick={handleCompareSaved}
+                  aria-label={`Compare ${Math.min(3, savedBikes.length)} saved bikes`}
+                >
+                  <GitCompareArrows size={14} aria-hidden="true" />
+                  Compare Saved ({Math.min(3, savedBikes.length)})
+                </button>
+              )}
+            </>
           )}
         </div>
         <span className="muted tiny">{list.length} bikes · {hubs.length} hubs</span>
@@ -309,7 +392,65 @@ export function ExploreBikesEmbedded({
         </div>
       )}
       <CompareBar bikes={bikes.filter((b) => compareIds.includes(b.id))} onClear={() => setCompareIds([])} onCompare={() => setCompareOpen(true)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
-      <CompareModal bikes={bikes.filter((b) => compareIds.includes(b.id))} open={compareOpen} onClose={() => setCompareOpen(false)} onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))} />
+      <CompareModal
+        bikes={bikes.filter((b) => compareIds.includes(b.id))}
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        onRemove={(id) => setCompareIds((prev) => prev.filter((i) => i !== id))}
+        allBikes={bikes}
+        onAdd={addToCompare}
+      />
+      {pickSavedOpen && (
+        <Modal
+          open
+          onClose={() => setPickSavedOpen(false)}
+          title="Select up to 3 saved bikes"
+          subtitle="Choose which saved bikes you want to compare side by side."
+          size="md"
+          icon={GitCompareArrows}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setPickSavedOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-green"
+                disabled={savedPickIds.length < 2}
+                onClick={() => {
+                  setCompareIds(savedPickIds);
+                  setPickSavedOpen(false);
+                  setCompareOpen(true);
+                }}
+              >
+                <GitCompareArrows size={14} aria-hidden="true" /> Compare ({savedPickIds.length})
+              </button>
+            </>
+          }
+        >
+          <div className="cw-saved-picker-list">
+            {savedBikes.map((b) => {
+              const checked = savedPickIds.includes(b.id);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={checked}
+                  className={`cw-saved-picker-item ${checked ? "is-selected" : ""}`}
+                  onClick={() => toggleSavedPick(b.id)}
+                >
+                  <input type="checkbox" readOnly checked={checked} tabIndex={-1} aria-hidden="true" />
+                  <div>
+                    <strong>{b.name}</strong>
+                    <small>{b.brand} {b.model} · {money(b.daily)}/day</small>
+                  </div>
+                  <StatusBadge status={b.status} />
+                </button>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

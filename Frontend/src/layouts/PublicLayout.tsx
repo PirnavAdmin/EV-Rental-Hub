@@ -24,10 +24,20 @@ export function OfflineBar() {
 export default function PublicLayout() {
   const { session, logout, toast, installApp, canInstall } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [email, setEmail] = useState("");
   const location = useLocation();
+  const isHome = location.pathname === "/";
   const page = useEntrance<HTMLElement>(location.pathname);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isHome) { setScrolled(false); return; }
+    const sync = () => setScrolled(window.scrollY > 56);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, [isHome]);
 
   useEffect(() => { setMenuOpen(false); window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [location.pathname]);
   useEffect(() => {
@@ -55,7 +65,7 @@ export default function PublicLayout() {
   };
 
   return (
-    <div className="public-shell">
+    <div className={isHome ? "public-shell is-home" : "public-shell"}>
       <OfflineBar />
       <div className="top-note">
         <div className="container">
@@ -63,7 +73,7 @@ export default function PublicLayout() {
           <span><b>Hyderabad, Telangana</b> · Support +91 40 4850 1100</span>
         </div>
       </div>
-      <header className="public-nav">
+      <header className={`public-nav ${isHome ? `is-hero-floating${scrolled ? " is-scrolled" : ""}` : ""}`}>
         <div className="container nav-inner">
           <Link to="/" aria-label="EV Rental Hub home"><Logo /></Link>
           <nav className="nav-links" aria-label="Main navigation">

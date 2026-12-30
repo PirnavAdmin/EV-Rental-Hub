@@ -125,6 +125,7 @@ export function AdminSettings() {
     if (!form) return null;
     const checked = form[key];
     return typeof checked === "boolean" ? <Toggle label={labels[key]} checked={checked}
+      disabled={busy} loading={saving}
       onChange={enabled => enabled ? setDialog(key) : setDraft({ ...form, [key]: false })} />
       : <p>{labels[key]} unavailable. Refresh before saving.</p>;
   }

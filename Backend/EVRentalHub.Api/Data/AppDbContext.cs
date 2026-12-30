@@ -15,6 +15,10 @@ public class AppDbContext : DbContext
     public DbSet<TechnicianPortrait> TechnicianPortraits => Set<TechnicianPortrait>();
     public DbSet<LoyaltyAccount> LoyaltyAccounts => Set<LoyaltyAccount>();
     public DbSet<LoyaltyEntry> LoyaltyEntries => Set<LoyaltyEntry>();
+    public DbSet<ReferralCampaignSettings> ReferralCampaignSettings => Set<ReferralCampaignSettings>();
+    public DbSet<ReferralLedgerEntry> ReferralLedger => Set<ReferralLedgerEntry>();
+    public DbSet<ReferralMilestoneRecord> ReferralMilestones => Set<ReferralMilestoneRecord>();
+    public DbSet<ReferralAuditLog> ReferralAuditLogs => Set<ReferralAuditLog>();
     public DbSet<TrustedContact> TrustedContacts => Set<TrustedContact>();
     public DbSet<HelpThread> HelpThreads => Set<HelpThread>();
     public DbSet<HelpPost> HelpPosts => Set<HelpPost>();
@@ -113,5 +117,13 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PlatformSettings>()
             .Property(s => s.Id)
             .ValueGeneratedNever();
+
+        modelBuilder.Entity<ReferralCampaignSettings>()
+            .Property(s => s.Id)
+            .ValueGeneratedNever();
+
+        modelBuilder.Entity<ReferralMilestoneRecord>()
+            .HasIndex(m => new { m.CustomerId, m.WeekKey, m.TargetCount })
+            .IsUnique();
     }
 }

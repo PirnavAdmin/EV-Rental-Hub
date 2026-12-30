@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bell,
@@ -13,193 +13,34 @@ import {
   Tag,
   Wallet,
 } from "lucide-react";
-import { useApp, formatDate } from "../../../context/AppContext";
-import { useCustomerDashboard } from "../../../context/CustomerDashboard";
-import { money, useCustomerPayments } from "../../../context/CustomerPaymentsContext";
+import { formatDate } from "../../../context/AppContext";
 import { EmptyState, PageHeader, Toggle } from "../../../components/ui";
-
-type NotifCategory = "all" | "unread" | "payments" | "rentals" | "bookings" | "offers";
-
-interface DerivedNotification {
-  id: string;
-  category: Exclude<NotifCategory, "all" | "unread">;
-  title: string;
-  body: string;
-  timestamp: string | null;
-  to: string;
-  actionLabel: string;
-  tone: "green" | "yellow" | "blue" | "red";
-}
-
-const readKey = (userId: string) => `evhub_notif_read_${userId}`;
-
-function loadReadIds(userId: string | null): string[] {
-  if (!userId) return [];
-  try {
-    const raw = localStorage.getItem(readKey(userId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((x): x is string => typeof x === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
+import {
+  useCustomerNotifications,
+  type DerivedNotification,
+  type NotifCategory,
+} from "./useCustomerNotifications";
 
 export function AdvancedCustomerNotifications() {
-  const { session } = useApp();
-  const { dashboard, loading: dashLoading, error: dashError, refresh: refreshDash, updated } =
-    useCustomerDashboard();
-  const { bookings, ledger, refresh: refreshBilling } = useCustomerPayments();
+  const {
+    notifications,
+    readSet,
+    unreadCount,
+    markRead,
+    markAllRead,
+    refreshAll,
+    loading: dashLoading,
+    error: dashError,
+    updated,
+  } = useCustomerNotifications();
 
-  const userId = session?.role === "customer" ? session.userId : null;
-  const [readIds, setReadIds] = useState<string[]>(() => loadReadIds(userId));
   const [filter, setFilter] = useState<NotifCategory>("all");
-
-  useEffect(() => {
-    setReadIds(loadReadIds(userId));
-  }, [userId]);
-
-  const persistRead = (next: string[]) => {
-    setReadIds(next);
-    if (!userId) return;
-    try {
-      localStorage.setItem(readKey(userId), JSON.stringify(next));
-    } catch {
-      /* Ignore storage quota errors gracefully. */
-    }
-  };
-
-  const notifications = useMemo<DerivedNotification[]>(() => {
-    const items: DerivedNotification[] = [];
-
-    // 1. Real backend-derived alerts already computed by CustomerDashboard
-    if (dashboard?.alerts) {
-      for (const a of dashboard.alerts) {
-        items.push({
-          id: `alert-${a.id}`,
-          category: a.kind === "payment" ? "payments" : "rentals",
-          title: a.title,
-          body: a.body,
-          timestamp: a.date ?? null,
-          to: a.kind === "payment" ? "/customer/payments" : "/customer/bookings",
-          actionLabel: a.kind === "payment" ? "View payments" : "View bookings",
-          tone: a.kind === "payment" || a.kind === "warning" ? "yellow" : "green",
-        });
-      }
-    }
-
-    // 2. Booking-derived updates (confirmations, cancellations, active rentals, upcoming pickups/returns)
-    for (const b of bookings ?? []) {
-      if (b.status === "Active") {
-        items.push({
-          id: `bk-active-${b.id}`,
-          category: "rentals",
-          title: `Active rental: ${b.bikeName ?? b.bikeId ?? b.id}`,
-          body: b.end
-            ? `Scheduled return on ${formatDate(b.end)}${b.hubId ? ` at Hub ${b.hubId}` : ""}.`
-            : "Your electric bike rental is currently active.",
-          timestamp: b.start ?? b.createdAt ?? null,
-          to: `/customer/active?id=${encodeURIComponent(b.id)}`,
-          actionLabel: "Manage rental",
-          tone: "green",
-        });
-      } else if (b.status === "Upcoming") {
-        items.push({
-          id: `bk-upcoming-${b.id}`,
-          category: "bookings",
-          title: `Upcoming pickup: ${b.bikeName ?? b.bikeId ?? b.id}`,
-          body: `Booking ${b.id} confirmed${b.start ? ` for ${formatDate(b.start)}` : ""}${b.fulfilment ? ` · ${b.fulfilment}` : ""}.`,
-          timestamp: b.createdAt ?? b.start ?? null,
-          to: "/customer/bookings",
-          actionLabel: "View booking",
-          tone: "blue",
-        });
-      } else if (b.status === "Cancelled") {
-        items.push({
-          id: `bk-cancelled-${b.id}`,
-          category: "bookings",
-          title: `Booking cancelled: ${b.id}`,
-          body: `${b.bikeName ?? "Rental"} booking is marked cancelled.`,
-          timestamp: b.createdAt ?? null,
-          to: "/customer/history",
-          actionLabel: "View history",
-          tone: "red",
-        });
-      }
-    }
-
-    // 3. Payment-derived updates (pending, confirmed, refunded)
-    for (const p of ledger?.payments ?? []) {
-      if (p.status === "Pending") {
-        items.push({
-          id: `pay-pending-${p.id}`,
-          category: "payments",
-          title: `Payment pending: ${money(p.amount)}`,
-          body: `Payment ${p.id}${p.bookingId ? ` for booking ${p.bookingId}` : ""} is awaiting completion.`,
-          timestamp: p.date ?? null,
-          to: "/customer/payments",
-          actionLabel: "Pay now",
-          tone: "yellow",
-        });
-      } else if (p.status === "Refunded") {
-        items.push({
-          id: `pay-refund-${p.id}`,
-          category: "payments",
-          title: `Payment refunded: ${p.id}`,
-          body: `Marked refunded by the backend${p.amount != null ? ` (${money(p.amount)})` : ""}.`,
-          timestamp: p.date ?? null,
-          to: "/customer/payments",
-          actionLabel: "View receipt",
-          tone: "blue",
-        });
-      } else if (p.status === "Paid" || p.status === "Success") {
-        items.push({
-          id: `pay-paid-${p.id}`,
-          category: "payments",
-          title: `Payment confirmed: ${money(p.amount)}`,
-          body: `Payment ${p.id}${p.method ? ` via ${p.method}` : ""}${p.bookingId ? ` for ${p.bookingId}` : ""}.`,
-          timestamp: p.date ?? null,
-          to: "/customer/payments",
-          actionLabel: "View details",
-          tone: "green",
-        });
-      }
-    }
-
-    // Deduplicate by id and sort newest first
-    const seen = new Set<string>();
-    return items
-      .filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      })
-      .sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? ""));
-  }, [dashboard?.alerts, bookings, ledger?.payments]);
-
-  const readSet = useMemo(() => new Set(readIds), [readIds]);
-  const unreadCount = notifications.filter((n) => !readSet.has(n.id)).length;
 
   const filtered = useMemo(() => {
     if (filter === "all") return notifications;
     if (filter === "unread") return notifications.filter((n) => !readSet.has(n.id));
     return notifications.filter((n) => n.category === filter);
   }, [notifications, filter, readSet]);
-
-  const markRead = (id: string) => {
-    if (!readSet.has(id)) persistRead([...readIds, id]);
-  };
-
-  const markAllRead = () => {
-    persistRead([...new Set([...readIds, ...notifications.map((n) => n.id)])]);
-  };
-
-  const refreshAll = () => {
-    refreshDash();
-    refreshBilling();
-  };
 
   const categoryIcon = (cat: DerivedNotification["category"]) => {
     if (cat === "payments") return Wallet;
@@ -384,9 +225,9 @@ export function AdvancedCustomerNotifications() {
           <div className="info-strip">
             <ShieldCheck size={15} aria-hidden="true" />
             <span>
-              No dedicated push/notification backend endpoint exists yet. Alerts shown
+              No dedicated customer notification backend endpoint exists yet. Alerts shown
               here are derived directly from your verified bookings and payments, and
-              read status is saved in your browser for your account only.
+              read status is synced locally for your account only.
             </span>
           </div>
           <Link to="/customer/payments" className="btn btn-ghost btn-block btn-sm">
@@ -414,7 +255,7 @@ function PrefRow({
         <strong>{label}</strong>
         <small>{desc}</small>
       </div>
-      <Toggle checked={checked} onChange={setChecked} />
+      <Toggle ariaLabel={label} checked={checked} onChange={setChecked} />
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
   ShieldCheck, Star, Truck, User, Wallet, Wrench, Zap,
 } from "lucide-react";
 import { currency, formatDate, useApp } from "../../context/AppContext";
-import { BatteryRing, DataTable, EmptyState, Modal, PageHeader, ProgressBar, SearchInput, StatusBadge, Tabs } from "../../components/ui";
+import { BatteryRing, DataTable, EmptyState, Modal, PageHeader, ProgressBar, SearchInput, StatusBadge, Tabs, Toggle } from "../../components/ui";
 import { BatteryChart, ChartCard, EarningChart, PerformanceChart } from "../../components/charts";
 import { DeliveryDetailsButtons, taskBadge, useRider } from "./DeliveryOverview";
 
@@ -433,7 +433,7 @@ export function DeliveryProfile() {
         <aside className="stack">
           <div className="card"><div className="card-head"><div><h3>Preferences</h3><p>Field-app settings</p></div><ShieldCheck size={15} className="muted" /></div><div className="card-body">
             <div className="pref-row"><div><strong>Dark theme</strong><small>Workspace appearance</small></div><button className="btn btn-ghost btn-sm" onClick={toggleTheme}>{theme === "dark" ? "Light" : "Dark"}</button></div>
-            {[{ key: "tasks" as const, label: "New task alerts", desc: "Assignments and urgent deliveries" }, { key: "payouts" as const, label: "Payout updates", desc: "Daily earnings summaries" }, { key: "safety" as const, label: "Safety bulletins", desc: "Weather and route advisories" }].map((p) => <div className="pref-row" key={p.key}><div><strong>{p.label}</strong><small>{p.desc}</small></div><label className="toggle-row"><input type="checkbox" checked={notifications[p.key]} onChange={(e) => setNotifications({ ...notifications, [p.key]: e.target.checked })} /><span className="toggle-track"><span /></span></label></div>)}
+            {[{ key: "tasks" as const, label: "New task alerts", desc: "Assignments and urgent deliveries" }, { key: "payouts" as const, label: "Payout updates", desc: "Daily earnings summaries" }, { key: "safety" as const, label: "Safety bulletins", desc: "Weather and route advisories" }].map((p) => <div className="pref-row" key={p.key}><div><strong>{p.label}</strong><small>{p.desc}</small></div><Toggle ariaLabel={p.label} checked={notifications[p.key]} onChange={(v) => setNotifications({ ...notifications, [p.key]: v })} /></div>)}
           </div></div>
           <div className="card card-pad"><h3 style={{ fontSize: 13, marginBottom: 7 }}>Dispatch support</h3><p className="muted tiny" style={{ lineHeight: 1.6 }}>Call the demo dispatch desk for handover issues, route changes or safety concerns.</p><button className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }} onClick={() => toast("info", "Dispatch call simulated", "No phone call was placed in this prototype.")}><Phone size={13} /> Contact dispatch</button><button className="btn btn-danger btn-block btn-sm" style={{ marginTop: 6 }} onClick={logout}><ArrowRight size={13} /> Sign out</button></div>
           <div className="demo-notice compact"><ShieldCheck size={13} /><span>Notification preferences apply only to this page.</span></div>

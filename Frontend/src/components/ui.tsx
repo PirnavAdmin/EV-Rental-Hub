@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { effects, useEntrance } from "./motion";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Bike, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, Moon, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
@@ -315,14 +315,74 @@ export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: st
   );
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+export interface ToggleProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+  disabled?: boolean;
+  size?: "sm" | "md";
+  loading?: boolean;
+  ariaLabel?: string;
+}
+
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  size = "md",
+  loading = false,
+  ariaLabel,
+}: ToggleProps) {
   const id = useId();
+  const labelId = `${id}-label`;
+  const reduced = useReducedMotion();
+  const isDisabled = disabled || loading;
+  const springTransition = reduced
+    ? { duration: 0 }
+    : { type: "spring" as const, visualDuration: 0.2, bounce: 0.2 };
+
   return (
-    <label className="toggle-row" htmlFor={id}>
-      {label && <span>{label}</span>}
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="toggle-track" aria-hidden="true"><span /></span>
-    </label>
+    <div className={`ev-toggle-row ${isDisabled ? "is-disabled" : ""}`}>
+      {label && (
+        <label
+          id={labelId}
+          htmlFor={id}
+          className="ev-toggle-label"
+        >
+          {label}
+        </label>
+      )}
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-busy={loading || undefined}
+        aria-labelledby={label ? labelId : undefined}
+        aria-label={!label ? ariaLabel ?? "Toggle setting" : undefined}
+        disabled={isDisabled}
+        className={`ev-toggle-switch ev-toggle--${size} ${checked ? "is-on" : "is-off"}`}
+        style={{ justifyContent: checked ? "flex-end" : "flex-start" }}
+        onClick={() => {
+          if (!isDisabled) onChange(!checked);
+        }}
+      >
+        <motion.span
+          layout={!reduced}
+          transition={springTransition}
+          whileTap={isDisabled || reduced ? undefined : { scale: 0.94 }}
+          className="ev-toggle-thumb"
+          aria-hidden="true"
+        >
+          {loading ? (
+            <Loader2 size={size === "sm" ? 10 : 12} className="spin" />
+          ) : (
+            <span className={`ev-toggle-glyph ${checked ? "is-on" : "is-off"}`} />
+          )}
+        </motion.span>
+      </button>
+    </div>
   );
 }
 
