@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<Part> Parts => Set<Part>();
     public DbSet<SupportRequest> Requests => Set<SupportRequest>();
     public DbSet<Notice> Notifications => Set<Notice>();
+    public DbSet<NoticeReadReceipt> NoticeReadReceipts => Set<NoticeReadReceipt>();
     public DbSet<Attendance> Attendance => Set<Attendance>();
     public DbSet<WorkReport> Reports => Set<WorkReport>();
     public DbSet<Offer> Offers => Set<Offer>();
@@ -99,5 +100,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PlatformSettings>()
             .Property(s => s.Id)
             .ValueGeneratedNever();
+
+        modelBuilder.Entity<NoticeReadReceipt>()
+            .HasIndex(r => new { r.NoticeId, r.UserId })
+            .IsUnique();
     }
 }

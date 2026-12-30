@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EVRentalHub.Api.Data;
 using EVRentalHub.Api.DTOs;
 using EVRentalHub.Api.Models;
@@ -22,28 +23,51 @@ public class AdminDashboardController : ControllerBase
     [HttpGet("bootstrap")]
     public async Task<ActionResult<BootstrapResponse>> GetBootstrap()
     {
-        var bikes = await _db.Bikes.OrderBy(b => b.Id).ToListAsync();
-        var hubs = await _db.Hubs.OrderBy(h => h.Id).ToListAsync();
-        var customers = await _db.Customers.Include(c => c.Documents).OrderBy(c => c.Id).ToListAsync();
-        var riders = await _db.Riders.OrderBy(r => r.Id).ToListAsync();
-        var bookings = await _db.Bookings.OrderByDescending(b => b.Id).ToListAsync();
-        var payments = await _db.Payments.OrderByDescending(p => p.Id).ToListAsync();
-        var tasks = await _db.Tasks.OrderByDescending(t => t.Id).ToListAsync();
-        var repairs = await _db.Repairs.OrderByDescending(r => r.Id).ToListAsync();
-        var complaints = await _db.Complaints.OrderByDescending(c => c.Id).ToListAsync();
-        var inspections = await _db.Inspections.OrderByDescending(i => i.Id).ToListAsync();
-        var parts = await _db.Parts.OrderBy(p => p.Id).ToListAsync();
-        var requests = await _db.Requests.OrderByDescending(r => r.Id).ToListAsync();
-        var notifications = await _db.Notifications.OrderByDescending(n => n.CreatedUtc).ToListAsync();
-        var attendance = await _db.Attendance.OrderBy(a => a.Id).ToListAsync();
-        var reports = await _db.Reports.OrderBy(r => r.Id).ToListAsync();
-        var offers = await _db.Offers.OrderBy(o => o.Id).ToListAsync();
-        var plans = await _db.MembershipPlans.OrderBy(m => m.Id).ToListAsync();
-        var admins = await _db.Admins
+        var bikes = await _db.Bikes.AsNoTracking().OrderBy(b => b.Id).ToListAsync();
+        var hubs = await _db.Hubs.AsNoTracking().OrderBy(h => h.Id).ToListAsync();
+        var customers = await _db.Customers.AsNoTracking().Include(c => c.Documents).OrderBy(c => c.Id).ToListAsync();
+        var riders = await _db.Riders.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+        var rawBookings = await _db.Bookings.AsNoTracking().OrderByDescending(b => b.Id).ToListAsync();
+        var payments = await _db.Payments.AsNoTracking().OrderByDescending(p => p.Id).ToListAsync();
+        var tasks = await _db.Tasks.AsNoTracking().OrderByDescending(t => t.Id).ToListAsync();
+        var repairs = await _db.Repairs.AsNoTracking().OrderByDescending(r => r.Id).ToListAsync();
+        var complaints = await _db.Complaints.AsNoTracking().OrderByDescending(c => c.Id).ToListAsync();
+        var inspections = await _db.Inspections.AsNoTracking().OrderByDescending(i => i.Id).ToListAsync();
+        var parts = await _db.Parts.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+        var requests = await _db.Requests.AsNoTracking().OrderByDescending(r => r.Id).ToListAsync();
+        var notifications = await _db.Notifications.AsNoTracking().OrderByDescending(n => n.CreatedUtc).ToListAsync();
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(adminId))
+        {
+            var readIds = (await _db.NoticeReadReceipts.AsNoTracking()
+                .Where(r => r.UserId == adminId)
+                .Select(r => r.NoticeId)
+                .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var n in notifications)
+            {
+                if ((n.Audience == "admin" || n.Audience == "all") && readIds.Contains(n.Id))
+                {
+                    n.Read = true;
+                }
+            }
+        }
+
+        var customerPhones = customers.ToDictionary(c => c.Id, c => c.Phone);
+        var paymentMethods = payments.GroupBy(p => p.BookingId).ToDictionary(g => g.Key, g => g.First().Method);
+        var driverTypes = riders.ToDictionary(r => r.Id, r => r.EmploymentType);
+        var bookings = rawBookings
+            .Select(b => AdminBookingMapper.ToAdminDto(b, customerPhones, paymentMethods, driverTypes))
+            .ToList();
+
+        var attendance = await _db.Attendance.AsNoTracking().OrderBy(a => a.Id).ToListAsync();
+        var reports = await _db.Reports.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+        var offers = await _db.Offers.AsNoTracking().OrderBy(o => o.Id).ToListAsync();
+        var plans = await _db.MembershipPlans.AsNoTracking().OrderBy(m => m.Id).ToListAsync();
+        var admins = await _db.Admins.AsNoTracking()
             .OrderBy(a => a.Id)
             .Select(a => new AdminUserDto(a.Id, a.Name, a.Phone, a.Email, a.Role))
             .ToListAsync();
-        var settings = await _db.Settings.FirstOrDefaultAsync() ?? new PlatformSettings();
+        var settings = await _db.Settings.AsNoTracking().FirstOrDefaultAsync() ?? new PlatformSettings();
 
         return Ok(new BootstrapResponse(
             Version: 3,
@@ -92,6 +116,14 @@ public class AdminDashboardController : ControllerBase
 
         var utilisationPct = totalFleet == 0 ? 0 : (int)Math.Round(((rented + reserved) / (double)totalFleet) * 100);
 
+        var customerPhones = customers.ToDictionary(c => c.Id, c => c.Phone);
+        var paymentMethods = payments.OrderByDescending(p => p.Date).ThenByDescending(p => p.Id)
+            .GroupBy(p => p.BookingId).ToDictionary(g => g.Key, g => g.First().Method);
+        var driverTypes = riders.ToDictionary(r => r.Id, r => r.EmploymentType);
+        var recentBookings = bookings.Take(5)
+            .Select(b => AdminBookingMapper.ToAdminDto(b, customerPhones, paymentMethods, driverTypes))
+            .ToList();
+
         return Ok(new
         {
             kpis = new
@@ -115,7 +147,7 @@ public class AdminDashboardController : ControllerBase
                 pendingInspections = inspections.Count(i => i.Status != "Passed"),
                 onlineRiders = riders.Count(r => r.Status != "Offline")
             },
-            recentBookings = bookings.Take(5),
+            recentBookings,
             hubStockHealth = hubs.Select(h => new
             {
                 h.Id,

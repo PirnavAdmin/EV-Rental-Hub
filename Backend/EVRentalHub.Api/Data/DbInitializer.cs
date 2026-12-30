@@ -79,6 +79,7 @@ public static class DbInitializer
 
         if (await db.Bikes.AnyAsync())
         {
+            await BackfillRiderCredentialsAsync(db);
             return;
         }
 
@@ -102,7 +103,7 @@ public static class DbInitializer
             CreateBike("EV-002", "Astrid Glide", "Astrid", "Glide 110", "Premium", "TG 09 EV 5182", 86, 110, 449, "Hitech City", "HUB-02", "Rented", "/images/bike-astrid.jpg", "Pearl white", 17.4435, 78.3772, rating: 4.8, reviews: 96, features: new List<string> { "Removable battery", "Fast charging", "Cruise control", "GPS enabled" }),
             CreateBike("EV-003", "BGauss D15", "BGauss", "D15 Pro", "Standard", "TG 08 EV 9034", 72, 95, 429, "Gachibowli", "HUB-03", "Available", "/images/bike-astrid.jpg", "Glacier white", 17.4401, 78.3489),
             CreateBike("EV-004", "Ryder Pro", "Ryder", "Pro 2.0", "Premium", "TG 07 EV 3378", 91, 120, 499, "Jubilee Hills", "HUB-04", "Available", "/images/bike-ryder.jpg", "Matte black", 17.4325, 78.4072, rating: 4.9, reviews: 211),
-            CreateBike("EV-005", "Zip Cargo", "EV Hub", "Cargo 80", "Cargo", "TG 09 CG 4410", 78, 100, 549, "Kukatpally", "HUB-05", "Available", "/images/bike-cargo.jpg", "Forest green", 17.4948, 78.3996, load: "80 kg cargo", rating: 4.7, reviews: 74),
+            CreateBike("EV-005", "Zip Cargo", "EV Hub", "Cargo 80", "Cargo", "TG 09 CG 4410", 78,    100, 549, "Kukatpally", "HUB-05", "Available", "/images/bike-cargo.jpg", "Forest green", 17.4948, 78.3996, load: "80 kg cargo", rating: 4.7, reviews: 74),
             CreateBike("EV-006", "Volt Urban", "Volt", "Urban 90", "Commuter", "TG 10 EV 6721", 88, 85, 349, "Secunderabad", "HUB-06", "Available", "/images/bike-amber.jpg", "Sand", 17.4399, 78.4983),
             CreateBike("EV-007", "Nimbus Lite", "Nimbus", "Lite 70", "Commuter", "TG 09 EV 2256", 64, 72, 299, "Madhapur", "HUB-01", "Available", "/images/bike-astrid.jpg", "Cloud white", 17.4483, 78.3915, hourly: 69),
             CreateBike("EV-008", "Tracker X", "Ryder", "Tracker X", "Premium", "TG 07 EV 8819", 97, 130, 529, "Banjara Hills", "HUB-04", "Rented", "/images/bike-ryder.jpg", "Carbon black", 17.4156, 78.4347),
@@ -176,10 +177,10 @@ public static class DbInitializer
         );
 
         await db.Riders.AddRangeAsync(
-            new Rider { Id = "D-01", Name = "Arjun Kumar", Phone = "9849022334", Zone = "West Hyderabad", Rating = 4.9, Status = "On task", TasksDone = 428, EarningsToday = 1450, DeliveriesToday = 7, Vehicle = "EV Cargo · TG 09 CG 4410", Joined = Iso(-420) },
-            new Rider { Id = "D-02", Name = "Ravi Teja", Phone = "9849033445", Zone = "Central Hyderabad", Rating = 4.7, Status = "Online", TasksDone = 312, EarningsToday = 980, DeliveriesToday = 5, Vehicle = "EV Lite · TG 09 EV 2256", Joined = Iso(-250) },
-            new Rider { Id = "D-03", Name = "Sana Begum", Phone = "9849044556", Zone = "Hitech City", Rating = 4.8, Status = "Online", TasksDone = 267, EarningsToday = 1120, DeliveriesToday = 6, Vehicle = "EV Glide · TG 09 EV 5182", Joined = Iso(-180) },
-            new Rider { Id = "D-04", Name = "Vikram Rao", Phone = "9849055667", Zone = "Secunderabad", Rating = 4.6, Status = "Offline", TasksDone = 194, EarningsToday = 0, DeliveriesToday = 0, Vehicle = "EV Sprint · TG 08 EV 1570", Joined = Iso(-90) }
+            new Rider { Id = "D-01", Name = "Arjun Kumar", Phone = "9849022334", Email = "arjun.rider@ev.in", PasswordHash = PasswordHelper.HashPassword("rider123"), Zone = "West Hyderabad", Rating = 4.9, Status = "On task", IsAvailable = true, EmploymentType = "Full-time", DailyCharge = 500, LicenseNumber = "TG0920210045123", TasksDone = 428, EarningsToday = 1450, DeliveriesToday = 7, Vehicle = "EV Cargo · TG 09 CG 4410", Joined = Iso(-420) },
+            new Rider { Id = "D-02", Name = "Ravi Teja", Phone = "9849033445", Email = "ravi.rider@ev.in", PasswordHash = PasswordHelper.HashPassword("rider123"), Zone = "Central Hyderabad", Rating = 4.7, Status = "Online", IsAvailable = true, EmploymentType = "Full-time", DailyCharge = 500, LicenseNumber = "TG0820200018234", TasksDone = 312, EarningsToday = 980, DeliveriesToday = 5, Vehicle = "EV Lite · TG 09 EV 2256", Joined = Iso(-250) },
+            new Rider { Id = "D-03", Name = "Sana Begum", Phone = "9849044556", Email = "sana.rider@ev.in", PasswordHash = PasswordHelper.HashPassword("rider123"), Zone = "Hitech City", Rating = 4.8, Status = "Online", IsAvailable = true, EmploymentType = "Part-time", DailyCharge = 350, LicenseNumber = "TG0720220033891", TasksDone = 267, EarningsToday = 1120, DeliveriesToday = 6, Vehicle = "EV Glide · TG 09 EV 5182", Joined = Iso(-180) },
+            new Rider { Id = "D-04", Name = "Vikram Rao", Phone = "9849055667", Email = "vikram.rider@ev.in", PasswordHash = PasswordHelper.HashPassword("rider123"), Zone = "Secunderabad", Rating = 4.6, Status = "Offline", IsAvailable = false, EmploymentType = "Part-time", DailyCharge = 350, LicenseNumber = "TG1020190029104", TasksDone = 194, EarningsToday = 0, DeliveriesToday = 0, Vehicle = "EV Sprint · TG 08 EV 1570", Joined = Iso(-90) }
         );
 
         await db.Bookings.AddRangeAsync(
@@ -211,14 +212,14 @@ public static class DbInitializer
         );
 
         await db.Tasks.AddRangeAsync(
-            new DeliveryTask { Id = "TSK-301", Type = "Delivery", Customer = "Sneha Reddy", Phone = "9849023456", Address = "Vasavi Nagar, Gachibowli, Hyderabad", BikeName = "Ryder Pro", RiderId = "D-01", Status = "In progress", Time = "Today · 10:30 AM", Amount = 149, Otp = "7293", Notes = "Call on arrival. Handover after OTP." },
-            new DeliveryTask { Id = "TSK-302", Type = "Pickup", Customer = "Rohan Mehta", Phone = "9849012345", Address = "My Home Avatar, Narsingi, Hyderabad", BikeName = "Astrid Glide", RiderId = "D-01", Status = "Pending", Time = "Today · 4:00 PM", Amount = 149, Otp = "4821", Notes = "Return scheduled. Carry inspection sheet." },
-            new DeliveryTask { Id = "TSK-303", Type = "Swap", Customer = "Arjun Kumar", Phone = "9849034567", Address = "KPHB Phase 3, Kukatpally, Hyderabad", BikeName = "Zip Cargo", RiderId = "D-01", Status = "Accepted", Time = "Today · 2:15 PM", Amount = 99, Otp = "3310", Notes = "Battery at 24%. Carry one 60V pack." },
-            new DeliveryTask { Id = "TSK-304", Type = "Delivery", Customer = "Karthik Rao", Phone = "9849078901", Address = "Marredpally, Secunderabad", BikeName = "Sprint One", RiderId = "D-02", Status = "In progress", Time = "Today · 11:00 AM", Amount = 149, Otp = "9145" },
-            new DeliveryTask { Id = "TSK-305", Type = "Pickup", Customer = "Meera Joshi", Phone = "9849010234", Address = "Indira Nagar, Gachibowli", BikeName = "BGauss D15", RiderId = "D-02", Status = "Completed", Time = "Yesterday · 6:00 PM", Amount = 149, Otp = "2277" },
-            new DeliveryTask { Id = "TSK-306", Type = "Return", Customer = "Priya Nair", Phone = "9849045678", Address = "Cyber Towers, Hitech City", BikeName = "Nimbus Lite", RiderId = "D-03", Status = "Pending", Time = "Tomorrow · 9:00 AM", Amount = 99, Otp = "5502", Notes = "Confirm charging cable is returned." },
-            new DeliveryTask { Id = "TSK-307", Type = "Delivery", Customer = "Ananya Iyer", Phone = "9849089012", Address = "Ayyappa Society, Madhapur", BikeName = "Pace Mini", RiderId = "D-03", Status = "Completed", Time = "Yesterday · 12:30 PM", Amount = 149, Otp = "4456" },
-            new DeliveryTask { Id = "TSK-308", Type = "Swap", Customer = "Rahul Teja", Phone = "9849021345", Address = "Nanakramguda, Financial District", BikeName = "Cargo Max", RiderId = "D-04", Status = "Pending", Time = "Tomorrow · 11:30 AM", Amount = 99, Otp = "8803" }
+            new DeliveryTask { Id = "TSK-301", Type = "Delivery", BookingId = "BK-1041", Customer = "Sneha Reddy", Phone = "9849023456", Address = "Vasavi Nagar, Gachibowli, Hyderabad", BikeName = "Ryder Pro", RiderId = "D-01", Status = "In progress", Time = "Today · 10:30 AM", Amount = 149, Otp = "7293", Notes = "Call on arrival. Handover after OTP.", UpdatedAt = DateTime.UtcNow.ToString("O") },
+            new DeliveryTask { Id = "TSK-302", Type = "Pickup", BookingId = "BK-1042", Customer = "Rohan Mehta", Phone = "9849012345", Address = "My Home Avatar, Narsingi, Hyderabad", BikeName = "Astrid Glide", RiderId = "D-01", Status = "Pending", Time = "Today · 4:00 PM", Amount = 149, Otp = "4821", Notes = "Return scheduled. Carry inspection sheet.", UpdatedAt = DateTime.UtcNow.ToString("O") },
+            new DeliveryTask { Id = "TSK-303", Type = "Swap", BookingId = "BK-1040", Customer = "Arjun Kumar", Phone = "9849034567", Address = "KPHB Phase 3, Kukatpally, Hyderabad", BikeName = "Zip Cargo", RiderId = "D-01", Status = "Accepted", Time = "Today · 2:15 PM", Amount = 99, Otp = "3310", Notes = "Battery at 24%. Carry one 60V pack.", UpdatedAt = DateTime.UtcNow.ToString("O") },
+            new DeliveryTask { Id = "TSK-304", Type = "Delivery", BookingId = "BK-1039", Customer = "Karthik Rao", Phone = "9849078901", Address = "Marredpally, Secunderabad", BikeName = "Sprint One", RiderId = "D-02", Status = "In progress", Time = "Today · 11:00 AM", Amount = 149, Otp = "9145", UpdatedAt = DateTime.UtcNow.ToString("O") },
+            new DeliveryTask { Id = "TSK-305", Type = "Pickup", BookingId = "BK-1034", Customer = "Meera Joshi", Phone = "9849010234", Address = "Indira Nagar, Gachibowli", BikeName = "BGauss D15", RiderId = "D-02", Status = "Completed", Time = "Yesterday · 6:00 PM", Amount = 149, Otp = "2277", UpdatedAt = DateTime.UtcNow.AddDays(-1).ToString("O") },
+            new DeliveryTask { Id = "TSK-306", Type = "Return", BookingId = "BK-1037", Customer = "Priya Nair", Phone = "9849045678", Address = "Cyber Towers, Hitech City", BikeName = "Nimbus Lite", RiderId = "D-03", Status = "Pending", Time = "Tomorrow · 9:00 AM", Amount = 99, Otp = "5502", Notes = "Confirm charging cable is returned.", UpdatedAt = DateTime.UtcNow.ToString("O") },
+            new DeliveryTask { Id = "TSK-307", Type = "Delivery", BookingId = "BK-1035", Customer = "Ananya Iyer", Phone = "9849089012", Address = "Ayyappa Society, Madhapur", BikeName = "Pace Mini", RiderId = "D-03", Status = "Completed", Time = "Yesterday · 12:30 PM", Amount = 149, Otp = "4456", UpdatedAt = DateTime.UtcNow.AddDays(-1).ToString("O") },
+            new DeliveryTask { Id = "TSK-308", Type = "Swap", BookingId = "BK-1033", Customer = "Rahul Teja", Phone = "9849021345", Address = "Nanakramguda, Financial District", BikeName = "Cargo Max", RiderId = "D-04", Status = "Pending", Time = "Tomorrow · 11:30 AM", Amount = 99, Otp = "8803", UpdatedAt = DateTime.UtcNow.ToString("O") }
         );
 
         await db.Repairs.AddRangeAsync(
@@ -332,5 +333,43 @@ public static class DbInitializer
         });
 
         await db.SaveChangesAsync();
+    }
+
+    private static async Task BackfillRiderCredentialsAsync(AppDbContext db)
+    {
+        var defaults = new Dictionary<string, (string Email, string EmpType, decimal Charge, string License)>
+        {
+            ["D-01"] = ("arjun.rider@ev.in", "Full-time", 500m, "TG0920210045123"),
+            ["D-02"] = ("ravi.rider@ev.in", "Full-time", 500m, "TG0820200018234"),
+            ["D-03"] = ("sana.rider@ev.in", "Part-time", 350m, "TG0720220033891"),
+            ["D-04"] = ("vikram.rider@ev.in", "Part-time", 350m, "TG1020190029104"),
+        };
+
+        var riders = await db.Riders.Where(r => defaults.Keys.Contains(r.Id)).ToListAsync();
+        var changed = false;
+        foreach (var r in riders)
+        {
+            if (!defaults.TryGetValue(r.Id, out var info)) continue;
+            if (string.IsNullOrWhiteSpace(r.PasswordHash))
+            {
+                r.PasswordHash = PasswordHelper.HashPassword("rider123");
+                changed = true;
+            }
+            if (string.IsNullOrWhiteSpace(r.Email))
+            {
+                r.Email = info.Email;
+                changed = true;
+            }
+            if (string.IsNullOrWhiteSpace(r.LicenseNumber))
+            {
+                r.LicenseNumber = info.License;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await db.SaveChangesAsync();
+        }
     }
 }

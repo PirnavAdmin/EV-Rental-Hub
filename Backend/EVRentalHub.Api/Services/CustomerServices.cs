@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using EVRentalHub.Api.DTOs;
+using EVRentalHub.Api.Middleware;
 using EVRentalHub.Api.Models;
 using EVRentalHub.Api.Repositories;
 
@@ -12,7 +13,7 @@ internal static class CustomerMappingExtensions
         new(c.Id, c.Name, c.Phone, c.Email, c.Area, c.Joined, c.KycStatus, c.Membership, c.Trips, c.Spend, c.Status);
 
     public static CustomerDriverDto ToDriverDto(this Rider d) =>
-        new(d.Id, d.Name, d.Phone, d.Zone, d.Rating, d.Status, d.EmploymentType, d.DailyCharge, d.Vehicle, d.Status == "Online");
+        new(d.Id, d.Name, d.Phone, d.Zone, d.Rating, d.Status, d.EmploymentType, d.DailyCharge, d.Vehicle, d.Status == "Online" && d.IsAvailable);
 
     public static CustomerBookingDto ToBookingDto(this Booking b) =>
         new(b.Id, b.CustomerId, b.CustomerName, b.BikeId, b.BikeName, b.BikeImage, b.Start, b.End, b.Plan,
@@ -44,7 +45,7 @@ public class CustomerAuthService(
 
         var email = request.Email.Trim().ToLowerInvariant();
         if (await customerRepo.ExistsByEmailOrPhoneAsync(email, phone))
-            throw new InvalidOperationException("A customer account with this email or mobile number already exists.");
+            throw new ConflictException("A customer account with this email or mobile number already exists.");
 
         var existingIds = await customerRepo.GetAllIdsAsync();
         var id = IdGenerator.NextId(existingIds, "C-", 3, 1);
@@ -90,7 +91,7 @@ public class CustomerAuthService(
             throw new UnauthorizedAccessException("Invalid email or password.");
 
         if (customer.Status == "Blocked")
-            throw new UnauthorizedAccessException("Your customer account is currently blocked. Contact support.");
+            throw new ForbiddenAccessException("Your customer account is currently blocked. Contact support.");
 
         if (string.IsNullOrWhiteSpace(customer.PasswordHash) || !PasswordHelper.VerifyPassword(request.Password, customer.PasswordHash))
             throw new UnauthorizedAccessException("Invalid email or password.");
@@ -119,7 +120,7 @@ public class CustomerProfileService(ICustomerAccountRepository customerRepo) : I
             throw new ArgumentException("Enter a valid 10-digit Indian mobile number.");
 
         if (await customerRepo.ExistsByEmailOrPhoneAsync(customer.Email, phone, excludeId: customerId))
-            throw new InvalidOperationException("This mobile number is already linked to another customer.");
+            throw new ConflictException("This mobile number is already linked to another customer.");
 
         customer.Name = request.Name.Trim();
         customer.Phone = phone;
@@ -225,13 +226,13 @@ public class CustomerBookingService(
             ?? throw new KeyNotFoundException("Customer profile not found.");
 
         if (customer.Status == "Blocked")
-            throw new InvalidOperationException("Blocked customer accounts cannot create new bookings.");
+            throw new ForbiddenAccessException("Blocked customer accounts cannot create new bookings.");
 
         var bike = await bikeRepo.GetByIdAsync(request.BikeId)
             ?? throw new KeyNotFoundException($"Bike '{request.BikeId}' was not found.");
 
         if (bike.Status != "Available" || await bikeRepo.HasActiveOrUpcomingBookingAsync(bike.Id))
-            throw new InvalidOperationException($"Bike '{bike.Name}' is currently not available for booking.");
+            throw new ConflictException($"Bike '{bike.Name}' is currently not available for booking.");
 
         var (_, _, days) = ParseAndValidateDates(request.PickupDate, request.ReturnDate);
 
@@ -249,14 +250,14 @@ public class CustomerBookingService(
                 selectedDriver = await driverRepo.GetByIdAsync(request.DriverId)
                     ?? throw new KeyNotFoundException($"Driver '{request.DriverId}' was not found.");
 
-                if (selectedDriver.Status != "Online")
-                    throw new InvalidOperationException($"Driver '{selectedDriver.Name}' is currently unavailable ({selectedDriver.Status}).");
+                if (selectedDriver.Status != "Online" || !selectedDriver.IsAvailable)
+                    throw new ConflictException($"Driver '{selectedDriver.Name}' is currently unavailable ({selectedDriver.Status}).");
             }
             else
             {
                 var candidates = await driverRepo.GetAllAsync(request.DriverEmploymentType, availableOnly: true);
                 selectedDriver = candidates.FirstOrDefault()
-                    ?? throw new InvalidOperationException("No available drivers found matching the selected type.");
+                    ?? throw new ConflictException("No available drivers found matching the selected type.");
             }
         }
 
@@ -280,6 +281,7 @@ public class CustomerBookingService(
         var bookingId = IdGenerator.NextId(await bookingRepo.GetAllBookingIdsAsync(), "BK-", 4, 1033);
         var otp = Random.Shared.Next(1000, 10000).ToString();
 
+        var paymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "UPI" : request.PaymentMethod.Trim();
         var booking = new Booking
         {
             Id = bookingId,
@@ -295,6 +297,8 @@ public class CustomerBookingService(
             Deposit = bike.Deposit,
             Status = bookingStatus,
             PaymentStatus = "Paid",
+            PaymentMethod = paymentMethod,
+            PickupLocation = address,
             Fulfilment = request.Fulfilment,
             Address = address,
             HubId = hubId,
@@ -320,17 +324,19 @@ public class CustomerBookingService(
             await bookingRepo.AddTaskAsync(new DeliveryTask
             {
                 Id = taskId,
+                BookingId = bookingId,
                 Type = request.Fulfilment == "Doorstep delivery" ? "Delivery" : "Pickup",
                 Customer = customer.Name,
                 Phone = customer.Phone,
                 Address = address,
                 BikeName = bike.Name,
                 RiderId = selectedDriver.Id,
-                Status = "Pending",
+                Status = "Assigned",
                 Time = $"{request.PickupDate} · 09:00 AM",
-                Amount = driverCharge,
+                Amount = driverCharge > 0 ? driverCharge : deliveryFee,
                 Otp = otp,
-                Notes = $"Customer booking {bookingId} ({selectedDriver.EmploymentType} driver)."
+                Notes = $"Customer booking {bookingId} ({selectedDriver.EmploymentType} driver).",
+                UpdatedAt = DateTime.UtcNow.ToString("O")
             });
         }
 
@@ -341,7 +347,7 @@ public class CustomerBookingService(
             Customer = customer.Name,
             BookingId = bookingId,
             Amount = totalAmount + bike.Deposit,
-            Method = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "UPI" : request.PaymentMethod.Trim(),
+            Method = paymentMethod,
             Status = "Paid",
             Date = todayIso,
             Type = "Rental"
@@ -392,13 +398,24 @@ public class CustomerBookingService(
             ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found.");
 
         if (booking.Status == "Completed" || booking.Status == "Cancelled")
-            throw new InvalidOperationException($"Booking '{bookingId}' is already {booking.Status}.");
+            throw new ConflictException($"Booking '{bookingId}' is already {booking.Status}.");
+
+        if (booking.Status != "Upcoming")
+            throw new UnprocessableEntityException("Cancellation is only permitted for upcoming bookings before handover.");
 
         booking.Status = "Cancelled";
         if (booking.PaymentStatus == "Paid")
             booking.PaymentStatus = "Refunded";
 
         await bookingRepo.UpdateAsync(booking);
+
+        var linkedTasks = await bookingRepo.GetTasksByBookingIdAsync(bookingId);
+        foreach (var task in linkedTasks.Where(t => t.Status is not ("Delivered" or "Completed" or "Cancelled")))
+        {
+            task.Status = "Cancelled";
+            task.UpdatedAt = DateTime.UtcNow.ToString("O");
+            await bookingRepo.UpdateTaskAsync(task);
+        }
 
         var bike = await bikeRepo.GetByIdAsync(booking.BikeId);
         if (bike is not null)
@@ -412,7 +429,7 @@ public class CustomerBookingService(
             var driver = await driverRepo.GetByIdAsync(booking.DriverId);
             if (driver is not null && driver.Status == "On task")
             {
-                driver.Status = "Online";
+                driver.Status = driver.IsAvailable ? "Online" : "Offline";
                 await driverRepo.UpdateAsync(driver);
             }
         }
@@ -488,7 +505,7 @@ public class CustomerPaymentService(
             ?? throw new KeyNotFoundException($"Payment '{paymentId}' was not found.");
 
         if (!payment.Customer.Equals(customer.Name, StringComparison.OrdinalIgnoreCase))
-            throw new UnauthorizedAccessException("You do not have access to this payment record.");
+            throw new ForbiddenAccessException("You do not have access to this payment record.");
 
         return payment.ToPaymentDto();
     }
@@ -503,6 +520,12 @@ public class CustomerPaymentService(
 
         var booking = await bookingRepo.GetByIdForCustomerAsync(request.BookingId, customer.Id, customer.Name)
             ?? throw new KeyNotFoundException($"Booking '{request.BookingId}' was not found.");
+
+        if (booking.Status is not ("Active" or "Upcoming"))
+            throw new ConflictException($"Payments cannot be initiated for {booking.Status.ToLowerInvariant()} bookings.");
+
+        if (booking.PaymentStatus is not ("Pending" or "Failed"))
+            throw new ConflictException($"Booking '{booking.Id}' already has payment status '{booking.PaymentStatus}'.");
 
         var totalAmount = booking.Amount + booking.Deposit;
         var paymentId = IdGenerator.NextId(await paymentRepo.GetAllIdsAsync(), "PAY-", 4, 5001);
@@ -541,14 +564,17 @@ public class CustomerPaymentService(
             ?? throw new KeyNotFoundException($"Payment '{paymentId}' was not found.");
 
         if (!payment.Customer.Equals(customer.Name, StringComparison.OrdinalIgnoreCase))
-            throw new UnauthorizedAccessException("You do not have access to this payment record.");
+            throw new ForbiddenAccessException("You do not have access to this payment record.");
+
+        if (payment.Status is "Paid" or "Refunded")
+            throw new ConflictException($"Payment '{paymentId}' is already {payment.Status} and cannot be modified.");
 
         payment.Status = status;
         payment.Date = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await paymentRepo.UpdateAsync(payment);
 
         var booking = await bookingRepo.GetByIdForCustomerAsync(payment.BookingId, customer.Id, customer.Name);
-        if (booking is not null && (status == "Paid" || status == "Pending" || status == "Refunded"))
+        if (booking is not null && status is "Paid" or "Pending" or "Failed" or "Refunded")
         {
             booking.PaymentStatus = status;
             await bookingRepo.UpdateAsync(booking);

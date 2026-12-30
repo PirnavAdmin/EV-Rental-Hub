@@ -15,6 +15,9 @@ public static class CustomerSchemaInitializer
             ("Bookings", "DriverId", "ALTER TABLE `Bookings` ADD COLUMN `DriverId` varchar(20) NULL"),
             ("Bookings", "DriverName", "ALTER TABLE `Bookings` ADD COLUMN `DriverName` varchar(100) NULL"),
             ("Bookings", "DriverCharge", "ALTER TABLE `Bookings` ADD COLUMN `DriverCharge` decimal(10,2) NOT NULL DEFAULT 0.00"),
+            ("Bookings", "PaymentMethod", "ALTER TABLE `Bookings` ADD COLUMN `PaymentMethod` varchar(40) NULL"),
+            ("Bookings", "PickupLocation", "ALTER TABLE `Bookings` ADD COLUMN `PickupLocation` varchar(250) NULL"),
+            ("Bookings", "CancellationCharge", "ALTER TABLE `Bookings` ADD COLUMN `CancellationCharge` decimal(10,2) NULL"),
         };
 
         foreach (var (table, column, alterSql) in statements)
@@ -31,5 +34,15 @@ public static class CustomerSchemaInitializer
                 await db.Database.ExecuteSqlRawAsync(alterSql);
             }
         }
+
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS `NoticeReadReceipts` (
+                `Id` int NOT NULL AUTO_INCREMENT,
+                `NoticeId` varchar(30) NOT NULL,
+                `UserId` varchar(30) NOT NULL,
+                `ReadUtc` datetime(6) NOT NULL,
+                PRIMARY KEY (`Id`),
+                UNIQUE KEY `IX_NoticeReadReceipts_NoticeId_UserId` (`NoticeId`, `UserId`)
+            );");
     }
 }

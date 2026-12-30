@@ -39,6 +39,8 @@ public interface ICustomerBookingRepository
     Task<PlatformSettings?> GetSettingsAsync();
     Task<Booking> AddAsync(Booking booking);
     Task AddTaskAsync(DeliveryTask task);
+    Task<List<DeliveryTask>> GetTasksByBookingIdAsync(string bookingId);
+    Task UpdateTaskAsync(DeliveryTask task);
     Task UpdateAsync(Booking booking);
     Task AddNoticeAsync(Notice notice);
 }

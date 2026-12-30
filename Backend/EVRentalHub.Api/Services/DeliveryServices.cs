@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using EVRentalHub.Api.DTOs;
+using EVRentalHub.Api.Middleware;
 using EVRentalHub.Api.Models;
 using EVRentalHub.Api.Repositories;
 
@@ -17,9 +19,10 @@ public class DeliveryAuthService : IDeliveryAuthService
 
     public async Task<DeliveryAuthResponse> RegisterAsync(DeliveryRegisterRequest request)
     {
-        if (await _riders.ExistsByEmailOrPhoneAsync(request.Email, request.Phone))
+        var phone = CustomerMappingExtensions.NormalizeIndianPhone(request.Phone);
+        if (await _riders.ExistsByEmailOrPhoneAsync(request.Email, phone))
         {
-            throw new InvalidOperationException("A driver with this email or phone number already exists.");
+            throw new ConflictException("A driver with this email or phone number already exists.");
         }
 
         var existingIds = await _riders.GetExistingIdsAsync();
@@ -30,7 +33,7 @@ public class DeliveryAuthService : IDeliveryAuthService
             Id = riderId,
             Name = request.Name.Trim(),
             Email = request.Email.Trim().ToLowerInvariant(),
-            Phone = request.Phone.Trim(),
+            Phone = phone,
             PasswordHash = PasswordHelper.HashPassword(request.Password),
             Zone = string.IsNullOrWhiteSpace(request.Zone) ? "Central" : request.Zone.Trim(),
             Vehicle = string.IsNullOrWhiteSpace(request.Vehicle) ? "EV Scooter" : request.Vehicle.Trim(),
@@ -70,6 +73,11 @@ public class DeliveryAuthService : IDeliveryAuthService
         if (!PasswordHelper.VerifyPassword(request.Password, rider.PasswordHash))
         {
             throw new UnauthorizedAccessException("Invalid driver credentials.");
+        }
+
+        if (Regex.IsMatch(rider.Status, "pending|inactive|suspended|disabled|blocked|rejected", RegexOptions.IgnoreCase))
+        {
+            throw new ForbiddenAccessException($"Your delivery account status is '{rider.Status}'. Contact support.");
         }
 
         var session = new SessionDto("delivery", rider.Id, rider.Name, rider.Phone, rider.Email);
@@ -262,7 +270,7 @@ public class DeliveryOperationsService : IDeliveryOperationsService
 
         if (task.Status is not ("Assigned" or "Pending"))
         {
-            throw new InvalidOperationException($"Cannot accept delivery task in '{task.Status}' status.");
+            throw new ConflictException($"Cannot accept delivery task in '{task.Status}' status.");
         }
 
         task.Status = "Accepted";
@@ -302,13 +310,13 @@ public class DeliveryOperationsService : IDeliveryOperationsService
 
         if (task.Status is not ("Assigned" or "Pending"))
         {
-            throw new InvalidOperationException($"Cannot reject delivery task in '{task.Status}' status.");
+            throw new ConflictException($"Cannot reject delivery task in '{task.Status}' status.");
         }
 
         task.Status = "Cancelled";
         task.UpdatedAt = DateTime.UtcNow.ToString("O");
         var reason = string.IsNullOrWhiteSpace(request?.Notes) ? "Rejected by driver." : $"Rejected by driver: {request.Notes.Trim()}";
-        task.Notes = reason;
+        task.Notes = reason.Length > 300 ? reason[..300] : reason;
 
         await _tasks.UpdateTaskAsync(task);
         await _tasks.SaveChangesAsync();
@@ -332,20 +340,30 @@ public class DeliveryOperationsService : IDeliveryOperationsService
 
         if (task.Status is "Delivered" or "Completed")
         {
-            throw new InvalidOperationException("Completed deliveries cannot be modified.");
+            throw new ConflictException("Completed deliveries cannot be modified.");
         }
 
-        if (task.Status == "Cancelled" && normalizedStatus != "Cancelled")
+        if (task.Status == "Cancelled")
         {
-            throw new InvalidOperationException("Cancelled deliveries cannot be reopened.");
+            throw new ConflictException("Cancelled deliveries cannot be reopened or modified.");
         }
 
-        if (normalizedStatus == "Delivered" &&
-            !string.IsNullOrWhiteSpace(request.Otp) &&
-            !string.IsNullOrWhiteSpace(task.Otp) &&
-            !string.Equals(request.Otp.Trim(), task.Otp.Trim(), StringComparison.Ordinal))
+        if (task.Status is "Assigned" or "Pending" && normalizedStatus is not ("Accepted" or "Cancelled"))
         {
-            throw new ArgumentException("Invalid delivery OTP.");
+            throw new ConflictException($"Cannot move task directly from '{task.Status}' to '{normalizedStatus}'. Accept the task first.");
+        }
+
+        if (normalizedStatus == "Delivered" && !string.IsNullOrWhiteSpace(task.Otp))
+        {
+            var suppliedOtp = request.Otp?.Trim() ?? string.Empty;
+            if (!Regex.IsMatch(suppliedOtp, @"^\d{4}$"))
+            {
+                throw new ArgumentException("A 4-digit customer handover OTP is required to complete delivery.");
+            }
+            if (!string.Equals(suppliedOtp, task.Otp.Trim(), StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid delivery OTP.");
+            }
         }
 
         var previousStatus = task.Status;
@@ -447,7 +465,7 @@ public class DeliveryOperationsService : IDeliveryOperationsService
             var task = new DeliveryTask
             {
                 Id = nextTaskId,
-                Type = booking.Fulfilment == "Home delivery" ? "Delivery" : "Driver Trip",
+                Type = booking.Fulfilment is "Doorstep delivery" or "Home delivery" ? "Delivery" : "Driver Trip",
                 Customer = booking.CustomerName,
                 Phone = customerPhones.GetValueOrDefault(booking.CustomerId, string.Empty),
                 Address = string.IsNullOrWhiteSpace(booking.Address) ? (booking.HubId ?? "Hub Pickup") : booking.Address,
