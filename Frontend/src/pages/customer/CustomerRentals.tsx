@@ -18,13 +18,48 @@ import { ExploreBikesEmbedded } from "../public/Bikes";
 import { ApiError } from "../../services/adminApi";
 import { getCustomerBikeById, getCustomerBookingById, type CustomerBookingDetails, eligibleRental, rentalTotal, type BillingBooking } from "../../services/customerApi";
 import type { CustomerBike as Bike } from "../../services/customerApi";
+import { CopyButton } from "./features/CopyButton";
+import { ActiveRentalCountdown } from "./features/ActiveRentalCountdown";
+import { PickupHubCard } from "./features/PickupHubCard";
+import { PrintActionButtons, type PrintableDocumentData } from "./features/PrintDocument";
+import { RentAgainModal } from "./features/RentAgainModal";
+import { useFavoriteBikes } from "./features/useFavoriteBikes";
+import { useRecentlyViewed } from "./features/useRecentlyViewed";
+import { RecentlyViewedBikes } from "./features/RecentlyViewedBikes";
+import { BatteryRangeEstimator } from "./features/BatteryRangeEstimator";
+import { CalendarExportButton } from "./features/CalendarExportButton";
+import { LowBatteryHubAlert } from "./features/LowBatteryHubAlert";
+import { ShareButton } from "./features/ShareButton";
+import "./features/CustomerFeatures.css";
 
 export function BrowseBikesDashboard() {
+  const { session, toast } = useApp();
+  const userId = session?.role === "customer" ? session.userId : null;
+  const { favoriteIds, toggleFavorite } = useFavoriteBikes(userId);
+  const { recentIds, clearRecent } = useRecentlyViewed(userId);
+  const { bikes } = useRentalFleet();
+  const handleToggle = (id: string) => {
+    const added = toggleFavorite(id);
+    toast(
+      "success",
+      added ? "Saved to favourites" : "Removed from saved bikes",
+      added
+        ? "Filter by Saved Bikes anytime to find it quickly."
+        : "You can save it again anytime.",
+    );
+  };
   return (
     <>
-      <PageHeader eyebrow="Fleet catalogue" title="Browse electric bikes" subtitle="Live fleet availability. Compare, review and reserve in a few clicks." actions={<Link to="/bikes" className="btn btn-ghost btn-sm"><RouteIcon size={14} /> Full catalogue</Link>} />
-      <ExploreBikesEmbedded />
-      <div className="demo-notice compact" style={{ marginTop: 14 }}><ShieldCheck size={13} /><span>Availability and pricing are checked again before booking.</span></div>
+      <PageHeader eyebrow="Fleet catalogue" title="Browse electric bikes" subtitle="Live fleet availability. Compare, save favourites and reserve in a few clicks." actions={<Link to="/bikes" className="btn btn-ghost btn-sm"><RouteIcon size={14} /> Full catalogue</Link>} />
+      <RecentlyViewedBikes
+        recentIds={recentIds}
+        bikes={bikes}
+        favoriteIds={favoriteIds}
+        onToggleFavorite={handleToggle}
+        onClear={clearRecent}
+      />
+      <ExploreBikesEmbedded favoriteIds={favoriteIds} onToggleFavorite={handleToggle} />
+      <div className="demo-notice compact" style={{ marginTop: 14 }}><ShieldCheck size={13} /><span>Availability and pricing are checked again before booking. Saved bikes &amp; browsing history are stored per account in this browser.</span></div>
     </>
   );
 }
@@ -123,22 +158,57 @@ function InvoiceModal({ id, bikes, onClose }: { id: string; bikes: Bike[]; onClo
     ["Driver charge", money(booking.driverCharge)], ["Rental amount", money(booking.amount)],
     ["Security deposit", money(booking.deposit)], ["Total incl. deposit", money(totalDue(booking))],
   ];
+  const printDoc: PrintableDocumentData = {
+    title: "Booking Summary",
+    subtitle: "Personal rental summary (not an official tax invoice)",
+    referenceId: booking.id,
+    status: booking.status ?? unavailable,
+    rows: [
+      { label: "Customer", value: booking.customerName || booking.customerId || unavailable },
+      { label: "Booking ID", value: booking.id },
+      { label: "Bike", value: booking.bikeName ?? bike?.name ?? booking.bikeId ?? unavailable },
+      { label: "Model", value: (bike && [bike.brand, bike.model].filter(Boolean).join(" ")) || unavailable },
+      { label: "Registration", value: bike?.regNo || unavailable },
+      { label: "Pickup Date", value: showDate(booking.start) },
+      { label: "Return Date", value: showDate(booking.end) },
+      { label: "Duration", value: rentalDuration(booking) || unavailable },
+      { label: "Plan / Fulfilment", value: [booking.plan, booking.fulfilment].filter(Boolean).join(" · ") || unavailable },
+      { label: "Pickup / Return Hub", value: booking.hubId || unavailable },
+      { label: "Rental Amount", value: money(booking.amount) },
+      { label: "Security Deposit", value: money(booking.deposit) },
+      { label: "Total Incl. Deposit", value: money(totalDue(booking)) },
+      { label: "Payment Status", value: booking.paymentStatus ?? unavailable },
+    ],
+    disclaimer:
+      "This is a personal booking summary generated from your verified account records. It is not an official tax invoice. OTPs and authentication details are intentionally omitted.",
+  };
   return <Modal open onClose={onClose} title={"Booking " + booking.id} subtitle="Booking details and payment records" size="md" icon={FileText}
     footer={<><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+    <PrintActionButtons doc={printDoc} label="Booking Summary" />
     <button className="btn btn-ghost" disabled={!complete || !payments.length} onClick={() => downloadSummary(payments)}>
-      <Download size={14} /> Download payment summary
+      <Download size={14} /> CSV Summary
     </button></>}>
     <div style={{ height: 130, overflow: "hidden" }}>
       <BikeImage src={booking.bikeImage || bike?.image || ""} alt={booking.bikeName ?? bike?.name ?? "Bike"}/>
     </div>
     {bikeError && <p className="muted tiny" role="status">Latest bike details unavailable. <button className="link-btn" onClick={() => setRevision(n => n + 1)}>Retry</button></p>}
     <div className="detail-list" style={{ overflowWrap: "anywhere" }}>
+      <div><span>Booking ID</span><b>{booking.id}<CopyButton value={booking.id} label="Booking ID" /></b></div>
       <div><span>Booking status</span><StatusBadge status={booking.status ?? unavailable} /></div>
       <div><span>Payment status</span><StatusBadge status={booking.paymentStatus ?? unavailable} /></div>
       {booking.driverId && <AssignedDriverDetails id={booking.driverId}/>}
       {details.map(([label, value]) => <div key={label}><span>{label}</span><b>{value || unavailable}</b></div>)}
       <BookingBalance booking={booking}/>
     </div>
+    <PickupHubCard hubId={booking.hubId} pickupDate={showDate(booking.start)} compact />
+    <CalendarExportButton
+      bookingId={booking.id}
+      bikeName={booking.bikeName ?? bike?.name}
+      start={booking.start}
+      end={booking.end}
+      hubName={booking.hubId}
+      hubAddress={booking.address}
+    />
     {payments.map(p => <div className="between" style={{ flexWrap: "wrap", overflowWrap: "anywhere" }} key={p.id}><span>{p.id} {p.method}</span><StatusBadge status={p.status ?? unavailable} /><b>{money(p.amount)}</b><PaymentDetailsLink id={p.id}/></div>)}
     {!payments.length && <p>{loading ? "Loading payment history..." : billingError || "No verified payment records available."}</p>}
     <p className="muted tiny">The download is a personal summary. Official invoices, receipts and feedback submission are unavailable.</p>
@@ -148,9 +218,9 @@ function InvoiceModal({ id, bikes, onClose }: { id: string; bikes: Bike[]; onClo
         <button className="btn btn-primary btn-sm" onClick={() => { onClose(); setCheckout(booking.id); }}>Pay now</button>}
       <Link className="btn btn-ghost btn-sm" to="/customer/payments" state={payments.length === 1 ? { paymentId: payments[0].id } : undefined}>{payments.length === 1 ? "View payment details" : "View payments"}</Link>
       <Link className="btn btn-ghost btn-sm" to="/customer/support">Contact support</Link>
-      <button className="btn btn-ghost btn-sm" disabled>Download invoice</button>
-      <button className="btn btn-ghost btn-sm" disabled>Download receipt</button>
-      <button className="btn btn-ghost btn-sm" disabled>Submit feedback</button>
+      <button className="btn btn-ghost btn-sm" disabled title="Official tax invoices are generated server-side and are not yet enabled.">Download invoice</button>
+      <button className="btn btn-ghost btn-sm" disabled title="Use Print Booking Summary above for a personal receipt copy.">Official receipt</button>
+      <button className="btn btn-ghost btn-sm" disabled={booking.status !== "Completed"} title={booking.status === "Completed" ? "Visit Feedback page to share your rating." : "Feedback is available after rental completion."}>Submit feedback</button>
     </div>
   </Modal>;
 }
@@ -173,6 +243,7 @@ function BookingList({ history }: { history: boolean }) {
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
   const [rebook, setRebook] = useState<Bike | null>(null);
+  const [rentAgainTarget, setRentAgainTarget] = useState<{ bikeId: string; bikeName?: string | null; previousPlan?: string | null } | null>(null);
   const invalidRange = !!from && !!until && from > until;
   const [oldest, setOldest] = useState(false);
   const location = useLocation();
@@ -292,14 +363,21 @@ function BookingList({ history }: { history: boolean }) {
             {b.status === "Active" && <Link className="btn btn-ghost" to={"/customer/active?id=" + encodeURIComponent(b.id)}>Manage</Link>}
             <CancelBookingButton booking={b}/>
             {ledger?.complete && eligibleRental(b) && !ledger.blocked.has(b.id) && <button className="btn btn-primary" onClick={() => setCheckout(b.id)}>Pay now</button>}
-            {history && b.bikeId && <button className="btn btn-ghost" disabled={!fleet.has(b.bikeId)}
-              onClick={() => setRebook(fleet.get(b.bikeId ?? "") ?? null)}><RotateCcw size={13} /> Book again</button>}
-            {!history && b.bikeId && <Link to={"/bikes/" + encodeURIComponent(b.bikeId)} className="icon-btn" title="Rent again" aria-label="Rent again"><RotateCcw size={13} /></Link>}
+            {b.bikeId && <button className="btn btn-ghost btn-sm" onClick={() => setRentAgainTarget({ bikeId: b.bikeId!, bikeName: b.bikeName, previousPlan: b.plan })}><RotateCcw size={13} /> Rent again</button>}
           </div> },
         ]} />
     </>}
     {invoice && <InvoiceModal key={invoice} id={invoice} bikes={bikes} onClose={() => setInvoice("")} />}
     {rebook && <BookingModal bike={rebook} fleet={bikes} open onClose={() => setRebook(null)} />}
+    {rentAgainTarget && (
+      <RentAgainModal
+        bikeId={rentAgainTarget.bikeId}
+        bikeName={rentAgainTarget.bikeName}
+        previousPlan={rentAgainTarget.previousPlan}
+        fleet={bikes}
+        onClose={() => setRentAgainTarget(null)}
+      />
+    )}
   </>;
 }
 
@@ -322,6 +400,11 @@ export function CustomerActiveRental() {
     {active.length > 1 && <Tabs active={booking.id} onChange={id => setParams({ id })} tabs={active.map(b => ({ id: b.id, label: b.id }))} />}
     {booking && <div className="grid-main-side">
       <div>
+        <LowBatteryHubAlert
+          battery={bike?.battery}
+          ratedRange={bike?.range}
+          fallbackHubId={booking.hubId}
+        />
         <div className="active-rental-card">
           <div className="between" style={{ position: "relative", zIndex: 1 }}><div className="eyebrow">On the road</div><StatusBadge status={booking.status ?? unavailable} /></div>
           <div className="rental-main">
@@ -340,25 +423,35 @@ export function CustomerActiveRental() {
             </div>
             <div className="rental-visual">{image && <BikeImage src={image} alt={booking.bikeName ?? "Bike"} />}</div>
           </div>
+          <ActiveRentalCountdown start={booking.start} end={booking.end} status={booking.status} />
         </div>
         <div className="grid-2" style={{ marginTop: 14 }}>
           <div className="card"><div className="card-head"><h3>Rental driver</h3><Truck size={16} /></div>
             <div className="card-body">
               {booking.driverId && <p>{booking.driverName ?? booking.driverId}</p>}
               <AssignedDriverDetails id={booking.driverId}/>
-              <Link className="btn btn-ghost btn-sm" to="/customer/tracking">View available drivers</Link>
+              <Link className="btn btn-ghost btn-sm" to="/customer/drivers">View available drivers</Link>
             </div>
           </div>
           <div className="card"><div className="card-head"><h3>Rental details</h3></div><div className="card-body">
             <div className="detail-list">
-              <div><span>Booking ID</span><b>{booking.id}</b></div>
+              <div><span>Booking ID</span><b>{booking.id}<CopyButton value={booking.id} label="Booking ID" /></b></div>
               <div><span>Duration</span><b>{rentalDuration(booking)}</b></div>
               <div><span>Fulfilment</span><b>{booking.fulfilment}</b></div>
               <div><span>Hub</span><b>{booking.hubId ?? unavailable}</b></div>
               <div><span>Payment</span><StatusBadge status={booking.paymentStatus ?? unavailable} /></div>
             </div>
             <p className="muted tiny">{booking.address}</p>
-            {booking.otp && <div className="otp-banner"><div><small>Handover OTP</small><b>{booking.otp}</b></div></div>}
+            {booking.otp && <div className="otp-banner"><div><small>Handover OTP</small><b>{booking.otp}<CopyButton value={booking.otp} label="OTP" /></b></div></div>}
+            <PickupHubCard hubId={booking.hubId} pickupDate={showDate(booking.start)} compact />
+    <CalendarExportButton
+      bookingId={booking.id}
+      bikeName={booking.bikeName ?? bike?.name}
+      start={booking.start}
+      end={booking.end}
+      hubName={booking.hubId}
+      hubAddress={booking.address}
+    />
           </div></div>
         </div>
         <div className="card" style={{ marginTop: 14 }}><div className="card-head"><h3>Rental timeline</h3></div><div className="card-body">
@@ -370,11 +463,20 @@ export function CustomerActiveRental() {
         </div></div>
       </div>
       <div className="stack">
-        <div className="card"><div className="card-head"><h3>Battery status</h3><BatteryCharging size={16} /></div><div className="card-body">
+        <div className="card"><div className="card-head"><h3>Battery status &amp; range</h3><BatteryCharging size={16} /></div><div className="card-body">
           {bike?.battery != null ? <BatteryRing value={bike.battery} /> : <p>Battery data unavailable.</p>}
           {bike?.health != null && <p>Battery health {bike.health}%</p>}
-          <Link to="/customer/hubs" className="btn btn-green btn-block btn-sm">Find battery hubs</Link>
+          <BatteryRangeEstimator battery={bike?.battery} ratedRange={bike?.range} compact />
+          <Link to="/customer/hubs" className="btn btn-green btn-block btn-sm" style={{ marginTop: 10 }}>Find battery hubs</Link>
         </div></div>
+        <CalendarExportButton
+          bookingId={booking.id}
+          bikeName={booking.bikeName ?? bike?.name}
+          start={booking.start}
+          end={booking.end}
+          hubName={booking.hubId}
+          hubAddress={booking.address}
+        />
         <div className="card"><div className="card-head"><h3>Rental charges</h3></div><div className="card-body">
           <div className="bs-lines">
             <div><span>Rental amount</span><b>{money(booking.amount)}</b></div>
@@ -389,9 +491,12 @@ export function CustomerActiveRental() {
           <Link to="/customer/payments" className="info-strip">View payments</Link>
         </div></div>
         <div className="card card-pad">
-          <p className="muted small">Contact support for extensions, returns and pickup requests.</p>
-          <div className="row" style={{ flexWrap: "wrap" }}>
-            {["Extend rental", "Return bike", "Request pickup"].map(label => <button key={label} disabled className="btn btn-ghost btn-sm">{label}</button>)}
+          <p className="muted small">Self-service extension, return, and pickup endpoints are not enabled yet. Contact support to request any change.</p>
+          <div className="row" style={{ flexWrap: "wrap", marginTop: 8 }}>
+            <button disabled className="btn btn-ghost btn-sm" title="Extension API unavailable — use Help & support to request.">Extend rental</button>
+            <button disabled className="btn btn-ghost btn-sm" title="Return scheduling is handled via your pickup hub or Help & support.">Return bike</button>
+            <button disabled className="btn btn-ghost btn-sm" title="Doorstep pickup eligibility is confirmed by Support.">Request pickup</button>
+            <Link to="/customer/support" className="btn btn-primary btn-sm"><Headphones size={13} /> Help &amp; support</Link>
           </div>
         </div>
       </div>
@@ -405,8 +510,8 @@ export function CustomerTracking() {
   const assigned = [...(ledger?.bookings.values() ?? [])].filter(b => b.driverId && ["Active", "Upcoming"].includes(b.status ?? ""));
   return (
     <>
-      <PageHeader eyebrow="Delivery tracking" title="Drivers & deliveries" subtitle="Choose a driver for a new rental. Live locations and arrival times are unavailable."
-        actions={<Link className="btn btn-ghost btn-sm" to="/customer/requests"><Headphones size={14} /> Service requests</Link>} />
+      <PageHeader eyebrow="Rental options" title="Rental drivers" subtitle="Choose a driver for a new rental. Live locations and arrival times are unavailable."
+        actions={<Link className="btn btn-ghost btn-sm" to="/customer/support"><Headphones size={14} /> Service requests</Link>} />
       {assigned.map(b => <div key={b.id} className="rider-profile-card">
         <div className="rider-top"><span className="avatar green"><Truck size={18} /></span>
           <div><h3>{b.driverName ?? b.driverId}</h3><p>Assigned · {b.driverId} · {b.fulfilment}</p></div>
@@ -433,7 +538,19 @@ export function CustomerHubs() {
           <div className="hub-top"><span className="hub-mark"><BatteryCharging size={18} /></span><div><h3>{h.name}</h3><small>{h.id} · {h.area}</small></div><StatusBadge status={h.status} /></div>
           <p className="hub-address"><MapPin size={13} /> {h.address}</p>
           <div className="hub-metrics"><div><small>Charging</small><b>{h.chargingPoints}/{h.totalPoints}</b></div><div><small>Stock</small><b>{h.batteryStock}</b></div><div><small>Swap ready</small><b className="green">{h.swapAvailable}</b></div></div>
-          <div className="hub-foot"><span className="hub-hours"><Clock3 size={11} /> {h.hours}</span><a className="btn btn-ghost" href={`https://www.openstreetmap.org/directions?to=${h.lat}%2C${h.lng}`} target="_blank" rel="noopener noreferrer">Directions <Navigation size={11} /></a></div>
+          <div className="hub-foot">
+            <span className="hub-hours"><Clock3 size={11} /> {h.hours}</span>
+            <div className="row" style={{ gap: 6 }}>
+              <ShareButton
+                compact
+                title={h.name}
+                text={`${h.name} (${h.address}) on EV Rental Hub`}
+                path="/customer/hubs"
+                locationText={`${h.name}, ${h.address} (${h.lat}, ${h.lng})`}
+              />
+              <a className="btn btn-ghost" href={`https://www.openstreetmap.org/directions?to=${h.lat}%2C${h.lng}`} target="_blank" rel="noopener noreferrer">Directions <Navigation size={11} /></a>
+            </div>
+          </div>
         </article>
       ))}</div>
       <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Request a doorstep battery swap</h3><p>Doorstep dispatch is unavailable</p></div><BatteryCharging size={17} style={{ color: "var(--green)" }} /></div><div className="card-body"><div className="grid-2">
@@ -441,7 +558,7 @@ export function CustomerHubs() {
           {notice}<label className="field"><span className="field-label">Your bike</span><select value={bikeId} onChange={(e) => setBikeId(e.target.value)}><option value="">Choose a bike</option>{bikes.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.regNo} · {measure(b.battery, "%")}</option>)}</select></label>
         </div>
         <div className="insight-strip" style={{ alignSelf: "start" }}><ShieldCheck size={15} /><span>Driver selection is currently supported only for new rental pickups and deliveries.</span></div>
-      </div><Link className="btn btn-primary" style={{ marginTop: 11 }} to="/customer/tracking"><BatteryCharging size={15} /> View available drivers</Link></div></div>
+      </div><Link className="btn btn-primary" style={{ marginTop: 11 }} to="/customer/drivers"><BatteryCharging size={15} /> View available drivers</Link></div></div>
     </>
   );
 }

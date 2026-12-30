@@ -1,19 +1,31 @@
 import { CancelBookingButton } from "../../components/BookingCancellation";
 import { PaymentDetailsLink } from "./paymentSummary";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiFetch, customerConnection, getAuthToken } from "../../services/adminApi";
 import { AssignedDriverDetails, DriverSelection } from "../../components/DriverSelection";
 import { money } from "../../context/CustomerPaymentsContext";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, BatteryCharging, Bike as BikeIcon, CalendarDays, CheckCircle2, Clock3, CreditCard,
-  Gauge, Headphones, MapPin, Navigation, RefreshCcw, ShieldCheck, Sparkles, Truck, Wallet,
+  Gauge, Headphones, MapPin, Navigation, Wrench, RefreshCcw, ShieldCheck, Sparkles, Truck, Wallet,
 } from "lucide-react";
 import { formatDate, shortDate, useApp } from "../../context/AppContext";
 import { useCustomerDashboard } from "../../context/CustomerDashboard";
 import { paidForBooking } from "../../utils/dashboardDataMapper";
 import { StatCard, StatusBadge } from "../../components/ui";
-import { BikeImage, useBikeDetails } from "../../components/bikes";
+import { BikeImage, useBikeDetails, useRentalFleet } from "../../components/bikes";
 import { ChartCard, MonthlyBookingChart, RevenueChart } from "../../components/charts";
+import { CopyButton } from "./features/CopyButton";
+import { ActiveRentalCountdown } from "./features/ActiveRentalCountdown";
+import { PickupHubCard } from "./features/PickupHubCard";
+import { SavingsCalculator } from "./features/SavingsCalculator";
+import { BatteryRangeEstimator } from "./features/BatteryRangeEstimator";
+import { LowBatteryHubAlert } from "./features/LowBatteryHubAlert";
+import { MonthlySpendSnapshot } from "./features/MonthlySpendSnapshot";
+import { RecentlyViewedBikes } from "./features/RecentlyViewedBikes";
+import { useRecentlyViewed } from "./features/useRecentlyViewed";
+import { useFavoriteBikes } from "./features/useFavoriteBikes";
+import "./features/CustomerFeatures.css";
 
 const countHint = (value: number | null, singular: string, plural = singular + "s") =>
   value == null ? "Not provided by the API" : `${value} ${value === 1 ? singular : plural}`;
@@ -21,31 +33,35 @@ const countHint = (value: number | null, singular: string, plural = singular + "
 export default function CustomerOverview() {
   const { session } = useApp();
   const [showDrivers, setShowDrivers] = useState(false);
+  const { recentIds, clearRecent } = useRecentlyViewed(session?.role === "customer" ? session.userId : null);
+  const { favoriteIds, toggleFavorite } = useFavoriteBikes(session?.role === "customer" ? session.userId : null);
+  const { bikes: fleetBikes } = useRentalFleet();
   const navigate = useNavigate();
   const { dashboard, loading, refreshing, error, stale, updated, refresh } = useCustomerDashboard();
+  const [term, setTerm] = useState<{plan:string; until?:string}>();
+  useEffect(() => {
+    const token = getAuthToken();
+    setTerm(undefined);
+    if (!token || !updated) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      apiFetch<{plan:string; until?:string}>("/customer/loyalty/term", {
+        cache:"no-store", redirect:"error", signal:AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
+      }, {...customerConnection, token}).then(result => {
+        if (!controller.signal.aborted && token === getAuthToken() && result?.plan) setTerm(result);
+      }).catch(() => { /* Keep the profile summary if loyalty is unavailable. */ });
+    }, 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [session?.userId, updated]);
   const activeDetails = useBikeDetails(dashboard?.activeRental?.bikeId, "rental");
   const activeBike = activeDetails.bike;
-  const firstName = (dashboard?.profile.name || session?.name || "rider").split(" ")[0];
+  const fullName = dashboard?.profile.name?.trim() || session?.name?.trim() || "rider";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   const header = (
     <div className="hero-greeting">
-      <div>
-        <div className="eyebrow">Rider dashboard · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</div>
-        <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, <span>{firstName}</span></h1>
-        {dashboard ? (
-          <p>
-            {dashboard.profile.id}
-            {dashboard.profile.phone ? ` · ${dashboard.profile.phone}` : ""}
-            {dashboard.profile.email ? ` · ${dashboard.profile.email}` : ""}
-            {dashboard.profile.area ? ` · ${dashboard.profile.area}` : ""}
-            {dashboard.profile.kycStatus ? ` · KYC ${dashboard.profile.kycStatus}` : ""}
-            {dashboard.profile.status ? ` · Account ${dashboard.profile.status}` : ""}
-            {dashboard.profile.membership ? ` · Membership ${dashboard.profile.membership}` : ""}
-          </p>
-        ) : (
-          <p>Here's your electric journey at a glance. Battery, bookings and payments — all in one place.</p>
-        )}
-      </div>
+      <h1>{greeting}, <span>{fullName}</span></h1>
       <div className="greeting-actions">
         <button className="btn btn-ghost btn-sm" onClick={() => { refresh(); activeDetails.refresh(); }} disabled={refreshing || loading}>
           <RefreshCcw size={14} className={refreshing ? "spin" : ""} /> {refreshing ? "Refreshing" : "Refresh Dashboard"}
@@ -100,7 +116,10 @@ export default function CustomerOverview() {
     );
   }
 
-  const { profile, activeRental: active, upcoming, recent, counts, payments, paymentTotals, membership, charts, alerts, available } = dashboard;
+  const { profile, activeRental: active, upcoming, recent, counts, payments, paymentTotals, charts, alerts, available } = dashboard;
+  const membership = term ? {active: term.plan !== "None", plan: term.plan === "None" ? null : term.plan} : dashboard.membership;
+  const end = term?.until ? new Date(term.until + "Z") : null;
+  const renewal = end?.toLocaleDateString("en-IN", {timeZone:"Asia/Kolkata",dateStyle:"medium"});
   const paidOnActive = active ? paidForBooking(payments, active.id) : null;
 
   return (
@@ -159,9 +178,15 @@ export default function CustomerOverview() {
       <div className="grid-main-side">
         <div>
           {active ? (
+            <>
+            <LowBatteryHubAlert
+              battery={activeBike?.battery}
+              ratedRange={activeBike?.range}
+              fallbackHubId={active.hubId}
+            />
             <div className="active-rental-card">
               <div className="between" style={{ position: "relative", zIndex: 1 }}>
-                <div className="eyebrow">Active rental · {active.id}</div>
+                <div className="eyebrow">Active rental · {active.id} <CopyButton value={active.id} label="Booking ID" /></div>
                 <StatusBadge status={active.status ?? "Active"} />
               </div>
               <div className="rental-main">
@@ -179,13 +204,25 @@ export default function CustomerOverview() {
                     <div><small>Rental amount</small><b>{money(active.amount)}</b></div>
                     <div><small>Paid</small><b>{money(paidOnActive)}</b></div>
                   </div>
+                  <div className="rental-meters">
+                    {active.daysLeft != null && active.durationDays != null && active.durationDays > 0 && (
+                      <label>Rental period
+                        <progress max={active.durationDays} value={Math.max(0, active.durationDays - active.daysLeft)} />
+                      </label>
+                    )}
+                    {activeBike?.battery != null && (
+                      <label>Battery {activeBike.battery}%
+                        <progress max={100} value={activeBike.battery} />
+                      </label>
+                    )}
+                  </div>
                   <div className="rental-actions">
                     <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-primary"><Gauge size={14} /> Manage rental</Link>
                     <Link to="/customer/bookings" state={{ detailsId: active.id }} className="btn btn-ghost">Booking details</Link>
                     {active.outstanding != null && active.outstanding > 0 && (
                       <Link to="/customer/payments" className="btn btn-ghost"><CreditCard size={14} /> Pay rent</Link>
                     )}
-                    <Link to="/customer/tracking" className="btn btn-ghost"><Navigation size={14} /> Available drivers</Link>
+                    <Link to="/customer/tracking" className="btn btn-ghost"><Wrench size={14} /> Bike Service</Link>
                     <Link to="/customer/support" className="btn btn-ghost"><Headphones size={14} /> Report issue</Link>
                   </div>
                 </div>
@@ -201,17 +238,33 @@ export default function CustomerOverview() {
                   )}
                 </div>
               </div>
+              <ActiveRentalCountdown
+                start={active.start}
+                end={active.end}
+                status={active.status}
+                detailsTo={"/customer/active?id=" + encodeURIComponent(active.id)}
+              />
               <div className="otp-banner" style={{ background: "rgba(255,255,255,.05)", borderColor: "rgba(250,204,21,.4)", marginTop: 12 }}>
                 <div>
                   <small style={{ color: "#a1a1aa" }}>{active.driverId ? "Assigned driver" : "Handover OTP"}</small>
-                  <b style={{ color: "#fff" }}>{active.driverId ? active.driverName ?? active.driverId : active.otp ?? "Not assigned"}</b>
+                  <b style={{ color: "#fff" }}>
+                    {active.driverId ? active.driverName ?? active.driverId : active.otp ?? "Not assigned"}
+                    {!active.driverId && active.otp && <CopyButton value={active.otp} label="OTP" />}
+                  </b>
                 </div>
                 <div className="row">
                   {active.driverId ? <AssignedDriverDetails id={active.driverId} /> :
-                    <Link to="/customer/tracking" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Available drivers</Link>}
+                    <Link to="/customer/drivers" className="text-link" style={{ color: "#facc15" }}><Truck size={11} /> Available drivers</Link>}
                   <Link to={"/customer/active?id=" + encodeURIComponent(active.id)} className="btn btn-ghost"><Gauge size={12} /> Rental details</Link>
                 </div>
               </div>
+              <PickupHubCard hubId={active.hubId} pickupDate={active.start ? formatDate(active.start) : null} compact />
+              <BatteryRangeEstimator
+                battery={activeBike?.battery}
+                ratedRange={activeBike?.range}
+                showTripChecker={false}
+                compact
+              />
               <p className="muted tiny" style={{ marginTop: 8 }}>
                 {activeDetails.loading && "Loading bike details..."}
                 {activeDetails.checking && "Checking bike availability... "}
@@ -222,13 +275,29 @@ export default function CustomerOverview() {
                   activeBike.range != null && activeBike.range + " km estimated range"].filter(Boolean).join(" | ")}
               </p>
             </div>
+            </>
           ) : (
+            <>
             <div className="card"><div className="empty-state">
               <span className="empty-icon"><BikeIcon size={25} /></span>
-              <h3>{available.bookings ? "No active rental right now" : "Active rentals unavailable"}</h3>
-              <p>{available.bookings ? "Pick a bike from the fleet and your ride details will appear here." : "The dashboard response did not include rental bookings."}</p>
-              <Link to="/customer/browse" className="btn btn-primary btn-sm">Browse available bikes <ArrowRight size={13} /></Link>
+              <h3>{available.bookings ? "Ready for Your Next Ride?" : "Active rentals unavailable"}</h3>
+              <p>{available.bookings ? "Explore available electric bikes and choose a rental plan that fits your needs." : "The dashboard response did not include rental bookings."}</p>
+              <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+                <Link to="/customer/browse" className="btn btn-primary btn-sm">Browse available bikes <ArrowRight size={13} /></Link>
+                <Link to="/customer/delivery-partners" className="btn btn-ghost btn-sm"><Truck size={13} /> Delivery Partners</Link>
+                <Link to="/customer/hubs" className="btn btn-ghost btn-sm"><BatteryCharging size={13} /> Battery Hubs</Link>
+              </div>
             </div></div>
+            <div style={{ marginTop: 14 }}>
+              <RecentlyViewedBikes
+                recentIds={recentIds}
+                bikes={fleetBikes}
+                favoriteIds={favoriteIds}
+                onToggleFavorite={toggleFavorite}
+                onClear={clearRecent}
+              />
+            </div>
+            </>
           )}
 
           <div className="card" style={{ marginTop: 14 }}>
@@ -242,7 +311,8 @@ export default function CustomerOverview() {
                   { icon: Wallet, title: "Make a payment", sub: paymentTotals.pendingAmount == null ? "Payment history" : money(paymentTotals.pendingAmount), to: "/customer/payments" },
                   { icon: BatteryCharging, title: "Battery swap", sub: "Find a nearby hub", to: "/customer/hubs" },
                   { icon: Sparkles, title: "Membership", sub: membership.plan ?? "No plan yet", to: "/customer/membership" },
-                  { icon: Headphones, title: "Prepare a request", sub: "Swap, extend, invoice", to: "/customer/requests" },
+                  { icon: Truck, title: "Delivery Partners", sub: "Apps, incentives & peak hours", to: "/customer/delivery-partners" },
+                  { icon: Headphones, title: "Help & Support", sub: "Swap, extend, invoice", to: "/customer/support" },
                   { icon: ShieldCheck, title: "KYC documents", sub: profile.kycStatus ?? "Status unavailable", to: "/customer/kyc" },
                 ].map((a) => (
                   <button className="quick-action" key={a.title} onClick={() => navigate(a.to)}><span><a.icon size={15} /></span><div><b>{a.title}</b><small>{a.sub}</small></div></button>
@@ -283,12 +353,12 @@ export default function CustomerOverview() {
             <div className="membership-spotlight">
               <div className="eyebrow">Your membership</div>
               <h3>{membership.plan}</h3>
-              <p>Your plan is active. Renewal date, benefits and renewal amount are managed by the EV Rental Hub team.</p>
+              <p>{end ? (end.getTime() - Date.now() <= 7 * 86400000 ? "Renew soon · " : "Term ends ") + renewal : "Open Membership for plan details and renewal options."}</p>
               <div className="between"><span className="mini-tag" style={{ background: "rgba(17,17,17,.1)", color: "#3f3200" }}>Active</span><Link to="/customer/membership" className="btn btn-secondary btn-sm">Manage</Link></div>
             </div>
           ) : (
             <div className="membership-spotlight">
-              <div className="eyebrow">Membership</div><h3>Make every ride cost less</h3><p>Join Ride+ and save on rentals with priority battery swaps.</p>
+              <div className="eyebrow">Membership</div><h3>{end ? "Membership expired" : "Explore rider benefits"}</h3><p>{end ? "Your term ended on " + renewal : "Compare plans and eligible rental credits."}</p>
               <Link to="/customer/membership" className="btn btn-secondary btn-sm">View plans <ArrowRight size={12} /></Link>
             </div>
           )}
@@ -318,7 +388,7 @@ export default function CustomerOverview() {
                   {available.bookings ? "Nothing scheduled. Your next booking will appear here." : "Upcoming rentals are not included in the dashboard response."}
                 </p>
               )}
-              <Link to="/customer/tracking" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> View available drivers</Link>
+              <Link to="/customer/drivers" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 9 }}><Navigation size={13} /> View available drivers</Link>
             </div>
           </div>
 
@@ -382,6 +452,10 @@ export default function CustomerOverview() {
             : <p className="muted small" style={{ padding: "12px 0" }}>{available.payments ? "No confirmed payments to chart yet." : "Payments were not included in the dashboard response."}</p>}
         </ChartCard>
       </div>
+
+      <MonthlySpendSnapshot />
+
+      <SavingsCalculator />
 
       <div className="grid-3" style={{ marginTop: 14 }}>
         {[

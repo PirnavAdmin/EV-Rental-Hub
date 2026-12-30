@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EVRentalHub.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a15f58afcdc464c5702a5356bf16d1820fd43cef")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1455144db87a298de634eec5d9ba7913f5f0f973")]
 [assembly: System.Reflection.AssemblyProductAttribute("EVRentalHub.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EVRentalHub.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

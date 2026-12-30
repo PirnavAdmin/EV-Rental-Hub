@@ -1,0 +1,401 @@
+.rv,
+.rv-card {
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 30%);
+  gap: 20px;
+  align-items: start;
+}
+.rv-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: clamp(16px, 3vw, 30px);
+  margin-bottom: 20px;
+}
+.rv-steps,
+.rv-actions,
+.rv-line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rv-steps {
+  margin: 0 0 22px;
+  font-size: 13px;
+}
+.rv-steps span,
+.rv-good {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rv-steps b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+.rv-steps [aria-current] b {
+  background: var(--yellow);
+  color: #171717;
+}
+.rv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.rv fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.rv label,
+.rv small,
+.rv summary {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0;
+}
+.rv input:not([type="checkbox"]),
+.rv select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: inherit;
+  padding: 12px;
+  margin: 7px 0;
+  font: inherit;
+}
+.rv input[type="checkbox"] {
+  accent-color: var(--yellow);
+}
+.rv p,
+.rv-line {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.rv p {
+  color: var(--muted);
+}
+.rv [role="alert"] {
+  color: #d34c36;
+}
+.rv-good {
+  color: var(--green);
+}
+.rv-file,
+.rv-lock {
+  margin: 14px 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+}
+.rv-lock {
+  background: var(--surface-2);
+}
+.rv-actions {
+  margin-top: 24px;
+}
+.rv-summary {
+  position: sticky;
+  top: 90px;
+}
+.rv img,
+.rv iframe {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.rv iframe {
+  height: 350px;
+}
+.rv summary {
+  cursor: pointer;
+}
+.rv button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.rv a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1050px) {
+  .rv-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rv-steps span:not([aria-current]) {
+    font-size: 0;
+    gap: 0;
+  }
+  .rv-steps b {
+    font-size: 12px;
+    width: 24px;
+    height: 24px;
+  }
+  .rv-steps {
+    gap: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .rv-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .rv-steps span {
+    font-size: 0;
+    gap: 0;
+  }
+  .rv-line {
+    align-items: flex-start;
+  }
+  .rv-actions .btn {
+    flex: auto;
+  }
+}
+
+.rv-steps b.rv-done {
+  background: var(--green);
+  color: white;
+}
+.rv h2 {
+  font-size: 1.4rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.rv-steps {
+  padding: 16px 0;
+  gap: 6px;
+}
+.rv-file:has(input[type="file"]) {
+  border: 1.5px dashed var(--border);
+  background: var(--surface-2);
+}
+.rv input::file-selector-button {
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: var(--yellow);
+  color: #111;
+  font-weight: 600;
+  cursor: pointer;
+  margin-right: 10px;
+}
+
+.rv-offline {
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 8%, var(--surface));
+}
+.rv-offline p {
+  color: var(--text);
+  margin: 6px 0 12px;
+}
+
+/* Book your ride */
+.ride-page {
+  --ride-wash: color-mix(in srgb, var(--yellow) 10%, var(--surface));
+  --ride-edge: color-mix(in srgb, var(--yellow-dark) 65%, var(--border));
+  --ride-ring: 0 0 0 4px color-mix(in srgb, var(--yellow) 22%, transparent);
+}
+.ride-heading {
+  align-items: center;
+  margin: 0 0 24px;
+}
+.ride-heading h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+.ride-heading h1::after {
+  content: "";
+  display: inline-block;
+  width: .2em;
+  height: .2em;
+  margin-left: .08em;
+  border-radius: 50%;
+  background: var(--yellow);
+}
+.ride-page .rv-line a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--surface-2);
+}
+.ride-page .rv-steps {
+  display: grid;
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  gap: 0;
+  padding: 0;
+  font-weight: 600;
+}
+.ride-page .rv-steps span {
+  position: relative;
+  flex-direction: column;
+  color: var(--muted);
+  gap: 9px;
+}
+.ride-page .rv-steps span:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  left: calc(50% + 22px);
+  width: max(0px, calc(100% - 44px));
+  height: 2px;
+  background: var(--border);
+}
+.ride-page .rv-steps span:has(.rv-done)::after { background: var(--green); }
+.ride-page .rv-steps b {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+.ride-page .rv-steps [aria-current] { color: var(--text); }
+.ride-page .rv-steps [aria-current] b {
+  border-color: var(--yellow);
+  box-shadow: var(--ride-ring);
+}
+.ride-page .rv-card { box-shadow: var(--shadow-sm); }
+.ride-page .rv-card > .rv-line:first-child { margin-top: 0; align-items: center; }
+.ride-page .rv-line > small {
+  letter-spacing: .1em;
+  font-size: 11px;
+  margin: 0;
+  border-left: 4px solid var(--yellow);
+  padding-left: 9px;
+}
+.ride-page .rv-grid > label { margin: 4px 0; }
+.ride-page .rv-actions {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.ride-page .rv-lock {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 0;
+}
+.ride-page .rv-lock p { flex: 1 1 160px; margin: 0; font-size: 13px; }
+.ride-page .rv-summary { padding: 18px; }
+.ride-photo {
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(135deg,var(--ride-wash),var(--surface-2));
+}
+.ride-photo :is(.bike-image,.bike-image-fallback) {
+  width: 100%;
+  aspect-ratio: 16/10;
+  height: auto;
+}
+.ride-page .rv-summary h3 {
+  font-size: 21px;
+  margin-top: 16px;
+  letter-spacing: -.03em;
+}
+.ride-page .rv-summary > p { margin: 5px 0; font-size: 13px; }
+.ride-page .rv-summary p svg { display: inline; vertical-align: middle; }
+.ride-specs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+.ride-specs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border-radius: 9px;
+}
+.ride-specs span:first-child svg { color: var(--green); }
+.ride-page details { border-top: 1px solid var(--border); }
+.ride-page summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px;
+  margin: 8px 0 0;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.ride-page details[open] summary svg { transform: rotate(180deg); }
+.ride-page details .rv-line:last-child {
+  background: var(--ride-wash);
+  padding: 12px;
+  font-weight: 700;
+  border-radius: 12px;
+  margin-bottom: 0;
+}
+.ride-page :is(input,select,button,a,summary,.rv-card,.rv-file,.ride-photo img,.btn svg,summary svg,.ride-heading svg) {
+  transition: background-color .18s, border-color .18s, box-shadow .18s, transform .2s ease-out;
+}
+.ride-page :is(input,select,button,a,summary):focus-visible {
+  outline: 2px solid var(--yellow-dark);
+  outline-offset: 2px;
+  box-shadow: var(--ride-ring);
+}
+.ride-page :is(input:not([type="checkbox"]),select):focus {
+  border-color: var(--yellow-dark);
+  background: var(--surface);
+}
+.ride-page .rv-file:focus-within { border-color: var(--ride-edge); }
+@media (hover:hover) and (pointer:fine) {
+  .ride-page .rv-card:hover { box-shadow: var(--shadow-md); }
+  .ride-page :is(input,select):enabled:hover { border-color: var(--ride-edge); }
+  .ride-page :is(summary,.rv-line a,.rv-file:has(input[type="file"]:enabled)):hover {
+    background-color: var(--ride-wash);
+    border-color: var(--ride-edge);
+  }
+  .ride-page .rv-line a:hover { box-shadow: inset 0 0 0 1px var(--ride-edge); }
+  .ride-page .ride-heading a:hover svg { transform: translateX(-3px); }
+  .ride-page .btn:enabled:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+  .ride-page .btn-primary:enabled:hover svg { transform: translateX(3px); }
+  .ride-page .ride-photo:hover img { transform: scale(1.045); }
+}
+.ride-page :is(.btn:enabled,.rv-line a,summary):active { transform: scale(.98); }
+@media (max-width:1050px) {
+  .ride-page .rv-summary { position: static; }
+  .ride-page .ride-photo { max-width: 340px; margin-inline: auto; }
+  .ride-page .rv-steps span { font-size: 11px; }
+}
+@media (max-width:640px) {
+  .ride-page .rv-steps span { font-size: 0; gap: 0; }
+  .ride-page .rv-steps b { height: 28px; width: 28px; font-size: 12px; }
+  .ride-page .rv-steps span:not(:last-child)::after {
+    top: 13px;
+    left: calc(50% + 16px);
+    width: max(0px, calc(100% - 32px));
+  }
+  .ride-page :is(.btn,summary,.rv-line a) { min-height: 44px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ride-page * { transition: none !important; }
+  .ride-page :is(.btn,.btn svg,.ride-heading svg,.ride-photo img,.rv-line a,summary) { transform: none !important; }
+}

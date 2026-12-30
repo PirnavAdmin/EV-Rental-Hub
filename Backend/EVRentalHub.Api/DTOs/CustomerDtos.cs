@@ -78,7 +78,8 @@ public record CustomerBookingEstimateRequest(
     string Fulfilment = "Hub pickup",
     bool WithDriver = false,
     string? DriverId = null,
-    string? PromoCode = null);
+    string? PromoCode = null,
+    string Plan = "Daily", int? Minutes = null);
 
 public record CustomerBookingEstimateResponse(
     string BikeId,

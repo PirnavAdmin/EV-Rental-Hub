@@ -1,3 +1,5 @@
+import Safety from "../pages/Safety";
+import { useEntrance } from "../components/motion";
 import { getBackendHealth } from "../services/adminApi";
 import { useAdminNotifications } from "../context/AdminNotificationsContext";
 import { NotificationDropdown } from "../pages/admin/AdminNotifications";
@@ -11,6 +13,9 @@ import { useApp } from "../context/AppContext";
 import type { Role } from "../data/seed";
 import { Logo, Modal, ThemeToggle } from "../components/ui";
 import { findNavLabel, navForRole, roleMeta } from "./nav";
+import { MobileBottomNavigation } from "../pages/customer/features/MobileBottomNavigation";
+import { CustomerCommandPalette } from "../pages/customer/features/CustomerCommandPalette";
+import "../pages/customer/features/CustomerFeatures.css";
 
 export function ProtectedRoute({ role, children }: { role: Role; children: React.ReactNode }) {
   const { session, delivery } = useApp();
@@ -50,6 +55,10 @@ export default function DashboardLayout({ role }: { role: Role }) {
   }, [role, online]);
   const connectionLabel = !online ? "Offline" : role !== "admin" ? "Demo online"
     : healthy == null ? "Checking API" : healthy ? "API online" : "API unavailable";
+  const page = useEntrance<HTMLDivElement>(location.pathname);
+  const [compact, setCompact] = useState(false);
+  const [desktop, setDesktop] = useState(() => matchMedia("(min-width: 1025px)").matches);
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -68,13 +77,40 @@ export default function DashboardLayout({ role }: { role: Role }) {
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector(".modal-root")) return;
+      if (profileOpen) profileRef.current?.querySelector("button")?.focus();
+      if (notifOpen) notifRef.current?.querySelector("button")?.focus();
+      if (sidebarOpen) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".topbar-burger")?.focus());
+      setProfileOpen(false);
+      setNotifOpen(false);
+      setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", escape);
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [profileOpen, notifOpen, sidebarOpen]);
   useEffect(() => {
     document.body.style.overflow = sidebarOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
   }, [sidebarOpen]);
+
+  useEffect(() => {
+    if (sidebarOpen) document.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    const query = matchMedia("(min-width: 1025px)");
+    const sync = () => {
+      setDesktop(query.matches);
+      if (query.matches) setSidebarOpen(false);
+    };
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   const { unread, rows: notices, inbox } = useAdminNotifications();
   const countKnown = notices && inbox.every(n => n.read !== null);
@@ -117,11 +153,11 @@ export default function DashboardLayout({ role }: { role: Role }) {
   const displayName = profile?.name || session?.name || meta.label;
 
   return (
-    <div className="dash-shell">
+    <div className={compact ? "dash-shell compact-nav" : "dash-shell"}>
       {sidebarOpen && <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`} aria-label={`${meta.label} navigation`}>
+      <aside id="dashboard-sidebar" className={`sidebar ${sidebarOpen ? "open" : ""}`} aria-label={`${meta.label} navigation`}>
         <div className="sidebar-head">
-          <Link to={rolePath[role]}><Logo invert /></Link>
+          <Link to={rolePath[role]} aria-label="Dashboard home"><Logo invert /></Link>
           <button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><X size={16} /></button>
         </div>
         <div className="sidebar-role">
@@ -132,17 +168,23 @@ export default function DashboardLayout({ role }: { role: Role }) {
         <div className="sidebar-scroll">
           {groups.map((group) => (
             <div className="nav-group" key={group.label}>
-              <div className="nav-group-label">{group.label}</div>
+              <button className="nav-group-label" aria-expanded={!closedGroups.includes(group.label)}
+                onClick={() => setClosedGroups(prev => prev.includes(group.label)
+                  ? prev.filter(label => label !== group.label) : [...prev, group.label])}>
+                {group.label}<ChevronDown size={13} />
+              </button>
+              <div className="nav-fold"><div>
               {group.items.map((item) => {
                 const badge = badgeFor(item.to);
                 return (
-                  <NavLink key={item.to} to={item.to} end={item.to === rolePath[role]} className={({ isActive }) => `side-link ${isActive ? "active" : ""}`}>
+                  <NavLink title={item.label} aria-label={item.label} key={item.to} to={item.to} end={item.to === rolePath[role]} className={({ isActive }) => `side-link ${isActive ? "active" : ""}`}>
                     <item.icon size={15} />
                     <span>{item.label}</span>
                     {badge && <span className={`side-badge ${badge.alert ? "alert" : ""}`}>{badge.n}</span>}
                   </NavLink>
                 );
               })}
+              </div></div>
             </div>
           ))}
         </div>
@@ -175,11 +217,16 @@ export default function DashboardLayout({ role }: { role: Role }) {
           </div>
         </div>
       </aside>
-      <div className="dash-main">
+      <div className="dash-main" inert={sidebarOpen}>
         {!online && <div className="offline-bar"><WifiOff size={13} /> {role === "admin" ? "Backend offline" : <>Offline mode · showing locally stored demo data</>}</div>}
         <header className="topbar">
-          <button className="icon-btn topbar-burger" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={18} /></button>
-          <div className="topbar-title">
+          <button className="icon-btn topbar-burger" aria-controls="dashboard-sidebar"
+            aria-expanded={desktop ? !compact : sidebarOpen}
+            aria-label={desktop ? (compact ? "Expand sidebar" : "Collapse sidebar") : "Open navigation"}
+            onClick={() => desktop ? setCompact(v => !v) : setSidebarOpen(true)}>
+            <Menu size={18} />
+          </button>
+          <div className="topbar-title" key={location.pathname}>
             <small><RoleIcon size={10} /> {meta.label} workspace</small>
             <b>{currentLabel}</b>
           </div>
@@ -188,13 +235,14 @@ export default function DashboardLayout({ role }: { role: Role }) {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={role === "admin" ? "Search fleet, people…" : "Search bikes, bookings…"} aria-label="Search workspace" />
           </form>
           <div className="topbar-actions">
+            {role === "customer" && <CustomerCommandPalette />}
             <span className={`topbar-chip ${online && (role !== "admin" || healthy !== false) ? "" : "offline"}`}><i /> {connectionLabel}</span>
             <ThemeToggle />
             {role === "admin" ? <div className="notif-wrap" ref={notifRef}>
               <button className="icon-btn topbar-bell" onClick={() => setNotifOpen(v => !v)}
                 aria-label={countKnown ? `Open notifications, ${unread} unread` : "Open notifications"} aria-expanded={notifOpen}>
                 <Bell size={17} />
-                {unread > 0 && <span className="notification-count" aria-label={unread + " unread"}>{unread}</span>}
+                {unread > 0 && <span key={unread} className="notification-count" aria-label={unread + " unread"}>{unread}</span>}
               </button>
               {notifOpen && <NotificationDropdown close={() => setNotifOpen(false)} />}
             </div> : <Link className="icon-btn" aria-label={role === "delivery" ? "Assigned tasks" : "Open notifications"}
@@ -223,7 +271,7 @@ export default function DashboardLayout({ role }: { role: Role }) {
             </div>
           </div>
         </header>
-        <div className="page-content">
+        <div className="page-content" ref={page}>
           {role === "admin" && adminBootstrap.error && (
             <div className="info-strip" role="alert">
               <ShieldAlert size={16} />
@@ -236,30 +284,11 @@ export default function DashboardLayout({ role }: { role: Role }) {
           <Outlet />
         </div>
       </div>
+      {role === "customer" && <MobileBottomNavigation />}
       {role === "customer" && (
-        <button className="sos-fab" onClick={() => setSosOpen(true)} aria-label="Open SOS demonstration"><Phone size={13} /> SOS</button>
+        <button className="sos-fab" onClick={() => setSosOpen(true)} aria-label="Open emergency contacts"><Phone size={13} /> SOS</button>
       )}
-      <SosModal open={sosOpen} onClose={() => setSosOpen(false)} />
+      {role === "customer" && sosOpen && <Modal open onClose={() => setSosOpen(false)} title="Emergency SOS" icon={LifeBuoy}><Safety close={()=>setSosOpen(false)}/></Modal>}
     </div>
-  );
-}
-
-function SosModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { toast } = useApp();
-  return (
-    <Modal open={open} onClose={onClose} title="Emergency SOS" subtitle="Simulated emergency assistance demo" size="sm" icon={LifeBuoy}
-      footer={<><button className="btn btn-ghost" onClick={onClose}>Close</button><button className="btn btn-danger" onClick={() => { toast("warning", "SOS simulation activated", "No real emergency service was contacted. This is a frontend demonstration."); onClose(); }}>Activate SOS demo</button></>}>
-      <div className="sos-modal">
-        <span className="success-badge"><ShieldAlert size={27} /></span>
-        <h3>Help is one tap away</h3>
-        <p>In a real deployment, this button would share live GPS with emergency contacts, roadside assistance and our safety desk.</p>
-        <div className="sos-contacts">
-          <div><span>EV Rental Hub safety desk</span><b>+91 40 4850 1199</b></div>
-          <div><span>Roadside assistance</span><b>+91 40 4850 1188</b></div>
-          <div><span>Emergency services</span><b>112</b></div>
-        </div>
-        <div className="demo-hint"><ShieldCheck size={14} /> GPS, calling and incident logging are simulated in this prototype.</div>
-      </div>
-    </Modal>
   );
 }

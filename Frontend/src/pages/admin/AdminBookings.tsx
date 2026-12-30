@@ -1,3 +1,4 @@
+import { TableSkeleton } from "../../components/ui";
 import { BikeImage } from "../../components/AdminBikeImage";
 import { ReturnConfirmation, canReturnBooking } from "./ReturnConfirmation";
 import { CancellationConfirmation, canCancelBooking } from "./CancellationConfirmation";
@@ -70,7 +71,7 @@ export function AdminBookings() {
     <PageHeader eyebrow="Revenue & operations" title="Booking management" subtitle="Review rentals, fulfilment and payments."
       actions={<button className="btn btn-primary" disabled={loading || !!selected} onClick={() => { close(); void reload(); }}>
         <RefreshCcw size={15}/>{error ? "Retry" : "Refresh Bookings"}</button>}/>
-    {loading ? <div className="card card-body" role="status"><Loader2 className="spin" size={16}/> Loading bookings...</div>
+    {loading ? <TableSkeleton label="Loading bookings..." />
       : error ? <div className="card card-body" role="alert">{error}</div>
       : !rows.length ? <EmptyState title="No bookings" message="The server returned no bookings." icon={CalendarCheck}/>
       : <>

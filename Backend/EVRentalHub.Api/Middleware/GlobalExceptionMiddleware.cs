@@ -28,7 +28,7 @@ public class GlobalExceptionMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
+            _logger.LogError( "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
             await HandleExceptionAsync(context, ex);
         }
     }
@@ -37,6 +37,7 @@ public class GlobalExceptionMiddleware
     {
         var (statusCode, title) = exception switch
         {
+            Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => (HttpStatusCode.Conflict, "Refresh and retry."),
             KeyNotFoundException => (HttpStatusCode.NotFound, "Resource not found"),
             UnauthorizedAccessException => (HttpStatusCode.Unauthorized, "Unauthorized"),
             ForbiddenAccessException => (HttpStatusCode.Forbidden, "Forbidden"),
@@ -46,13 +47,16 @@ public class GlobalExceptionMiddleware
             _ => (HttpStatusCode.InternalServerError, "An unexpected server error occurred")
         };
 
+        var hideInternal = statusCode == HttpStatusCode.InternalServerError ||
+            exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
+
         var payload = new
         {
             success = false,
             statusCode = (int)statusCode,
             title,
-            message = exception.Message,
-            error = exception.Message,
+            message = hideInternal ? title : exception.Message,
+            error = hideInternal ? title : exception.Message,
             traceId = context.TraceIdentifier
         };
 

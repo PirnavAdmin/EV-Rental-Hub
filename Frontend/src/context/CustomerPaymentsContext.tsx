@@ -38,7 +38,7 @@ function AccountBilling({ id, children }: { id: string; children: ReactNode }) {
   const [state, setState] = useState<State & { history: boolean }>({ loading: true, history });
   const [checkout, setCheckout] = useState<string | null>(null);
   const { pathname } = useLocation();
-  const needsBilling = !!checkout || /^\/customer\/(bookings|active|history|tracking|payments|membership|notifications|profile)\/?$/.test(pathname);
+  const needsBilling = !!checkout || /^\/customer\/(bookings|active|history|drivers|payments|membership|notifications|profile)\/?$/.test(pathname);
   const [revision, setRevision] = useState(0);
   const [profile, setProfile] = useState<CustomerProfile>();
   const [requested, setRequested] = useState("");

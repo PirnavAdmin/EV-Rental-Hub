@@ -1,10 +1,15 @@
-import { useMemo, useState } from "react";
+import { cardPhotos } from "../../utils/cataloguePhotos";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BatteryCharging, Check, ChevronRight, Heart, MapPin, RefreshCcw, Sparkles, Star, Wrench } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { money } from "../../context/CustomerPaymentsContext";
 import { batteryColor, BikeReadNotice, measure, useBikeDetails, useRentalFleet, BikeCard, BikeImage, BikeSpecStrip, BookingModal } from "../../components/bikes";
 import { SectionHead, StatusBadge } from "../../components/ui";
+import { BatteryRangeEstimator } from "../customer/features/BatteryRangeEstimator";
+import { ShareButton } from "../customer/features/ShareButton";
+import { recordRecentlyViewedBike } from "../customer/features/useRecentlyViewed";
+import "../customer/features/CustomerFeatures.css";
 
 export default function BikeDetail() {
   const { id } = useParams();
@@ -13,12 +18,19 @@ export default function BikeDetail() {
 
 function BikeDetailView({ id }: { id: string }) {
   const { session, toast } = useApp();
+  const isCustomer = session?.role === "customer";
   const details = useBikeDetails(id);
   const { bike } = details;
   const { bikes, refresh } = useRentalFleet(!!bike);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [favorite, setFavorite] = useState("");
   const [tab, setTab] = useState("overview");
+
+  useEffect(() => {
+    if (isCustomer && bike?.id) {
+      recordRecentlyViewedBike(session?.userId, bike.id);
+    }
+  }, [isCustomer, session?.userId, bike?.id]);
 
   const similar = useMemo(() => bikes.filter((b) => b.category === bike?.category && b.id !== bike?.id).slice(0, 3), [bikes, bike]);
 
@@ -31,7 +43,6 @@ function BikeDetailView({ id }: { id: string }) {
   }
 
   const finish = () => {
-    if (!session) { toast("info", "Sign in to book", "Sign in with a customer account."); }
     setBookingOpen(true);
   };
 
@@ -57,12 +68,22 @@ function BikeDetailView({ id }: { id: string }) {
               </div>
             </div>
             <div className="row">
+              {isCustomer && (
+                <ShareButton
+                  title={bike.name}
+                  text={`Explore ${bike.name} on EV Rental Hub. Check current rental details and availability.`}
+                  path={`/bikes/${encodeURIComponent(bike.id)}`}
+                />
+              )}
               <button className="icon-btn" aria-label="Save bike" aria-pressed={favorite === bike.id} onClick={() => setFavorite(favorite === bike.id ? "" : bike.id)}><Heart size={16} fill={favorite === bike.id ? "currentColor" : "none"} /></button>
               <button className="btn btn-ghost btn-sm" onClick={() => toast("info", "Compare this bike", "Bike comparison is available on the fleet page — select up to three models.")}><Sparkles size={14} /> Compare</button>
             </div>
           </div>
           <div className="gallery-main"><BikeImage src={bike.image} alt={bike.name} /></div>
           <BikeSpecStrip bike={bike} />
+          {isCustomer && (
+            <BatteryRangeEstimator battery={bike.battery} ratedRange={bike.range} />
+          )}
           <div className="tabs" style={{ marginBottom: 14 }}>
             {[{ id: "overview", label: "Overview" }, { id: "specs", label: "Specifications" }, { id: "inspection", label: "Inspection" }, { id: "policy", label: "Rental policy" }].map((t) => (
               <button key={t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>{t.label}</button>
@@ -115,7 +136,7 @@ function BikeDetailView({ id }: { id: string }) {
           {similar.length > 0 && (
             <div className="detail-section">
               <SectionHead eyebrow="You may also like" title="Similar electric bikes" action={<Link to="/bikes" className="section-link">All bikes <ArrowRight size={14} /></Link>} />
-              <div className="similar-grid">{similar.map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
+              <div className="similar-grid">{cardPhotos(similar, bike.image).map((b) => <BikeCard fleet={bikes} key={b.id} bike={b} compact />)}</div>
             </div>
           )}
         </div>

@@ -1,3 +1,6 @@
+import RentalAgreement from "./pages/customer/RentalAgreement";
+import {RentalForm} from "./pages/customer/RentalForm";
+import {RentalList} from "./pages/customer/RentalList";
 import { AdminNotificationsProvider } from "./context/AdminNotificationsContext";
 import { AdminSettingsProvider } from "./context/AdminSettingsContext";
 import { CustomerDriversProvider } from "./context/CustomerDrivers";
@@ -21,8 +24,11 @@ import DeliveryPartnersPage from "./pages/public/DeliveryPartners";
 import { DeliveryRegisterPage, LoginPage, RegisterPage } from "./pages/auth/AuthPages";
 
 import CustomerOverview from "./pages/customer/CustomerOverview";
+import Loyalty from "./pages/Loyalty";
+import SupportHub from "./pages/SupportHub";
+import BikeService from "./pages/BikeService";
 import { BrowseBikesDashboard, CustomerActiveRental, CustomerBookings, CustomerHistory, CustomerHubs, CustomerTracking } from "./pages/customer/CustomerRentals";
-import { CustomerComplaints, CustomerFeedback, CustomerKyc, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRequests, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
+import { CustomerFeedback, CustomerMembership, CustomerNotifications, CustomerOffers, CustomerPayments, CustomerProfile, CustomerRewards, CustomerSupport } from "./pages/customer/CustomerAccount";
 
 import DeliveryOverview from "./pages/delivery/DeliveryOverview";
 import { DeliveryAttendance, DeliveryBattery, DeliveryCollections, DeliveryComplaints, DeliveryCustomers, DeliveryHandovers, DeliveryInspections, DeliveryParts, DeliveryPerformance, DeliveryProfile, DeliveryRepairs, DeliveryReports, DeliveryReturns, DeliveryTasks } from "./pages/delivery/DeliveryPages";
@@ -88,9 +94,9 @@ export default function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/bikes" element={<BikesPage />} />
               <Route path="/bikes/:id" element={<BikeDetailPage />} />
+              <Route path="/agreement/:bikeId" element={<RentalAgreement />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/hubs" element={<HubsPage />} />
-              <Route path="/delivery-partners" element={<DeliveryPartnersPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="/login" element={<LoginPage />} />
@@ -106,15 +112,18 @@ export default function App() {
               <Route path="bookings" element={<CustomerBookings />} />
               <Route path="active" element={<CustomerActiveRental />} />
               <Route path="history" element={<CustomerHistory />} />
-              <Route path="tracking" element={<CustomerTracking />} />
+              <Route path="safety" element={<SupportHub initial="incident"/>}/>
+              <Route path="tracking" element={<BikeService />} />
+              <Route path="drivers" element={<CustomerTracking />} />
               <Route path="hubs" element={<CustomerHubs />} />
               <Route path="payments" element={<CustomerPayments />} />
               <Route path="membership" element={<CustomerMembership />} />
               <Route path="offers" element={<CustomerOffers />} />
               <Route path="rewards" element={<CustomerRewards />} />
-              <Route path="kyc" element={<CustomerKyc />} />
-              <Route path="requests" element={<CustomerRequests />} />
-              <Route path="complaints" element={<CustomerComplaints />} />
+              <Route path="kyc" element={<RentalList />} />
+              <Route path="book/:bikeId" element={<RentalForm />} />
+              <Route path="application/:id" element={<RentalForm />} />
+              <Route path="delivery-partners" element={<DeliveryPartnersPage />} />
               <Route path="support" element={<CustomerSupport />} />
               <Route path="notifications" element={<CustomerNotifications />} />
               <Route path="feedback" element={<CustomerFeedback />} />
@@ -152,18 +161,21 @@ export default function App() {
               <Route path="hubs" element={<AdminHubs />} />
               <Route path="inspections" element={<AdminInspections />} />
               <Route path="repairs" element={<AdminRepairs />} />
+              <Route path="service" element={<BikeService admin />} />
               <Route path="inventory" element={<AdminInventory />} />
-              <Route path="customers" element={<AdminCustomers />} />
+              <Route path="customers" element={<><Link className="btn btn-ghost" to="/admin/kyc">View rental verification details</Link><AdminCustomers /></>} />
               <Route path="delivery" element={<AdminDelivery />} />
-              <Route path="kyc" element={<AdminKyc />} />
+              <Route path="kyc" element={<><RentalList admin/><AdminKyc /></>} />
               <Route path="attendance" element={<AdminAttendance />} />
               <Route path="reports" element={<AdminReports />} />
-              <Route path="bookings" element={<AdminBookings />} />
+              <Route path="bookings" element={<><Link className="btn btn-ghost" to="/admin/kyc">Review rental applications</Link><AdminBookings /></>} />
               <Route path="payments" element={<AdminPayments />} />
               <Route path="memberships" element={<AdminMemberships />} />
+              <Route path="loyalty" element={<Loyalty page="admin"/>}/>
               <Route path="offers" element={<AdminOffers />} />
               <Route path="complaints" element={<AdminComplaints />} />
               <Route path="requests" element={<AdminRequests />} />
+              <Route path="support" element={<SupportHub admin />} />
               <Route path="notifications" element={<AdminNotifications />} />
               <Route path="settings" element={<AdminSettings />} />
             </Route>

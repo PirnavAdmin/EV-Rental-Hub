@@ -17,7 +17,7 @@ public class JwtService
 
     public string GenerateToken(SessionDto session)
     {
-        var key = _config["Jwt:Key"] ?? "EVRentalHub_SuperSecret_SigningKey_ChangeInProduction_2026!";
+        var key = _config["Jwt:Key"] ?? throw new InvalidOperationException("JWT unavailable.");
         var issuer = _config["Jwt:Issuer"] ?? "EVRentalHub.Api";
         var audience = _config["Jwt:Audience"] ?? "EVRentalHub.Frontend";
         var expiresHours = int.TryParse(_config["Jwt:ExpiresInHours"], out var h) ? h : 24;

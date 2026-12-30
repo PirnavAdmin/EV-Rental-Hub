@@ -1,3 +1,6 @@
+import Loyalty from "../Loyalty";
+import SupportHub from "../SupportHub";
+import { TableSkeleton } from "../../components/ui";
 import { ResetAccessButton } from "../auth/AuthControls";
 import { AssignedDriverDetails } from "../../components/DriverSelection";
 import { BikeImage, useRentalFleet } from "../../components/bikes";
@@ -12,11 +15,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, getAuthToken } from "../../services/adminApi";
 import {
-  Eye, RefreshCw, X, AlertTriangle, ArrowRight, BatteryCharging, Bell, Check, CheckCircle2, ChevronDown, CreditCard, Crown,
-  Download, FileCheck2, FileText, Gift, Headphones, Info, LifeBuoy, LockKeyhole, Mail, MapPin, MessageSquare, Phone,
-  Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, Truck, Gauge, UploadCloud, User, Wallet, Zap,
+  Eye, RefreshCw, X, AlertTriangle, ArrowRight, CheckCircle2, CreditCard,
+  Download, FileText, LifeBuoy, LockKeyhole, Phone,
+  Plus, RefreshCcw, Save, Send, ShieldCheck, Sparkles, Star, User, Wallet, Zap,
 } from "lucide-react";
-import { currency, formatDate, useApp } from "../../context/AppContext";
+import { formatDate, useApp } from "../../context/AppContext";
+import { CopyButton } from "./features/CopyButton";
+import { PrintActionButtons } from "./features/PrintDocument";
+import { AdvancedCustomerNotifications } from "./features/CustomerNotifications";
+import { MonthlySpendSnapshot } from "./features/MonthlySpendSnapshot";
+import { PostRentalFeedbackCard } from "./features/PostRentalFeedbackCard";
+import "./features/CustomerFeatures.css";
 import { ConfirmModal, DataTable, SearchInput, DemoNotice, EmptyState, Field, Modal, PageHeader, StatusBadge, Tabs, Toggle } from "../../components/ui";
 
 function useCustomer() {
@@ -257,7 +266,7 @@ export function CustomerPayments() {
   return (
     <>
       <PageHeader eyebrow="Billing" title="Payments & invoices"
-        subtitle={updated ? "Last updated " + updated.toLocaleString("en-IN") : "Your payment history and booking charges"}
+        subtitle={updated ? "Live account data · Last updated " + updated.toLocaleString("en-IN") : "Your payment history and booking charges"}
         actions={<>
           <button className="btn btn-primary btn-sm" disabled={loading || !payable.size} onClick={() => billing.setCheckout("")}>
             <CreditCard size={14} /> Pay now
@@ -304,7 +313,7 @@ export function CustomerPayments() {
             </div>
           </>}
           {invalidRange && <p role="alert">End date must be on or after the start date.</p>}
-          {loading ? <div role="status" className="card card-pad">Loading payments…</div> : ledger &&
+          {loading ? <TableSkeleton label="Loading payments..." /> : ledger &&
             <DataTable<CustomerPayment> key={JSON.stringify([tab, query, method, category, range, from, to])} rows={filtered}
               empty={<EmptyState title={rows.length ? "No matching payments" : complete ? "No payments yet" : "No verified payments"} message={rows.length ? "Try different filters." : "Payment records will appear here when available."} icon={Wallet} />}
               columns={[
@@ -362,6 +371,38 @@ export function CustomerPayments() {
           {summaryRow && complete && confirmed && <button className="btn btn-ghost" onClick={() => downloadSummary([summaryRow])}>
             <Download size={14}/> Download summary
           </button>}
+          {receipt && (
+            <PrintActionButtons
+              label="Receipt"
+              doc={{
+                title: "Payment Receipt",
+                subtitle: "Personal payment summary (not an official tax invoice)",
+                referenceId: receipt.id,
+                status: receipt.status ?? "Unavailable",
+                rows: [
+                  { label: "Customer", value: receipt.customer ?? owner ?? "Unavailable" },
+                  { label: "Payment ID", value: receipt.id },
+                  { label: "Booking ID", value: receipt.bookingId || bookingId || "Unavailable" },
+                  { label: "Payment Type", value: receipt.type ?? "Unavailable" },
+                  { label: "Payment Amount", value: receipt.amount == null ? "Unavailable" : money(receipt.amount) },
+                  { label: "Payment Status", value: receipt.status ?? "Unavailable" },
+                  { label: "Payment Method", value: receipt.method ?? "Unavailable" },
+                  { label: "Payment Date", value: receipt.date ? formatDate(receipt.date) : "Unavailable" },
+                  ...(booking
+                    ? [
+                        { label: "Bike", value: booking.bikeName ?? booking.bikeId ?? "Unavailable" },
+                        { label: "Rental Plan", value: booking.plan ?? "Unavailable" },
+                        { label: "Rental Start", value: booking.start ? formatDate(booking.start) : "Unavailable" },
+                        { label: "Rental End", value: booking.end ? formatDate(booking.end) : "Unavailable" },
+                        { label: "Pickup Hub", value: booking.hubId ?? "Unavailable" },
+                      ]
+                    : []),
+                ],
+                disclaimer:
+                  "This is a personal payment summary generated from your account records. It is not an official tax invoice. OTPs, tokens, and sensitive credentials are omitted.",
+              }}
+            />
+          )}
           {receipt && canReport &&
             <button className="btn btn-danger" disabled={updatingPaymentId !== null} onClick={() => setReportId(receipt.id)}>
               <RefreshCw size={14} className={updatingPaymentId ? "spin" : ""}/>
@@ -379,8 +420,8 @@ export function CustomerPayments() {
           <section className="card card-pad">
             <h3>Payment overview</h3>
             <div className="detail-list">
-              <div><span>Payment ID</span><b>{receipt.id}</b></div>
-              <div><span>Booking ID</span>{bookingId ? <Link className="link-btn" to="/customer/bookings" state={{ detailsId: bookingId }}>{bookingId} - View booking details</Link> : <b>Unavailable</b>}</div>
+              <div><span>Payment ID</span><b>{receipt.id}<CopyButton value={receipt.id} label="Payment ID" /></b></div>
+              <div><span>Booking ID</span>{bookingId ? <><span><Link className="link-btn" to="/customer/bookings" state={{ detailsId: bookingId }}>{bookingId} - View booking details</Link><CopyButton value={bookingId} label="Booking ID" /></span></> : <b>Unavailable</b>}</div>
               <div><span>Customer</span><b>{receipt.customer ?? owner ?? "Unavailable"}</b></div>
               <div><span>Payment type</span><b>{receipt.type ?? "Unavailable"}</b></div>
               <div><span>Payment amount</span><b>{receipt.amount == null ? "Unavailable" : money(receipt.amount)}</b></div>
@@ -400,7 +441,7 @@ export function CustomerPayments() {
           <section className="card card-pad">
             <h3>Associated booking</h3>
             {booking && <>
-              {booking.bikeImage && <BikeImage src={booking.bikeImage} alt={booking.bikeName ?? "Bike"}/>}
+              {booking.bikeImage && <BikeImage className="payment-booking-preview" src={booking.bikeImage} alt={booking.bikeName ?? "Bike"}/>}
               <div className="detail-list">
                 {Object.entries({
                   "Booking ID": receipt.bookingId || bookingId,
@@ -446,256 +487,38 @@ export function CustomerPayments() {
 }
 
 export function CustomerMembership() {
-  const { db, setMembership } = useApp();
-  const customer = useCustomer();
-  const [selected, setSelected] = useState<string | null>(null);
-  const current = db.membershipPlans.find((m) => m.name === customer.membership);
-  const { paid, sum, rows } = useCustomerPayments();
-  const membershipPaid = rows.every(p => p.type) ? sum(paid.filter(p => p.type === "Membership")) : null;
-  return (
-    <>
-      <PageHeader eyebrow="Membership" title="Ride more, pay less" subtitle="Membership discounts are applied automatically at checkout. Activation is simulated in this prototype." actions={<span className="chip chip-yellow"><Sparkles size={12} /> {current ? `${current.name} active` : "No active plan"}</span>} />
-      <div className="membership-spotlight" style={{ marginBottom: 16 }}>
-        <div className="between"><div><div className="eyebrow">Member benefits</div><h3>{current ? `You're on ${current.name}` : "Unlock the full rider experience"}</h3><p>{current ? `${current.discount} · ${current.perks[0]} is already applied to eligible bookings.` : "Save on every rental with priority swaps, free deliveries and dedicated support."}</p></div><div style={{ textAlign: "right" }}><div style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 800 }}>{current ? currency(current.price) : "—"}<span style={{ fontSize: 11, fontWeight: 500 }}>{current ? ` / ${current.period}` : ""}</span></div>{current && <button className="btn btn-ghost btn-sm" onClick={() => { setMembership("None"); }}>Cancel plan</button>}</div></div>
-      </div>
-      <div className="member-grid">
-        {db.membershipPlans.map((m) => (
-          <article className={`member-card ${customer.membership === m.name ? "current" : ""}`} key={m.id}>
-            {m.popular && <span className="member-badge">Most popular</span>}
-            <h3>{m.name}</h3><p>{m.discount}</p>
-            <div className="member-price"><b>{currency(m.price)}</b><span> / {m.period}</span></div>
-            <ul className="member-perks">{m.perks.map((p) => <li key={p}><Check size={12} /> {p}</li>)}</ul>
-            {customer.membership === m.name ? <button className="btn btn-secondary" disabled><CheckCircle2 size={14} /> Current plan</button> : <button className="btn btn-primary" onClick={() => setSelected(m.name)}>Activate {m.name}</button>}
-          </article>
-        ))}
-      </div>
-      <div className="grid-2" style={{ marginTop: 16 }}>
-        <div className="card"><div className="card-head"><div><h3>How membership savings work</h3><p>Demo calculation</p></div><Wallet size={16} className="muted" /></div><div className="card-body">
-          <div className="detail-list"><div><span>Current plan</span><b>{customer.membership}</b></div><div><span>Membership payments</span><b>{money(membershipPaid)}</b></div><div><span>Average monthly rentals</span><b>{customer.trips} trips</b></div><div><span>Estimated monthly saving</span><b className="green-text">{currency(customer.membership === "None" ? 0 : 1280)}</b></div><div><span>Membership fee</span><b>{current ? currency(current.price) : "—"}</b></div><div><span>Net value</span><b className="green-text">{currency(customer.membership === "None" ? 0 : 681)}</b></div></div>
-          <div className="demo-notice compact" style={{ marginTop: 10 }}><ShieldCheck size={13} /><span>Plan activation, renewal and cancellation are simulated and persist locally.</span></div>
-        </div></div>
-        <div className="card"><div className="card-head"><div><h3>Member perks</h3><p>Available across the network</p></div><Gift size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body">
-          {[{ icon: BatteryCharging, title: "Priority battery swaps", text: "Reserved packs at every hub." }, { icon: Truck, title: "Free doorstep delivery", text: "Included on eligible plans." }, { icon: Headphones, title: "Dedicated support", text: "Faster demo response times." }, { icon: ShieldCheck, title: "Free health checks", text: "Monthly inspection included." }].map((p) => <div className="activity-item" key={p.title}><span className="activity-icon yellow"><p.icon size={13} /></span><div className="activity-copy"><strong>{p.title}</strong><p>{p.text}</p></div><CheckCircle2 size={14} style={{ color: "var(--green)" }} /></div>)}
-        </div></div>
-      </div>
-      <ConfirmModal open={Boolean(selected)} onClose={() => setSelected(null)} onConfirm={() => { if (selected) setMembership(selected); setSelected(null); }} title={`Activate ${selected}?`} message="This changes your local demo plan only. No payment will be taken." confirmLabel="Activate plan" tone="primary" />
-      <DemoNotice />
-    </>
-  );
+  return <Loyalty page="membership" />;
 }
 
 export function CustomerOffers() {
-  return <>
-    <PageHeader eyebrow="Savings" title="Offers & coupons" subtitle="Enter a promo code during booking to check eligibility." />
-    <div className="card card-pad">
-      <h3>Check a promo code</h3>
-      <p className="muted">Choose a bike and rental dates, then apply your code. Review the discount in your booking estimate before paying.</p>
-      <Link to="/pricing" className="btn btn-primary">View rental plans <ArrowRight size={14} /></Link>
-    </div>
-  </>;
+  return <Loyalty page="offers" />;
 }
 
 export function CustomerRewards() {
-  const { toast } = useApp();
-  const customer = useCustomer();
-  const [points, setPoints] = useState(customer.trips * 120 + 250);
-  const [redeemed, setRedeemed] = useState<string[]>([]);
-  const rewards = [
-    { id: "R-1", title: "₹200 ride credit", cost: 500, icon: Wallet, detail: "Applied to your next rental." },
-    { id: "R-2", title: "Free doorstep delivery", cost: 300, icon: Truck, detail: "One-way delivery on your next booking." },
-    { id: "R-3", title: "500 extra kilometres", cost: 800, icon: Gauge, detail: "Extended fair-use range for 30 days." },
-    { id: "R-4", title: "Ride+ month upgrade", cost: 1500, icon: Crown, detail: "One month of Ride+ benefits." },
-    { id: "R-5", title: "Priority swap voucher", cost: 250, icon: BatteryCharging, detail: "Skip the queue at any hub." },
-    { id: "R-6", title: "Helmet upgrade", cost: 400, icon: ShieldCheck, detail: "Premium helmet for one rental." },
-  ];
-  const redeem = (id: string, cost: number, title: string) => {
-    if (points < cost) { toast("error", "Not enough points", "Keep riding to unlock this reward."); return; }
-    setPoints((p) => p - cost); setRedeemed([...redeemed, id]);
-    toast("success", "Reward redeemed", `${title} is ready in your demo wallet.`);
-  };
-  return (
-    <>
-      <PageHeader eyebrow="Loyalty" title="Rewards & wallet" subtitle="Earn points for every completed ride and redeem them against credits, swaps and extras." actions={<span className="chip chip-yellow"><Star size={12} fill="currentColor" /> {points.toLocaleString("en-IN")} points</span>} />
-      <div className="stat-grid">
-        {[{ label: "Available points", value: points.toLocaleString("en-IN"), icon: Star }, { label: "Lifetime points", value: (points + 2400).toLocaleString("en-IN"), icon: Gift }, { label: "Rider tier", value: customer.trips > 20 ? "Gold" : customer.trips > 10 ? "Silver" : "Bronze", icon: Crown }, { label: "Rewards redeemed", value: redeemed.length, icon: CheckCircle2 }].map((s, i) => (
-          <div className={`stat-card ${i === 1 ? "accent-green" : i === 2 ? "accent-blue" : ""}`} key={s.label}><span className="stat-icon"><s.icon size={16} /></span><div className="stat-copy"><span className="stat-label">{s.label}</span><b className="stat-value">{s.value}</b><span className="stat-foot"><span>Demo wallet</span></span></div></div>
-        ))}
-      </div>
-      <div className="grid-main-side">
-        <div>
-          <div className="card"><div className="card-head"><div><h3>Redeem your points</h3><p>Rewards are demonstration benefits</p></div><Gift size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body"><div className="grid-2">
-            {rewards.map((r) => { const isDone = redeemed.includes(r.id); return (
-              <div className={`reward-card ${points < r.cost && !isDone ? "locked" : ""}`} key={r.id}>
-                <span className="reward-icon"><r.icon size={17} /></span><strong>{r.title}</strong><small>{r.detail}</small>
-                <div className="between" style={{ marginTop: 8 }}><span className="mini-tag">{r.cost} pts</span><button className="btn btn-primary btn-sm" disabled={isDone || points < r.cost} onClick={() => redeem(r.id, r.cost, r.title)}>{isDone ? <><Check size={12} /> Redeemed</> : "Redeem"}</button></div>
-              </div>
-            ); })}
-          </div></div></div>
-          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Points activity</h3><p>How you earned this month</p></div><Star size={16} className="muted" /></div><div className="card-body">
-            {[{ title: "Completed 5 rides", pts: "+600", date: "This month" }, { title: "Referred a friend", pts: "+250", date: "Last week" }, { title: "Rated a rental", pts: "+50", date: "Last week" }, { title: "Monthly streak bonus", pts: "+120", date: "1 Mar" }].map((a) => <div className="activity-item" key={a.title}><span className="activity-icon yellow"><Star size={13} /></span><div className="activity-copy"><strong>{a.title}</strong><small>{a.date}</small></div><b className="green-text" style={{ fontSize: 11 }}>{a.pts}</b></div>)}
-          </div></div>
-        </div>
-        <div className="stack">
-          <div className="membership-spotlight"><div className="eyebrow">Gold tier</div><h3>You're {Math.max(0, 8 - customer.trips)} rides from Platinum</h3><p>Complete rides to unlock a free monthly inspection, priority support and 15% off all plans.</p><div className="data-bar" style={{ background: "rgba(17,17,17,.15)", marginTop: 8 }}><i style={{ width: `${Math.min(100, customer.trips * 3.4)}%`, background: "#111" }} /></div></div>
-          <div className="card"><div className="card-head"><div><h3>Refer & earn</h3><p>₹250 for you, ₹250 for them</p></div><Gift size={16} className="muted" /></div><div className="card-body"><div className="otp-ticket" style={{ margin: 0, maxWidth: "100%" }}><span>Your referral code</span><div style={{ marginBottom: 0 }}><b style={{ width: "auto", padding: "0 10px" }}>ROHAN250</b></div><small>Simulated referral reward.</small></div><button className="btn btn-ghost btn-sm btn-block" style={{ marginTop: 8 }} onClick={() => { navigator.clipboard?.writeText("ROHAN250"); toast("success", "Referral code copied", "Share ROHAN250 to earn demo points."); }}><Send size={13} /> Copy & share</button></div></div>
-          <div className="info-strip"><Info size={15} /><span>Points, tiers and rewards are frontend demonstrations and have no monetary value.</span></div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-export function CustomerKyc() {
-  const { session, submitKyc } = useApp();
-  const customer = useCustomer();
-  const [docType, setDocType] = useState("Driving licence");
-  const [fileName, setFileName] = useState("");
-  const statusTone = customer.kycStatus === "Verified" ? "green" : customer.kycStatus === "Rejected" ? "red" : "";
-  return (
-    <>
-      <PageHeader eyebrow="Verification" title="Documents & KYC" subtitle="A licence and government ID are required before riding. Uploads are stored as demonstration file names only." actions={<span className="chip"><ShieldCheck size={12} /> KYC {customer.kycStatus.toLowerCase()}</span>} />
-      <div className={`kyc-banner ${statusTone}`}>
-        <span>{customer.kycStatus === "Verified" ? <CheckCircle2 size={19} /> : customer.kycStatus === "Rejected" ? <AlertTriangle size={19} /> : <AlertTriangle size={19} />}</span>
-        <div style={{ flex: 1 }}><h4>{customer.kycStatus === "Verified" ? "Your identity is verified" : customer.kycStatus === "Rejected" ? "Your documents need attention" : "Verification is pending"}</h4><p>{customer.kycStatus === "Verified" ? "You can book any bike in the demo fleet. Documents are marked verified by an admin." : "An admin reviews submissions in the demo KYC queue. Upload a clear demo licence to continue."}</p></div>
-        <StatusBadge status={customer.kycStatus} />
-      </div>
-      <div className="grid-main-side">
-        <div>
-          <div className="card"><div className="card-head"><div><h3>Upload a demonstration document</h3><p>Do not upload real Aadhaar, PAN or personal identity documents</p></div><FileCheck2 size={17} className="muted" /></div><div className="card-body">
-            <label className="field"><span className="field-label">Document type</span><select value={docType} onChange={(e) => setDocType(e.target.value)}><option>Driving licence</option><option>Government ID</option><option>Address proof</option><option>Delivery partner ID (optional)</option></select></label>
-            <label className="upload-zone">
-              <input type="file" accept="image/*,.pdf" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFileName(f.name); }} />
-              <UploadCloud size={23} /><strong>{fileName || "Choose a demo file or drop it here"}</strong><small>PNG, JPG or PDF · max 5 MB · never sent to a server</small>
-            </label>
-            <div className="row"><button className="btn btn-primary" disabled={!fileName} onClick={() => { submitKyc(docType, fileName); setFileName(""); }}><UploadCloud size={15} /> Submit for review</button><button className="btn btn-ghost" onClick={() => { submitKyc(docType, "demo-licence-front.pdf"); }}>Use demo sample</button></div>
-            <div className="demo-notice" style={{ marginTop: 12 }}><ShieldCheck size={14} /><span>Prototype privacy: only the selected file's name is stored locally. Files are never uploaded, read or transmitted.</span></div>
-          </div></div>
-          <div className="card" style={{ marginTop: 14 }}><div className="card-head"><div><h3>Submitted documents</h3><p>{customer.documents.length} document(s) in your demo profile</p></div><span className="chip">{customer.kycStatus}</span></div><div className="card-body"><div className="doc-grid">
-            {customer.documents.map((d) => <div className="doc-card" key={d.type + d.name}><span className="doc-icon"><FileText size={15} /></span><div><strong>{d.type}</strong><small>{d.name}</small><StatusBadge status={d.status} /></div></div>)}
-            {!customer.documents.length && <EmptyState title="No documents yet" message="Upload a demo licence to start the verification workflow." icon={UploadCloud} />}
-          </div></div></div>
-        </div>
-        <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>Profile verification</h3><p>{session?.name}</p></div><User size={15} className="muted" /></div><div className="card-body"><div className="detail-list"><div><span>Customer ID</span><b>{customer.id}</b></div><div><span>Phone</span><b>{customer.phone}</b></div><div><span>Email</span><b>{customer.email}</b></div><div><span>KYC status</span><StatusBadge status={customer.kycStatus} /></div><div><span>Submitted</span><b>{customer.documents.length} docs</b></div><div><span>Verified on</span><b>{customer.kycStatus === "Verified" ? formatDate(customer.joined) : "—"}</b></div></div></div></div>
-          <div className="card"><div className="card-head"><div><h3>Why we verify</h3><p>Safer rides for everyone</p></div><ShieldCheck size={16} style={{ color: "var(--green)" }} /></div><div className="card-body">{["Ensure every rider holds a valid licence", "Enable insurance and deposit protection", "Unlock delivery and cargo rental plans", "Keep the shared fleet secure"].map((x) => <div className="metric-row" key={x}><span><Check size={13} style={{ color: "var(--green)" }} /> {x}</span></div>)}</div></div>
-          <div className="info-strip"><Headphones size={15} /><span>Verification questions? Raise a support request and our demo operations team will review it.</span></div>
-        </aside>
-      </div>
-    </>
-  );
-}
-
-export function CustomerRequests() {
-  return <SupportDraft title="Service requests" topic="request" />;
-}
-
-export function CustomerComplaints() {
-  return <SupportDraft title="Complaints" topic="complaint" />;
-}
-
-function SupportDraft({title, topic}: {title: string; topic: string}) {
-  const [draft, setDraft] = useState("");
-  const [notice, setNotice] = useState("");
-  return <>
-    <PageHeader eyebrow="Support" title={title} subtitle={"Online " + topic + " submission and history are currently unavailable."} />
-    <div className="card card-pad">
-      <Field label="Prepare a message for support" hint="This draft stays on this page. Leave out passwords, OTPs and payment details.">
-        <textarea rows={5} value={draft} onChange={e => { setDraft(e.target.value); setNotice(""); }} />
-      </Field>
-      <div className="row">
-        <button className="btn btn-primary" disabled={!draft.trim()} onClick={async () => {
-          try { await navigator.clipboard.writeText(draft); setNotice("Copied. Send this message to support for follow-up."); }
-          catch { setNotice("Select and copy your message manually."); }
-        }}>Copy draft</button>
-        <Link to="/customer/support" className="btn btn-ghost">Help &amp; support</Link>
-        {topic === "request" && <Link to="/customer/tracking" className="link-btn">View rental drivers</Link>}
-      </div>
-      <p role="status">{notice}</p>
-    </div>
-  </>;
+  return <Loyalty page="rewards" />;
 }
 
 export function CustomerSupport() {
-  const { toast } = useApp();
-  const [tab, setTab] = useState("help");
-  const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState([{ from: "agent", text: "Hi! I'm the EV Hub demo assistant. Ask about rentals, batteries, payments or returns." }]);
-  const [faq, setFaq] = useState<number | null>(0);
-  const faqs = [
-    { q: "How do I extend my rental?", a: "Open Active Rental and choose Extend rental. Extra days are billed at your bike's daily rate in the demo." },
-    { q: "Where is the nearest battery hub?", a: "Battery hubs shows all seven Hyderabad locations on a map with live demo battery stock." },
-    { q: "Can I cancel a booking?", a: "Upcoming bookings can be cancelled from My bookings. Check Payments for confirmed refunds." },
-    { q: "How long does KYC take?", a: "An admin reviews the pending queue in the demo workflow. Approvals update your KYC status locally." },
-  ];
-  const send = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!message.trim()) return;
-    const userMessage = message.trim();
-    setMessages((m) => [...m, { from: "user", text: userMessage }]);
-    setMessage("");
-    window.setTimeout(() => setMessages((m) => [...m, { from: "agent", text: "Thanks! In this prototype the support agent is simulated. Please raise a complaint or request so the demo operations team can track it." }]), 500);
-  };
-  return (
-    <>
-      <PageHeader eyebrow="Help centre" title="Support & help" subtitle="Find answers, raise a request or talk to our demo support team. Support workflows and chats are simulated." actions={<span className="chip"><span className="status-beacon" /> Support online</span>} />
-      <div className="toolbar"><Tabs active={tab} onChange={setTab} tabs={[{ id: "help", label: "Help centre" }, { id: "chat", label: "Live chat (demo)" }, { id: "contact", label: "Contact" }]} /></div>
-      {tab === "help" && <>
-        <div className="grid-3" style={{ marginBottom: 14 }}>{[{ icon: MessageSquare, title: "Prepare a complaint", text: "Vehicle, battery, payment or delivery issues.", to: "/customer/complaints" }, { icon: FileText, title: "Prepare a request", text: "Extensions, invoices, hub changes and swaps.", to: "/customer/requests" }, { icon: BatteryCharging, title: "Battery assistance", text: "Swap points, range and doorstep swaps.", to: "/customer/hubs" }].map((c) => <Link to={c.to} className="card card-pad" key={c.title}><span className="feature-icon" style={{ width: 34, height: 34 }}><c.icon size={16} /></span><strong style={{ fontSize: 12 }}>{c.title}</strong><p className="muted tiny" style={{ marginTop: 3 }}>{c.text}</p><span className="text-link" style={{ marginTop: 7, display: "inline-flex" }}>Open <ArrowRight size={11} /></span></Link>)}</div>
-        <div className="grid-2">
-          <div className="card"><div className="card-head"><div><h3>Frequently asked</h3><p>Rental, KYC, battery and returns</p></div><Headphones size={16} className="muted" /></div><div className="card-body">{faqs.map((f, i) => <div className={`faq-item ${faq === i ? "open" : ""}`} key={f.q}><button className="faq-q" onClick={() => setFaq(faq === i ? null : i)}>{f.q}<ChevronDown size={15} /></button>{faq === i && <div className="faq-a">{f.a}</div>}</div>)}</div></div>
-          <div className="card"><div className="card-head"><div><h3>Contact the team</h3><p>Demo contact channels</p></div><Phone size={16} className="muted" /></div><div className="card-body"><div className="detail-list"><div><span><Phone size={12} /> Support line</span><b>+91 40 4850 1100</b></div><div><span><Mail size={12} /> Email</span><b>support@evrentalhub.in</b></div><div><span><MapPin size={12} /> Head office</span><b>Madhapur, Hyderabad</b></div><div><span><Headphones size={12} /> Hours</span><b>7 AM – 10 PM daily</b></div></div><div className="row" style={{ marginTop: 10 }}><button className="btn btn-primary btn-sm" onClick={() => toast("info", "Call simulation", "No call placed. This is a frontend prototype.")}><Phone size={13} /> Call support</button><Link to="/customer/complaints" className="btn btn-ghost btn-sm"><MessageSquare size={13} /> Prepare a complaint</Link></div><div className="sos-card" style={{ marginTop: 10 }}><strong><LifeBuoy size={14} /> Roadside emergency?</strong><p>Use the SOS control in the corner. It is a demonstration only and contacts no emergency services.</p></div></div></div>
-        </div>
-      </>}
-      {tab === "chat" && (
-        <div className="card"><div className="card-head"><div><h3>Demo support assistant</h3><p>Simulated responses · no human agent is online</p></div><span className="chip"><span className="status-beacon" /> Demo</span></div><div className="card-body" style={{ minHeight: 280 }}>
-          <div className="stack" style={{ maxHeight: 320, overflowY: "auto" }}>
-            {messages.map((m, i) => <div key={i} style={{ alignSelf: m.from === "user" ? "flex-end" : "flex-start", maxWidth: "84%", background: m.from === "user" ? "var(--yellow-soft)" : "var(--surface-2)", border: "1px solid var(--border)", borderRadius: m.from === "user" ? "11px 11px 3px 11px" : "11px 11px 11px 3px", padding: "8px 10px", fontSize: 11.5, lineHeight: 1.5 }}>{m.text}</div>)}
-          </div>
-          <form onSubmit={send} className="promo-row" style={{ marginTop: 12 }}><input className="input-control" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Ask about your rental…" /><button className="btn btn-primary" type="submit"><Send size={14} /> Send</button></form>
-          <div className="demo-hint"><ShieldCheck size={13} /> Do not share personal data. Chat responses are simulated and chat history is not persisted.</div>
-        </div></div>
-      )}
-      {tab === "contact" && (
-        <div className="grid-2">
-          <div className="card card-pad"><div className="eyebrow">Head office</div><h3 style={{ marginBottom: 8 }}>Visit EV Rental Hub</h3><div className="detail-list"><div><span>Address</span><b>Plot 24, Ayyappa Society, Madhapur, Hyderabad 500081</b></div><div><span>Phone</span><b>+91 40 4850 1100</b></div><div><span>Email</span><b>support@evrentalhub.in</b></div><div><span>Hours</span><b>Mon–Sun · 7 AM – 10 PM</b></div></div><div className="info-strip" style={{ marginTop: 11 }}><Info size={15} /><span>Address and contact details are demonstration data. Use the hubs page for interactive OpenStreetMap directions.</span></div></div>
-          <div className="card card-pad"><div className="eyebrow">Send a message</div><h3 style={{ marginBottom: 10 }}>We'll route it to the right team</h3><label className="field"><span className="field-label">Subject</span><input className="input-control" placeholder="How can we help?" /></label><label className="field"><span className="field-label">Message</span><textarea rows={4} placeholder="Describe your question. Do not include sensitive data." /></label><button className="btn btn-primary" onClick={() => toast("success", "Message simulated", "Your demo message has been logged. No email was sent.")}><Send size={14} /> Send demo message</button></div>
-        </div>
-      )}
-      <div style={{ marginTop: 14 }}><DemoNotice /></div>
-    </>
-  );
+  return <SupportHub />;
 }
 
 export function CustomerNotifications() {
-  const { pending, pendingAmount, classified } = useCustomerPayments();
-  return (
-    <>
-      <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Review updates from your account." />
-      {classified && pending.length > 0 && <Link className="info-strip" to="/customer/payments"><Wallet size={15} />{pending.length} pending payment(s) · {money(pendingAmount)}</Link>}
-      <div className="grid-side-main">
-        <div className="card card-pad"><Link to="/customer" className="link-btn">View account updates</Link></div>
-        <aside className="stack">
-          <div className="card"><div className="card-head"><div><h3>Preferences</h3><p>Demo reminder channels</p></div><Bell size={15} className="muted" /></div><div className="card-body">{[{ label: "Rental reminders", checked: true }, { label: "Payment alerts", checked: true }, { label: "Offers & rewards", checked: true }, { label: "SMS notifications", checked: false }].map((p) => <div className="pref-row" key={p.label}><div><strong>{p.label}</strong><small>Simulated preference</small></div><PrefToggle initial={p.checked} /></div>)}</div></div>
-          <div className="info-strip"><ShieldCheck size={15} /><span>No real push notifications or SMS messages are sent in this prototype.</span></div>
-        </aside>
-      </div>
-    </>
-  );
-}
-
-function PrefToggle({ initial }: { initial: boolean }) {
-  const [value, setValue] = useState(initial);
-  return <Toggle checked={value} onChange={setValue} />;
+  return <AdvancedCustomerNotifications />;
 }
 
 export function CustomerFeedback() {
   const { bikes, notice } = useRentalFleet();
+  const { bookings } = useCustomerPayments();
   const { toast } = useApp();
   const customer = useCustomer();
   const [rating, setRating] = useState(0);
   const [bikeId, setBikeId] = useState("");
   const [comments, setComments] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const latestCompleted = (bookings ?? []).find((b) => b.status === "Completed");
+  const completedBike = latestCompleted
+    ? bikes.find((b) => b.id === latestCompleted.bikeId)
+    : undefined;
   const feedbacks = [
     { name: "Rohan Mehta", bike: "Astrid Glide", rating: 5, text: "Battery still had 38% after a full day of meetings. Doorstep handover was effortless." },
     { name: "Rohan Mehta", bike: "AMO Jaunty", rating: 4, text: "Lovely light bike for Madhapur traffic. Would prefer a slightly softer seat." },
@@ -713,7 +536,14 @@ export function CustomerFeedback() {
   };
   return (
     <>
-      <PageHeader eyebrow="Your voice" title="Feedback" subtitle="Rate your rentals and help us improve the fleet. Copy your feedback to share with support." />
+      <PageHeader eyebrow="Your voice" title="Feedback" subtitle="Rate your completed rentals and share notes with support. Online feedback submission API is not enabled yet." />
+      {latestCompleted && (
+        <PostRentalFeedbackCard
+          booking={latestCompleted}
+          bikeName={completedBike?.name ?? latestCompleted.bikeName}
+          bikeImage={completedBike?.image ?? latestCompleted.bikeImage}
+        />
+      )}
       <div className="grid-main-side">
         <div className="card"><div className="card-head"><div><h3>Rate your latest ride</h3><p>{customer.name}'s feedback demo</p></div><Star size={16} style={{ color: "var(--yellow-dark)" }} /></div><div className="card-body">
           {submitted ? <div className="booking-success"><span className="success-badge"><CheckCircle2 size={28} /></span><h3>Feedback copied</h3><p>Send your copied feedback to support for review.</p><button className="btn btn-ghost btn-sm" onClick={() => setSubmitted(false)}>Rate another ride</button></div> : (
@@ -754,8 +584,9 @@ function ProfileSettings() {
   const [prefs, setPrefs] = useState({ ride: true, offers: true, whatsapp: false });
   return (
     <>
-      <PageHeader eyebrow="Account" title="Profile & settings" subtitle="Manage your rider details, preferences, theme and demo data. Changes persist in your browser." actions={<button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Profile export simulated", "A demo profile summary has been prepared.")}><Download size={13} /> Export data</button>} />
-      <div className="grid-side-main">
+      <PageHeader eyebrow="Account" title="Profile & settings" subtitle="Manage your rider details, theme, and local browser preferences. Some profile settings are stored locally (demo data)." actions={<button className="btn btn-ghost btn-sm" onClick={() => toast("success", "Profile export simulated", "A demo profile summary has been prepared.")}><Download size={13} /> Export data</button>} />
+      <MonthlySpendSnapshot showPaymentsLink={false} />
+      <div className="grid-side-main" style={{ marginTop: 14 }}>
         <div>
           <div className="card"><div className="card-head"><div><h3>Personal information</h3><p>This data is stored locally for the demo</p></div><User size={16} className="muted" /></div><div className="card-body">
             <div className="profile-block"><span className="avatar lg">{customer.name.split(" ").map((n) => n[0]).join("")}</span><div style={{ flex: 1 }}><h3>{customer.name}</h3><p>{customer.id} · Rider since {formatDate(customer.joined)}</p><div className="row"><StatusBadge status={customer.kycStatus} /><span className="mini-tag">{customer.membership} member</span><span className="mini-tag">{customer.trips} rides</span></div></div></div>
@@ -784,7 +615,7 @@ function ProfileSettings() {
         <aside className="stack">
           <div className="card"><div className="card-head"><div><h3>Account summary</h3><p>Rider snapshot</p></div></div><div className="card-body"><div className="detail-list"><div><span>Membership</span><b>{customer.membership}</b></div><div><span>Total rides</span><b>{customer.trips}</b></div><div><span>Total paid</span><b>{money(paidAmount)}</b></div><div><span>KYC</span><StatusBadge status={customer.kycStatus} /></div><div><span>Reward points</span><b>{(customer.trips * 120 + 250).toLocaleString("en-IN")}</b></div></div><Link to="/customer/kyc" className="btn btn-ghost btn-block btn-sm" style={{ marginTop: 10 }}>Manage documents <ArrowRight size={12} /></Link></div></div>
           <div className="card card-pad"><div className="between"><strong style={{ fontSize: 12 }}><Zap size={13} style={{ verticalAlign: "-2px", color: "var(--yellow-dark)" }} /> Demo controls</strong><span className="mini-tag">Local data</span></div><p className="muted tiny" style={{ margin: "5px 0 9px", lineHeight: 1.5 }}>Reset every booking, payment, KYC status and setting to the seeded demonstration state.</p><div className="reset-card"><strong><RefreshCcw size={13} /> Reset the demo</strong><p>This signs you out and restores the original fleet dataset. Your theme preference is also reset.</p><button className="btn btn-danger btn-sm btn-block" onClick={() => setResetOpen(true)}>Reset demo data</button></div></div>
-          <div className="card"><div className="card-head"><div><h3>Emergency contact</h3><p>Used only in a future live SOS flow</p></div><Phone size={15} className="muted" /></div><div className="card-body"><p className="muted small">Madhapur residence · +91 98490 00000</p><div className="sos-card" style={{ marginTop: 8 }}><strong><LifeBuoy size={14} /> SOS simulation</strong><p>Emergency controls never contact real services in this prototype.</p></div></div></div>
+          <div className="card card-pad"><h3><LifeBuoy size={16}/> Emergency contacts</h3><Link className="link-btn" to="/customer/safety"><Phone size={14}/> Manage trusted contacts and safety reports</Link></div>
           <div className="info-strip"><ShieldCheck size={15} /><span>Profile data is stored only in this browser under your `evhub_` local storage keys.</span></div>
           <DemoNotice compact />
         </aside>

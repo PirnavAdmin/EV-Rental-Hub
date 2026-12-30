@@ -176,6 +176,7 @@ public class CustomerDriverService(ICustomerDriverRepository driverRepo) : ICust
 }
 
 public class CustomerBookingService(
+    EVRentalHub.Api.Data.AppDbContext db,
     ICustomerAccountRepository customerRepo,
     ICustomerBikeRepository bikeRepo,
     ICustomerDriverRepository driverRepo,
@@ -198,7 +199,18 @@ public class CustomerBookingService(
 
         var settings = await bookingRepo.GetSettingsAsync();
         var deliveryFee = request.Fulfilment == "Doorstep delivery" ? (settings?.DeliveryFee ?? 149m) : 0m;
-        var bikeAmount = bike.Daily * days;
+        decimal bikeAmount = bike.Daily * days;
+        if (request.Minutes is int minutes) {
+            if(minutes<=0 || minutes>527040) throw new ArgumentException("Invalid rental duration.");
+            days=(int)Math.Ceiling(minutes/1440m);
+            bikeAmount=request.Plan switch {
+                "Hourly"=>bike.Hourly*Math.Ceiling(minutes/60m),
+                "Daily"=>bike.Daily*days,
+                "Weekly"=>bike.Weekly*Math.Ceiling(days/7m),
+                "Monthly"=>bike.Monthly*Math.Ceiling(days/30m),
+                _=>throw new ArgumentException("Invalid rental plan.")
+            };
+        }
         var gst = Math.Round(bikeAmount * 0.18m, 0, MidpointRounding.AwayFromZero);
         var driverCharge = request.WithDriver ? (driver?.DailyCharge ?? 500m) * days : 0m;
 
@@ -220,146 +232,8 @@ public class CustomerBookingService(
             appliedCode);
     }
 
-    public async Task<CustomerBookingDto> CreateBookingAsync(string customerId, CreateCustomerBookingRequest request)
-    {
-        var customer = await customerRepo.GetByIdAsync(customerId)
-            ?? throw new KeyNotFoundException("Customer profile not found.");
-
-        if (customer.Status == "Blocked")
-            throw new ForbiddenAccessException("Blocked customer accounts cannot create new bookings.");
-
-        var bike = await bikeRepo.GetByIdAsync(request.BikeId)
-            ?? throw new KeyNotFoundException($"Bike '{request.BikeId}' was not found.");
-
-        if (bike.Status != "Available" || await bikeRepo.HasActiveOrUpcomingBookingAsync(bike.Id))
-            throw new ConflictException($"Bike '{bike.Name}' is currently not available for booking.");
-
-        var (_, _, days) = ParseAndValidateDates(request.PickupDate, request.ReturnDate);
-
-        if (request.Fulfilment != "Hub pickup" && request.Fulfilment != "Doorstep delivery")
-            throw new ArgumentException("Fulfilment must be 'Hub pickup' or 'Doorstep delivery'.");
-
-        if (request.Fulfilment == "Doorstep delivery" && string.IsNullOrWhiteSpace(request.PickupLocation))
-            throw new ArgumentException("PickupLocation address is required for Doorstep delivery.");
-
-        Rider? selectedDriver = null;
-        if (request.WithDriver)
-        {
-            if (!string.IsNullOrWhiteSpace(request.DriverId))
-            {
-                selectedDriver = await driverRepo.GetByIdAsync(request.DriverId)
-                    ?? throw new KeyNotFoundException($"Driver '{request.DriverId}' was not found.");
-
-                if (selectedDriver.Status != "Online" || !selectedDriver.IsAvailable)
-                    throw new ConflictException($"Driver '{selectedDriver.Name}' is currently unavailable ({selectedDriver.Status}).");
-            }
-            else
-            {
-                var candidates = await driverRepo.GetAllAsync(request.DriverEmploymentType, availableOnly: true);
-                selectedDriver = candidates.FirstOrDefault()
-                    ?? throw new ConflictException("No available drivers found matching the selected type.");
-            }
-        }
-
-        var settings = await bookingRepo.GetSettingsAsync();
-        var deliveryFee = request.Fulfilment == "Doorstep delivery" ? (settings?.DeliveryFee ?? 149m) : 0m;
-        var bikeAmount = bike.Daily * days;
-        var gst = Math.Round(bikeAmount * 0.18m, 0, MidpointRounding.AwayFromZero);
-        var driverCharge = selectedDriver is not null ? selectedDriver.DailyCharge * days : 0m;
-
-        var (discount, _) = await ComputePromoAsync(request.PromoCode, bikeAmount);
-        var totalAmount = Math.Max(0m, bikeAmount + gst + deliveryFee + driverCharge - discount);
-
-        var hubId = string.IsNullOrWhiteSpace(request.HubId) ? bike.HubId : request.HubId.Trim();
-        var hub = await bookingRepo.GetHubByIdAsync(hubId);
-        var address = string.IsNullOrWhiteSpace(request.PickupLocation)
-            ? $"{hub?.Name ?? bike.Area}, Hyderabad"
-            : request.PickupLocation.Trim();
-
-        var todayIso = DateTime.UtcNow.ToString("yyyy-MM-dd");
-        var bookingStatus = string.CompareOrdinal(request.PickupDate, todayIso) > 0 ? "Upcoming" : "Active";
-        var bookingId = IdGenerator.NextId(await bookingRepo.GetAllBookingIdsAsync(), "BK-", 4, 1033);
-        var otp = Random.Shared.Next(1000, 10000).ToString();
-
-        var paymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "UPI" : request.PaymentMethod.Trim();
-        var booking = new Booking
-        {
-            Id = bookingId,
-            CustomerId = customer.Id,
-            CustomerName = customer.Name,
-            BikeId = bike.Id,
-            BikeName = bike.Name,
-            BikeImage = bike.Image,
-            Start = request.PickupDate,
-            End = request.ReturnDate,
-            Plan = days >= 28 ? "Monthly" : days >= 7 ? "Weekly" : "Daily",
-            Amount = totalAmount,
-            Deposit = bike.Deposit,
-            Status = bookingStatus,
-            PaymentStatus = "Paid",
-            PaymentMethod = paymentMethod,
-            PickupLocation = address,
-            Fulfilment = request.Fulfilment,
-            Address = address,
-            HubId = hubId,
-            Otp = otp,
-            CreatedAt = todayIso,
-            WithDriver = selectedDriver is not null,
-            DriverId = selectedDriver?.Id,
-            DriverName = selectedDriver?.Name,
-            DriverCharge = driverCharge
-        };
-
-        await bookingRepo.AddAsync(booking);
-
-        bike.Status = bookingStatus == "Active" ? "Rented" : "Reserved";
-        await bikeRepo.UpdateAsync(bike);
-
-        if (selectedDriver is not null)
-        {
-            selectedDriver.Status = "On task";
-            await driverRepo.UpdateAsync(selectedDriver);
-
-            var taskId = IdGenerator.NextId(await bookingRepo.GetAllTaskIdsAsync(), "TSK-", 3, 301);
-            await bookingRepo.AddTaskAsync(new DeliveryTask
-            {
-                Id = taskId,
-                BookingId = bookingId,
-                Type = request.Fulfilment == "Doorstep delivery" ? "Delivery" : "Pickup",
-                Customer = customer.Name,
-                Phone = customer.Phone,
-                Address = address,
-                BikeName = bike.Name,
-                RiderId = selectedDriver.Id,
-                Status = "Assigned",
-                Time = $"{request.PickupDate} · 09:00 AM",
-                Amount = driverCharge > 0 ? driverCharge : deliveryFee,
-                Otp = otp,
-                Notes = $"Customer booking {bookingId} ({selectedDriver.EmploymentType} driver).",
-                UpdatedAt = DateTime.UtcNow.ToString("O")
-            });
-        }
-
-        var paymentId = IdGenerator.NextId(await paymentRepo.GetAllIdsAsync(), "PAY-", 4, 5001);
-        await paymentRepo.AddAsync(new Payment
-        {
-            Id = paymentId,
-            Customer = customer.Name,
-            BookingId = bookingId,
-            Amount = totalAmount + bike.Deposit,
-            Method = paymentMethod,
-            Status = "Paid",
-            Date = todayIso,
-            Type = "Rental"
-        });
-
-        customer.Trips += 1;
-        customer.Spend += totalAmount;
-        customer.BikeId = bike.Id;
-        await customerRepo.UpdateAsync(customer);
-
-        return booking.ToBookingDto();
-    }
+    public Task<CustomerBookingDto> CreateBookingAsync(string customerId, CreateCustomerBookingRequest request) =>
+        throw new InvalidOperationException("Submit a rental application and complete verified checkout first.");
 
     public async Task<List<CustomerBookingDto>> GetMyBookingsAsync(string customerId)
     {
@@ -403,6 +277,8 @@ public class CustomerBookingService(
         if (booking.Status != "Upcoming")
             throw new UnprocessableEntityException("Cancellation is only permitted for upcoming bookings before handover.");
 
+        if(await db.RentalCases.FindAsync(booking.Id)!=null)
+            throw new InvalidOperationException("Contact support for a verified gateway refund.");
         booking.Status = "Cancelled";
         if (booking.PaymentStatus == "Paid")
             booking.PaymentStatus = "Refunded";
@@ -487,13 +363,12 @@ public class CustomerPaymentService(
     ICustomerBookingRepository bookingRepo,
     ICustomerPaymentRepository paymentRepo) : ICustomerPaymentService
 {
-    private static readonly string[] AllowedStatuses = ["Pending", "Paid", "Failed", "Refunded"];
 
     public async Task<List<CustomerPaymentDto>> GetMyPaymentsAsync(string customerId)
     {
         var customer = await customerRepo.GetByIdAsync(customerId)
             ?? throw new KeyNotFoundException("Customer profile not found.");
-        var payments = await paymentRepo.GetByCustomerNameAsync(customer.Name);
+        var payments = await paymentRepo.GetByCustomerIdAsync(customer.Id);
         return payments.Select(p => p.ToPaymentDto()).ToList();
     }
 
@@ -504,84 +379,18 @@ public class CustomerPaymentService(
         var payment = await paymentRepo.GetByIdAsync(paymentId)
             ?? throw new KeyNotFoundException($"Payment '{paymentId}' was not found.");
 
-        if (!payment.Customer.Equals(customer.Name, StringComparison.OrdinalIgnoreCase))
+        if (!payment.Customer.Equals(customer.Name, StringComparison.OrdinalIgnoreCase) &&
+            await bookingRepo.GetByIdForCustomerAsync(payment.BookingId, customer.Id, customer.Name) is null)
             throw new ForbiddenAccessException("You do not have access to this payment record.");
 
         return payment.ToPaymentDto();
     }
 
-    public async Task<CustomerPaymentDto> CreatePaymentAsync(string customerId, CreateCustomerPaymentRequest request)
-    {
-        var customer = await customerRepo.GetByIdAsync(customerId)
-            ?? throw new KeyNotFoundException("Customer profile not found.");
+    public Task<CustomerPaymentDto> CreatePaymentAsync(string customerId, CreateCustomerPaymentRequest request) =>
+        throw new InvalidOperationException("Only approved rental applications can create gateway orders.");
 
-        if (!AllowedStatuses.Contains(request.Status))
-            throw new ArgumentException($"Invalid payment status. Allowed: {string.Join(", ", AllowedStatuses)}");
-
-        var booking = await bookingRepo.GetByIdForCustomerAsync(request.BookingId, customer.Id, customer.Name)
-            ?? throw new KeyNotFoundException($"Booking '{request.BookingId}' was not found.");
-
-        if (booking.Status is not ("Active" or "Upcoming"))
-            throw new ConflictException($"Payments cannot be initiated for {booking.Status.ToLowerInvariant()} bookings.");
-
-        if (booking.PaymentStatus is not ("Pending" or "Failed"))
-            throw new ConflictException($"Booking '{booking.Id}' already has payment status '{booking.PaymentStatus}'.");
-
-        var totalAmount = booking.Amount + booking.Deposit;
-        var paymentId = IdGenerator.NextId(await paymentRepo.GetAllIdsAsync(), "PAY-", 4, 5001);
-
-        var payment = new Payment
-        {
-            Id = paymentId,
-            Customer = customer.Name,
-            BookingId = booking.Id,
-            Amount = totalAmount,
-            Method = request.Method.Trim(),
-            Status = request.Status,
-            Date = DateTime.UtcNow.ToString("yyyy-MM-dd"),
-            Type = string.IsNullOrWhiteSpace(request.Type) ? "Rental" : request.Type.Trim()
-        };
-
-        await paymentRepo.AddAsync(payment);
-
-        if (request.Status == "Paid" || request.Status == "Refunded")
-        {
-            booking.PaymentStatus = request.Status;
-            await bookingRepo.UpdateAsync(booking);
-        }
-
-        return payment.ToPaymentDto();
-    }
-
-    public async Task<CustomerPaymentDto> UpdatePaymentStatusAsync(string customerId, string paymentId, string status)
-    {
-        if (!AllowedStatuses.Contains(status))
-            throw new ArgumentException($"Invalid payment status. Allowed: {string.Join(", ", AllowedStatuses)}");
-
-        var customer = await customerRepo.GetByIdAsync(customerId)
-            ?? throw new KeyNotFoundException("Customer profile not found.");
-        var payment = await paymentRepo.GetByIdAsync(paymentId)
-            ?? throw new KeyNotFoundException($"Payment '{paymentId}' was not found.");
-
-        if (!payment.Customer.Equals(customer.Name, StringComparison.OrdinalIgnoreCase))
-            throw new ForbiddenAccessException("You do not have access to this payment record.");
-
-        if (payment.Status is "Paid" or "Refunded")
-            throw new ConflictException($"Payment '{paymentId}' is already {payment.Status} and cannot be modified.");
-
-        payment.Status = status;
-        payment.Date = DateTime.UtcNow.ToString("yyyy-MM-dd");
-        await paymentRepo.UpdateAsync(payment);
-
-        var booking = await bookingRepo.GetByIdForCustomerAsync(payment.BookingId, customer.Id, customer.Name);
-        if (booking is not null && status is "Paid" or "Pending" or "Failed" or "Refunded")
-        {
-            booking.PaymentStatus = status;
-            await bookingRepo.UpdateAsync(booking);
-        }
-
-        return payment.ToPaymentDto();
-    }
+    public Task<CustomerPaymentDto> UpdatePaymentStatusAsync(string customerId, string paymentId, string status) =>
+        throw new InvalidOperationException("Only verified gateway events can settle a payment.");
 }
 
 public class CustomerDashboardService(
@@ -598,7 +407,7 @@ public class CustomerDashboardService(
             .Select(b => b.ToBookingDto())
             .ToList();
 
-        var payments = (await paymentRepo.GetByCustomerNameAsync(customer.Name))
+        var payments = (await paymentRepo.GetByCustomerIdAsync(customer.Id))
             .Select(p => p.ToPaymentDto())
             .ToList();
 

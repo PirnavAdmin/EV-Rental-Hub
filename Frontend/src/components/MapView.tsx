@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-export type MapMarkerType = "hub" | "available" | "rented" | "rider" | "customer" | "maintenance" | "reserved" | "bike";
+export type MapMarkerType = "technician" | "hub" | "available" | "rented" | "rider" | "customer" | "maintenance" | "reserved" | "bike";
 
 export interface MapMarker {
   id: string;
@@ -18,7 +18,7 @@ export interface MapMarker {
 }
 
 const pinLabels: Record<MapMarkerType, string> = {
-  reserved: "Reserved bike", bike: "Bike", hub: "Charging hub", available: "Available bike", rented: "Rented bike", rider: "Delivery rider", customer: "Customer point", maintenance: "Maintenance",
+  technician: "Service technician", reserved: "Reserved bike", bike: "Bike", hub: "Charging hub", available: "Available bike", rented: "Rented bike", rider: "Delivery rider", customer: "Customer point", maintenance: "Maintenance",
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c] as string);

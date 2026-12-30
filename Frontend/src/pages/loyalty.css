@@ -1,0 +1,65 @@
+.loyalty,
+.loyalty section,
+.loyal-grid {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.loyalty .membership-spotlight h2 {
+  font-size: clamp(22px, 4vw, 32px);
+  line-height: 1.2;
+}
+.loyal-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+}
+.loyalty h3,
+.loyal-row,
+.loyal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.loyalty h3 svg {
+  color: var(--yellow-dark);
+  width: 19px;
+}
+.loyal-row {
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+  justify-content: space-between;
+}
+.loyalty section.card p,
+.loyalty small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.loyalty progress {
+  width: 100%;
+  accent-color: var(--yellow);
+}
+.loyal-code {
+  font: 700 18px monospace;
+  letter-spacing: 0.1em;
+}
+.loyalty button {
+  white-space: normal;
+  max-width: 100%;
+}
+.loyalty .link-btn {
+  justify-self: start;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .loyal-grid .card {
+    transition:
+      border-color 0.22s,
+      transform 0.22s;
+  }
+  .loyal-grid .card:hover {
+    transform: translateY(-3px);
+    border-color: var(--yellow);
+  }
+}

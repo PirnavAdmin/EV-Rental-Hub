@@ -12,8 +12,22 @@ public class AppDbContext : DbContext
     {
     }
 
+    public DbSet<TechnicianPortrait> TechnicianPortraits => Set<TechnicianPortrait>();
+    public DbSet<LoyaltyAccount> LoyaltyAccounts => Set<LoyaltyAccount>();
+    public DbSet<LoyaltyEntry> LoyaltyEntries => Set<LoyaltyEntry>();
+    public DbSet<TrustedContact> TrustedContacts => Set<TrustedContact>();
+    public DbSet<HelpThread> HelpThreads => Set<HelpThread>();
+    public DbSet<HelpPost> HelpPosts => Set<HelpPost>();
+    public DbSet<HelpAgent> HelpAgents => Set<HelpAgent>();
+    public DbSet<RepairShift> RepairShifts => Set<RepairShift>();
+    public DbSet<RepairCode> RepairCodes => Set<RepairCode>();
+    public DbSet<ServiceTechnician> ServiceTechnicians => Set<ServiceTechnician>();
+    public DbSet<ServiceTicket> ServiceTickets => Set<ServiceTicket>();
+    public DbSet<ServiceEvidence> ServiceImages => Set<ServiceEvidence>();
     public DbSet<AdminUser> Admins => Set<AdminUser>();
     public DbSet<Hub> Hubs => Set<Hub>();
+    public DbSet<RentalCase> RentalCases => Set<RentalCase>();
+    public DbSet<ContactProof> ContactProofs => Set<ContactProof>();
     public DbSet<Bike> Bikes => Set<Bike>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerDocument> CustomerDocuments => Set<CustomerDocument>();

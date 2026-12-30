@@ -58,7 +58,7 @@ export default function Pricing() {
               </select>
             </label>
             {bike && details.available ?
-              <DriverBooking key={bike.id + plan} bike={bike} initialDays={plan === "Weekly" ? 7 : plan === "Monthly" ? 30 : 1} /> :
+              <DriverBooking key={bike.id + plan} bike={bike} initialPlan={plan} /> :
               <BikeReadNotice details={details}/>}
           </div>
         </div>
@@ -86,7 +86,7 @@ export default function Pricing() {
           </div>
           <div className="membership-spotlight" style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18, flexWrap: "wrap" }}>
             <div><div className="eyebrow" style={{ color: "#574300" }}>Delivery partner pricing</div><h3>Monthly cargo plans from {currency(11999)}</h3><p>Unlimited swaps, cargo-ready bikes and free roadside assistance. Built for full-time delivery work.</p></div>
-            <div className="row"><Link to="/delivery-partners" className="btn btn-secondary">Delivery plans <ArrowRight size={15} /></Link><Link to="/bikes" className="btn btn-ghost">Browse cargo bikes</Link></div>
+            <div className="row"><Link to="/customer/delivery-partners" className="btn btn-secondary">Delivery plans <ArrowRight size={15} /></Link><Link to="/bikes" className="btn btn-ghost">Browse cargo bikes</Link></div>
           </div>
         </div>
       </section>

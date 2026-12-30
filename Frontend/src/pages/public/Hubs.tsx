@@ -143,7 +143,7 @@ export default function Hubs() {
                       <select value={swapHub} onChange={(e) => setSwapHub(e.target.value)}>{db.hubs.map((h) => <option key={h.id} value={h.id}>{h.name} · {h.swapAvailable} ready</option>)}</select>
                     </label>
                     <div className="info-strip" style={{ marginBottom: 11 }}><Truck size={15} /><span>Drivers can be selected only for new rentals.</span></div>
-                    <Link to="/customer/tracking" className="btn btn-primary btn-block">{session ? "View drivers" : "Sign in to view drivers"} <ArrowRight size={15} /></Link>
+                    <Link to="/customer/drivers" className="btn btn-primary btn-block">{session ? "View drivers" : "Sign in to view drivers"} <ArrowRight size={15} /></Link>
                   </div>
                 </div>
               </div>

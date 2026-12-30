@@ -1,0 +1,80 @@
+.safety,
+.safe-panel,
+.safe-grid {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.safe-panel {
+  padding: clamp(14px, 2vw, 22px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.safe-call {
+  border-left: 4px solid var(--yellow);
+  background: linear-gradient(115deg, var(--yellow-soft), transparent);
+}
+.safety p,
+.safety small {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.safe-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.safe-row > div:first-child {
+  margin-right: auto;
+}
+.safe-row .field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+form.safe-row {
+  align-items: flex-end;
+}
+.safe-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.safety .btn {
+  white-space: normal;
+  min-height: 42px;
+  max-width: 100%;
+}
+.safe-grid .btn {
+  justify-content: flex-start;
+  text-align: left;
+}
+.safe-preview {
+  background: var(--surface-2);
+  padding: 12px;
+  border-radius: 10px;
+  word-break: break-word;
+}
+.safety input,
+.safety textarea,
+.safety select {
+  min-width: 0;
+  max-width: 100%;
+}
+.safety img {
+  border-radius: 10px;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+@media (max-width: 500px) {
+  .safe-panel {
+    padding: 12px;
+  }
+  .safe-row > div:first-child {
+    width: 100%;
+  }
+  .safe-row .btn {
+    flex: 1 1 auto;
+  }
+}

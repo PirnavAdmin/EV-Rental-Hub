@@ -56,7 +56,7 @@ function TaskWorkspace({ title, subtitle, types, eyebrow = "Field tasks" }: { ti
         <span className="muted tiny">{shown.length} tasks</span>
       </div>
       {error ? <div className="form-error boxed" role="alert">{error}</div> : !rows ? <p role="status">Loading requests…</p> : shown.length ? <div className="grid-2">{shown.map((t, index) => (
-        <div className="task-card" key={t.taskId || "missing-" + index}>
+        <div className="task-card delivery-job" key={t.taskId || "missing-" + index}>
           <div className="task-top"><span className={`task-type-icon ${t.type === "Swap" ? "swap" : t.type === "Return" ? "return" : ""}`}>{t.type === "Swap" ? <BatteryCharging size={15} /> : t.type === "Delivery" ? <Truck size={15} /> : <Package size={15} />}</span><div><strong>{t.type} · {t.bikeName}</strong><small>{t.taskId} · {t.customer}</small></div>{taskBadge(t.status)}</div>
           <div className="task-meta"><span><MapPin size={11} /> {t.address}</span><span><Clock3 size={11} /> {t.time}</span><span><Wallet size={11} /> {currency(t.amount)}</span></div>
           {t.notes && <p className="muted tiny" style={{ marginBottom: 8 }}>{t.notes}</p>}
