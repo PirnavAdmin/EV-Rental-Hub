@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace EVRentalHub.Api.Models;
 
@@ -21,6 +22,7 @@ public class AdminUser
     public string Role { get; set; } = "Operations admin";
 
     [Required, MaxLength(255)]
+    [JsonIgnore]
     public string PasswordHash { get; set; } = string.Empty;
 }
 
@@ -171,6 +173,7 @@ public class Customer
     public string? BikeId { get; set; }
 
     [MaxLength(255)]
+    [JsonIgnore]
     public string? PasswordHash { get; set; }
 
     public List<CustomerDocument> Documents { get; set; } = new();
@@ -236,6 +239,7 @@ public class Rider
     public string? Email { get; set; }
 
     [MaxLength(255)]
+    [JsonIgnore]
     public string? PasswordHash { get; set; }
 
     public bool IsAvailable { get; set; } = true;
@@ -310,6 +314,15 @@ public class Booking
 
     [Column(TypeName = "decimal(10,2)")]
     public decimal DriverCharge { get; set; }
+
+    [MaxLength(40)]
+    public string? PaymentMethod { get; set; }
+
+    [MaxLength(250)]
+    public string? PickupLocation { get; set; }
+
+    [Column(TypeName = "decimal(10,2)")]
+    public decimal? CancellationCharge { get; set; }
 }
 
 public class Payment
@@ -538,6 +551,20 @@ public class Notice
     public string Audience { get; set; } = "all"; // all | customer | delivery | admin
 
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+}
+
+public class NoticeReadReceipt
+{
+    [Key]
+    public int Id { get; set; }
+
+    [Required, MaxLength(30)]
+    public string NoticeId { get; set; } = string.Empty;
+
+    [Required, MaxLength(30)]
+    public string UserId { get; set; } = string.Empty;
+
+    public DateTime ReadUtc { get; set; } = DateTime.UtcNow;
 }
 
 public class Attendance

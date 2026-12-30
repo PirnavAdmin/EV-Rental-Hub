@@ -40,13 +40,42 @@ public record AdminUserDto(
     string Role
 );
 
+public record AdminBookingDto(
+    string Id,
+    string CustomerId,
+    string CustomerName,
+    string CustomerPhone,
+    string BikeId,
+    string BikeName,
+    string BikeImage,
+    string Start,
+    string End,
+    string Plan,
+    decimal Amount,
+    decimal Deposit,
+    string Status,
+    string PaymentStatus,
+    string PaymentMethod,
+    string Fulfilment,
+    string Address,
+    string HubId,
+    string PickupLocation,
+    string CreatedAt,
+    bool WithDriver,
+    string? DriverId,
+    string? DriverName,
+    decimal DriverCharge,
+    string? DriverEmploymentType,
+    decimal? CancellationCharge
+);
+
 public record BootstrapResponse(
     int Version,
     List<Bike> Bikes,
     List<Hub> Hubs,
     List<Customer> Customers,
     List<Rider> Riders,
-    List<Booking> Bookings,
+    List<AdminBookingDto> Bookings,
     List<Payment> Payments,
     List<DeliveryTask> Tasks,
     List<Repair> Repairs,
@@ -221,3 +250,53 @@ public record SettingsUpdateDto(
     bool AutoApproveKyc,
     bool MaintenanceMode
 );
+
+internal static class AdminBookingMapper
+{
+    public static AdminBookingDto ToAdminDto(
+        Booking b,
+        IReadOnlyDictionary<string, string> customerPhones,
+        IReadOnlyDictionary<string, string> bookingPaymentMethods,
+        IReadOnlyDictionary<string, string> driverTypes)
+    {
+        var phone = customerPhones.GetValueOrDefault(b.CustomerId, string.Empty);
+        var method = !string.IsNullOrWhiteSpace(b.PaymentMethod)
+            ? b.PaymentMethod!
+            : bookingPaymentMethods.GetValueOrDefault(b.Id, string.Empty);
+        var pickup = !string.IsNullOrWhiteSpace(b.PickupLocation)
+            ? b.PickupLocation!
+            : b.Address;
+        var empType = !string.IsNullOrWhiteSpace(b.DriverId)
+            ? driverTypes.GetValueOrDefault(b.DriverId!, string.Empty)
+            : null;
+
+        return new AdminBookingDto(
+            Id: b.Id,
+            CustomerId: b.CustomerId,
+            CustomerName: b.CustomerName,
+            CustomerPhone: phone,
+            BikeId: b.BikeId,
+            BikeName: b.BikeName,
+            BikeImage: b.BikeImage,
+            Start: b.Start,
+            End: b.End,
+            Plan: b.Plan,
+            Amount: b.Amount,
+            Deposit: b.Deposit,
+            Status: b.Status,
+            PaymentStatus: b.PaymentStatus,
+            PaymentMethod: method,
+            Fulfilment: b.Fulfilment,
+            Address: b.Address,
+            HubId: b.HubId,
+            PickupLocation: pickup,
+            CreatedAt: b.CreatedAt,
+            WithDriver: b.WithDriver,
+            DriverId: b.DriverId,
+            DriverName: b.DriverName,
+            DriverCharge: b.DriverCharge,
+            DriverEmploymentType: string.IsNullOrWhiteSpace(empType) ? null : empType,
+            CancellationCharge: b.CancellationCharge
+        );
+    }
+}

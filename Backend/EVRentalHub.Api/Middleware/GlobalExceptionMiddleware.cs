@@ -3,6 +3,12 @@ using System.Text.Json;
 
 namespace EVRentalHub.Api.Middleware;
 
+public class ConflictException(string message) : Exception(message);
+
+public class ForbiddenAccessException(string message) : Exception(message);
+
+public class UnprocessableEntityException(string message) : Exception(message);
+
 public class GlobalExceptionMiddleware
 {
     private readonly RequestDelegate _next;
@@ -34,16 +40,23 @@ public class GlobalExceptionMiddleware
             Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => (HttpStatusCode.Conflict, "Refresh and retry."),
             KeyNotFoundException => (HttpStatusCode.NotFound, "Resource not found"),
             UnauthorizedAccessException => (HttpStatusCode.Unauthorized, "Unauthorized"),
+            ForbiddenAccessException => (HttpStatusCode.Forbidden, "Forbidden"),
+            ConflictException => (HttpStatusCode.Conflict, "Conflict"),
+            UnprocessableEntityException => (HttpStatusCode.UnprocessableEntity, "Unprocessable entity"),
             ArgumentException or InvalidOperationException => (HttpStatusCode.BadRequest, "Validation or operation error"),
             _ => (HttpStatusCode.InternalServerError, "An unexpected server error occurred")
         };
+
+        var hideInternal = statusCode == HttpStatusCode.InternalServerError ||
+            exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
 
         var payload = new
         {
             success = false,
             statusCode = (int)statusCode,
             title,
-            message = statusCode is HttpStatusCode.InternalServerError or HttpStatusCode.Conflict ? title : exception.Message,
+            message = hideInternal ? title : exception.Message,
+            error = hideInternal ? title : exception.Message,
             traceId = context.TraceIdentifier
         };
 

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EVRentalHub.Api.Data;
 using EVRentalHub.Api.DTOs;
 using EVRentalHub.Api.Models;
@@ -23,7 +24,7 @@ public class AdminOperationsController : ControllerBase
     // ==================== BOOKINGS ====================
 
     [HttpGet("bookings")]
-    public async Task<ActionResult<IEnumerable<Booking>>> GetBookings([FromQuery] string? status, [FromQuery] string? search)
+    public async Task<ActionResult<IEnumerable<AdminBookingDto>>> GetBookings([FromQuery] string? status, [FromQuery] string? search)
     {
         var query = _db.Bookings.AsNoTracking().AsQueryable();
 
@@ -42,14 +43,17 @@ public class AdminOperationsController : ControllerBase
                 b.BikeName.ToLower().Contains(term));
         }
 
-        return Ok(await query.OrderByDescending(b => b.Id).ToListAsync());
+        var bookings = await query.OrderByDescending(b => b.Id).ToListAsync();
+        return Ok(await ProjectAdminBookingsAsync(bookings));
     }
 
     [HttpGet("bookings/{id}")]
-    public async Task<ActionResult<Booking>> GetBooking(string id)
+    public async Task<ActionResult<AdminBookingDto>> GetBooking(string id)
     {
         var booking = await _db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
-        return booking is null ? NotFound(new { error = "Booking not found." }) : Ok(booking);
+        if (booking is null) return NotFound(new { error = "Booking not found." });
+        var projected = await ProjectAdminBookingsAsync(new List<Booking> { booking });
+        return Ok(projected[0]);
     }
 
     [HttpPost("bookings/{id}/settle")]
@@ -75,6 +79,28 @@ public class AdminOperationsController : ControllerBase
             bike.Status = "Available";
         }
 
+        var linkedTasks = await _db.Tasks.Where(t => t.BookingId == id && t.Status != "Delivered" && t.Status != "Completed" && t.Status != "Cancelled").ToListAsync();
+        foreach (var task in linkedTasks)
+        {
+            task.Status = "Cancelled";
+            task.UpdatedAt = DateTime.UtcNow.ToString("O");
+        }
+
+        if (!string.IsNullOrWhiteSpace(booking.DriverId))
+        {
+            var driver = await _db.Riders.FirstOrDefaultAsync(r => r.Id == booking.DriverId);
+            if (driver is not null && driver.Status == "On task")
+            {
+                var hasOtherActiveTask = await _db.Tasks.AnyAsync(t =>
+                    t.RiderId == driver.Id && t.BookingId != id &&
+                    (t.Status == "Accepted" || t.Status == "Picked Up" || t.Status == "In Transit" || t.Status == "In progress"));
+                if (!hasOtherActiveTask)
+                {
+                    driver.Status = driver.IsAvailable ? "Online" : "Offline";
+                }
+            }
+        }
+
         var payments = await _db.Payments.Where(p => p.BookingId == id).ToListAsync();
         foreach (var p in payments)
         {
@@ -95,7 +121,8 @@ public class AdminOperationsController : ControllerBase
         _db.Notifications.Add(notice);
 
         await _db.SaveChangesAsync();
-        return Ok(new { booking, bike, payments, notice });
+        var projected = (await ProjectAdminBookingsAsync(new List<Booking> { booking }))[0];
+        return Ok(new { booking = projected, bike, payments, notice });
     }
 
     [HttpPost("bookings/{id}/complete-return")]
@@ -113,6 +140,28 @@ public class AdminOperationsController : ControllerBase
             bike.Status = "Available";
         }
 
+        var linkedTasks = await _db.Tasks.Where(t => t.BookingId == id && t.Status != "Delivered" && t.Status != "Completed" && t.Status != "Cancelled").ToListAsync();
+        foreach (var task in linkedTasks)
+        {
+            task.Status = "Completed";
+            task.UpdatedAt = DateTime.UtcNow.ToString("O");
+        }
+
+        if (!string.IsNullOrWhiteSpace(booking.DriverId))
+        {
+            var driver = await _db.Riders.FirstOrDefaultAsync(r => r.Id == booking.DriverId);
+            if (driver is not null && driver.Status == "On task")
+            {
+                var hasOtherActiveTask = await _db.Tasks.AnyAsync(t =>
+                    t.RiderId == driver.Id && t.BookingId != id &&
+                    (t.Status == "Accepted" || t.Status == "Picked Up" || t.Status == "In Transit" || t.Status == "In progress"));
+                if (!hasOtherActiveTask)
+                {
+                    driver.Status = driver.IsAvailable ? "Online" : "Offline";
+                }
+            }
+        }
+
         var notice = new Notice
         {
             Id = $"NT-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
@@ -127,7 +176,41 @@ public class AdminOperationsController : ControllerBase
         _db.Notifications.Add(notice);
 
         await _db.SaveChangesAsync();
-        return Ok(new { booking, bike, notice });
+        var projected = (await ProjectAdminBookingsAsync(new List<Booking> { booking }))[0];
+        return Ok(new { booking = projected, bike, notice });
+    }
+
+    private async Task<List<AdminBookingDto>> ProjectAdminBookingsAsync(List<Booking> bookings)
+    {
+        if (bookings.Count == 0) return new List<AdminBookingDto>();
+
+        var customerIds = bookings.Select(b => b.CustomerId).Distinct().ToList();
+        var bookingIds = bookings.Select(b => b.Id).Distinct().ToList();
+        var driverIds = bookings.Where(b => !string.IsNullOrWhiteSpace(b.DriverId)).Select(b => b.DriverId!).Distinct().ToList();
+
+        var customerPhones = await _db.Customers.AsNoTracking()
+            .Where(c => customerIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Phone);
+
+        var payments = await _db.Payments.AsNoTracking()
+            .Where(p => bookingIds.Contains(p.BookingId))
+            .OrderByDescending(p => p.Date)
+            .ThenByDescending(p => p.Id)
+            .ToListAsync();
+
+        var paymentMethods = payments
+            .GroupBy(p => p.BookingId)
+            .ToDictionary(g => g.Key, g => g.First().Method);
+
+        var driverTypes = driverIds.Count == 0
+            ? new Dictionary<string, string>()
+            : await _db.Riders.AsNoTracking()
+                .Where(r => driverIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, r => r.EmploymentType);
+
+        return bookings
+            .Select(b => AdminBookingMapper.ToAdminDto(b, customerPhones, paymentMethods, driverTypes))
+            .ToList();
     }
 
     // ==================== PAYMENTS ====================
@@ -310,7 +393,29 @@ public class AdminOperationsController : ControllerBase
 
     [HttpGet("notifications")]
     public async Task<ActionResult<IEnumerable<Notice>>> GetNotifications()
-        => Ok(await _db.Notifications.AsNoTracking().OrderByDescending(n => n.CreatedUtc).ToListAsync());
+    {
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        var notices = await _db.Notifications.AsNoTracking().OrderByDescending(n => n.CreatedUtc).ToListAsync();
+        if (string.IsNullOrWhiteSpace(adminId))
+        {
+            return Ok(notices);
+        }
+
+        var readIds = (await _db.NoticeReadReceipts.AsNoTracking()
+            .Where(r => r.UserId == adminId)
+            .Select(r => r.NoticeId)
+            .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var n in notices)
+        {
+            if ((n.Audience == "admin" || n.Audience == "all") && readIds.Contains(n.Id))
+            {
+                n.Read = true;
+            }
+        }
+
+        return Ok(notices);
+    }
 
     [HttpPost("notifications")]
     public async Task<ActionResult<Notice>> SendNotification([FromBody] NotificationCreateDto dto)
@@ -335,19 +440,61 @@ public class AdminOperationsController : ControllerBase
     [HttpPatch("notifications/{id}/read")]
     public async Task<ActionResult<Notice>> MarkNotificationRead(string id)
     {
-        var notice = await _db.Notifications.FirstOrDefaultAsync(n => n.Id == id);
+        var notice = await _db.Notifications.AsNoTracking().FirstOrDefaultAsync(n => n.Id == id);
         if (notice is null) return NotFound(new { error = "Notification not found." });
 
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(adminId))
+        {
+            var exists = await _db.NoticeReadReceipts.AnyAsync(r => r.NoticeId == id && r.UserId == adminId);
+            if (!exists)
+            {
+                _db.NoticeReadReceipts.Add(new NoticeReadReceipt
+                {
+                    NoticeId = id,
+                    UserId = adminId,
+                    ReadUtc = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync();
+            }
+        }
+
         notice.Read = true;
-        await _db.SaveChangesAsync();
         return Ok(notice);
     }
 
     [HttpPost("notifications/mark-all-read")]
     public async Task<IActionResult> MarkAllRead()
     {
-        await _db.Notifications.ExecuteUpdateAsync(s => s.SetProperty(n => n.Read, true));
-        return Ok(new { ok = true });
+        var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(adminId))
+        {
+            return Unauthorized(new { error = "Administrator identity missing." });
+        }
+
+        var unreadAdminNotices = await _db.Notifications.AsNoTracking()
+            .Where(n => (n.Audience == "admin" || n.Audience == "all") && !n.Read)
+            .Select(n => n.Id)
+            .ToListAsync();
+
+        var existing = (await _db.NoticeReadReceipts.AsNoTracking()
+            .Where(r => r.UserId == adminId)
+            .Select(r => r.NoticeId)
+            .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var now = DateTime.UtcNow;
+        var toInsert = unreadAdminNotices
+            .Where(nid => !existing.Contains(nid))
+            .Select(nid => new NoticeReadReceipt { NoticeId = nid, UserId = adminId, ReadUtc = now })
+            .ToList();
+
+        if (toInsert.Count > 0)
+        {
+            await _db.NoticeReadReceipts.AddRangeAsync(toInsert);
+            await _db.SaveChangesAsync();
+        }
+
+        return Ok(new { ok = true, message = "Admin notifications marked as read for your account." });
     }
 
     // ==================== SETTINGS & RESET ====================
@@ -384,9 +531,26 @@ public class AdminOperationsController : ControllerBase
     }
 
     [HttpPost("settings/reset")]
-    public async Task<IActionResult> ResetDatabase()
+    public async Task<IActionResult> ResetSettings()
     {
-        await DbInitializer.SeedAsync(_db, forceReset: true);
-        return Ok(new { ok = true, message = "Database restored to initial seeded state." });
+        var settings = await _db.Settings.FirstOrDefaultAsync();
+        if (settings is null)
+        {
+            settings = new PlatformSettings { Id = 1 };
+            _db.Settings.Add(settings);
+        }
+
+        settings.Company = "EV Rental Hub";
+        settings.City = "Hyderabad, Telangana";
+        settings.SupportPhone = "+91 40 4850 1100";
+        settings.SupportEmail = "support@evrentalhub.in";
+        settings.DeliveryFee = 149;
+        settings.SecurityDeposit = 1500;
+        settings.LateFee = 200;
+        settings.AutoApproveKyc = false;
+        settings.MaintenanceMode = false;
+
+        await _db.SaveChangesAsync();
+        return Ok(new { ok = true, message = "Platform settings restored to defaults.", settings });
     }
 }

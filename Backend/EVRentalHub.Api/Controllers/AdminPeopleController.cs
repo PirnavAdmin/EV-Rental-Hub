@@ -92,11 +92,26 @@ public class AdminPeopleController : ControllerBase
         var customer = await _db.Customers.Include(c => c.Documents).FirstOrDefaultAsync(c => c.Id == id);
         if (customer is null) return NotFound(new { error = "Customer not found." });
 
-        if (!string.IsNullOrWhiteSpace(dto.Name)) customer.Name = dto.Name.Trim();
-        if (!string.IsNullOrWhiteSpace(dto.Email)) customer.Email = dto.Email.Trim();
-        if (!string.IsNullOrWhiteSpace(dto.Area)) customer.Area = dto.Area.Trim();
-        if (!string.IsNullOrWhiteSpace(dto.Status)) customer.Status = dto.Status.Trim();
-        if (!string.IsNullOrWhiteSpace(dto.Membership)) customer.Membership = dto.Membership.Trim();
+        if (dto.Status is not null)
+        {
+            var nextStatus = dto.Status.Trim();
+            if (nextStatus != "Active" && nextStatus != "Blocked")
+            {
+                return BadRequest(new { error = "Customer status must be 'Active' or 'Blocked'." });
+            }
+            customer.Status = nextStatus;
+        }
+
+        var hasChange = dto.Status is not null;
+        if (!string.IsNullOrWhiteSpace(dto.Name)) { customer.Name = dto.Name.Trim(); hasChange = true; }
+        if (!string.IsNullOrWhiteSpace(dto.Email)) { customer.Email = dto.Email.Trim(); hasChange = true; }
+        if (!string.IsNullOrWhiteSpace(dto.Area)) { customer.Area = dto.Area.Trim(); hasChange = true; }
+        if (!string.IsNullOrWhiteSpace(dto.Membership)) { customer.Membership = dto.Membership.Trim(); hasChange = true; }
+
+        if (!hasChange)
+        {
+            return BadRequest(new { error = "Provide at least one field to update." });
+        }
 
         await _db.SaveChangesAsync();
         return Ok(customer);
@@ -224,6 +239,7 @@ public class AdminPeopleController : ControllerBase
         }
 
         task.Status = dto.Status;
+        task.UpdatedAt = DateTime.UtcNow.ToString("O");
         await _db.SaveChangesAsync();
         return Ok(task);
     }
@@ -245,16 +261,47 @@ public class AdminPeopleController : ControllerBase
     [HttpPost("attendance")]
     public async Task<ActionResult<Attendance>> LogAttendance([FromBody] AttendanceCreateDto dto)
     {
+        var riderName = dto.Rider.Trim();
+        if (string.IsNullOrWhiteSpace(riderName) || riderName.Length > 100)
+        {
+            return BadRequest(new { error = "Select a valid delivery person." });
+        }
+
+        var date = string.IsNullOrWhiteSpace(dto.Date) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : dto.Date.Trim();
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", out _))
+        {
+            return BadRequest(new { error = "Enter a valid attendance date in yyyy-MM-dd format." });
+        }
+
+        var status = string.IsNullOrWhiteSpace(dto.Status) ? "Present" : dto.Status.Trim();
+        var allowedStatuses = new[] { "Present", "Absent", "Late", "Half Day", "On Leave", "Leave" };
+        if (!allowedStatuses.Contains(status))
+        {
+            return BadRequest(new { error = "Select a valid attendance status." });
+        }
+
+        if (dto.Hours < 0 || dto.Hours > 24 || double.IsNaN(dto.Hours) || double.IsInfinity(dto.Hours))
+        {
+            return BadRequest(new { error = "Working hours must be between 0 and 24." });
+        }
+
+        var duplicateExists = await _db.Attendance.AnyAsync(a =>
+            a.Rider.ToLower() == riderName.ToLower() && a.Date == date);
+        if (duplicateExists)
+        {
+            return Conflict(new { error = "An attendance record already exists for this rider and date." });
+        }
+
         var existingIds = await _db.Attendance.Select(a => a.Id).ToListAsync();
         var record = new Attendance
         {
             Id = IdGenerator.NextId(existingIds, "ATT-", 2),
-            Rider = dto.Rider.Trim(),
-            Date = string.IsNullOrWhiteSpace(dto.Date) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : dto.Date.Trim(),
+            Rider = riderName,
+            Date = date,
             CheckIn = string.IsNullOrWhiteSpace(dto.CheckIn) ? "09:00 AM" : dto.CheckIn.Trim(),
             CheckOut = string.IsNullOrWhiteSpace(dto.CheckOut) ? "—" : dto.CheckOut.Trim(),
-            Status = string.IsNullOrWhiteSpace(dto.Status) ? "Present" : dto.Status.Trim(),
-            Hours = Math.Max(0, dto.Hours),
+            Status = status,
+            Hours = dto.Hours,
         };
 
         _db.Attendance.Add(record);

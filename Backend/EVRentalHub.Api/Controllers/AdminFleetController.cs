@@ -54,6 +54,9 @@ public class AdminFleetController : ControllerBase
         return bike is null ? NotFound(new { error = "Vehicle not found." }) : Ok(bike);
     }
 
+    private static string NormalizeRegNo(string regNo)
+        => new string((regNo ?? string.Empty).Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray()).ToUpperInvariant();
+
     [HttpPost("bikes")]
     public async Task<ActionResult<Bike>> SaveBike([FromBody] BikeSaveDto dto)
     {
@@ -63,6 +66,18 @@ public class AdminFleetController : ControllerBase
         var existing = !string.IsNullOrWhiteSpace(dto.Id)
             ? await _db.Bikes.FirstOrDefaultAsync(b => b.Id == dto.Id)
             : null;
+
+        var regKey = NormalizeRegNo(dto.RegNo);
+        if (string.IsNullOrWhiteSpace(regKey))
+        {
+            return BadRequest(new { error = "Registration number is required." });
+        }
+
+        var allBikes = await _db.Bikes.AsNoTracking().Select(b => new { b.Id, b.RegNo }).ToListAsync();
+        if (allBikes.Any(b => b.Id != existing?.Id && NormalizeRegNo(b.RegNo) == regKey))
+        {
+            return Conflict(new { error = "A vehicle with this registration number already exists." });
+        }
 
         if (existing is not null)
         {
@@ -163,6 +178,33 @@ public class AdminFleetController : ControllerBase
             return BadRequest(new { error = "Invalid bike status." });
         }
 
+        if (bike.Status == dto.Status)
+        {
+            return Ok(bike);
+        }
+
+        var hasOpenBooking = await _db.Bookings.AnyAsync(b =>
+            b.BikeId == id && b.Status != "Completed" && b.Status != "Cancelled");
+        if (hasOpenBooking)
+        {
+            return Conflict(new { error = "This bike has active or upcoming bookings. Complete or cancel them before changing status." });
+        }
+
+        if (dto.Status == "Available")
+        {
+            var hasUnresolvedRepair = await _db.Repairs.AnyAsync(r => r.BikeId == id && r.Status != "Resolved");
+            if (hasUnresolvedRepair)
+            {
+                return Conflict(new { error = "Unresolved repairs must be closed before marking the bike Available." });
+            }
+
+            var hasPendingInspection = await _db.Inspections.AnyAsync(i => i.BikeId == id && i.Status != "Passed");
+            if (hasPendingInspection)
+            {
+                return Conflict(new { error = "Inspection records require review before marking the bike Available." });
+            }
+        }
+
         bike.Status = dto.Status;
         await _db.SaveChangesAsync();
         return Ok(bike);
@@ -182,16 +224,38 @@ public class AdminFleetController : ControllerBase
     [HttpDelete("bikes/{id}")]
     public async Task<IActionResult> DeleteBike(string id)
     {
+        await using var tx = await _db.Database.BeginTransactionAsync();
         var bike = await _db.Bikes.FirstOrDefaultAsync(b => b.Id == id);
         if (bike is null) return NotFound(new { ok = false, error = "Vehicle not found." });
-        if (bike.Status == "Rented")
+
+        if (bike.Status != "Available")
         {
-            return BadRequest(new { ok = false, error = "An actively rented bike cannot be deleted." });
+            return Conflict(new { ok = false, error = $"Bike cannot be deleted while status is '{bike.Status}'." });
+        }
+
+        var hasOpenBooking = await _db.Bookings.AnyAsync(b =>
+            b.BikeId == id && b.Status != "Completed" && b.Status != "Cancelled");
+        if (hasOpenBooking)
+        {
+            return Conflict(new { ok = false, error = "This bike has active, reserved or upcoming bookings." });
+        }
+
+        var hasUnresolvedRepair = await _db.Repairs.AnyAsync(r => r.BikeId == id && r.Status != "Resolved");
+        if (hasUnresolvedRepair)
+        {
+            return Conflict(new { ok = false, error = "This bike has unresolved repairs." });
+        }
+
+        var hasPendingInspection = await _db.Inspections.AnyAsync(i => i.BikeId == id && i.Status != "Passed");
+        if (hasPendingInspection)
+        {
+            return Conflict(new { ok = false, error = "Inspection records require review." });
         }
 
         _db.Bikes.Remove(bike);
         await _db.SaveChangesAsync();
-        return Ok(new { ok = true, id });
+        await tx.CommitAsync();
+        return Ok(new { ok = true, id, message = $"Vehicle {id} deleted." });
     }
 
     // ==================== HUBS & BATTERY ====================

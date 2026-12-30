@@ -16,20 +16,35 @@ public class DeliveryRiderRepository : IDeliveryRiderRepository
     public Task<Rider?> GetByIdAsync(string riderId)
         => _db.Riders.FirstOrDefaultAsync(r => r.Id == riderId);
 
+    private static string NormalizePhone(string value)
+    {
+        var digits = new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("91", StringComparison.Ordinal) && digits.Length == 12)
+        {
+            digits = digits[2..];
+        }
+        return digits;
+    }
+
     public Task<Rider?> GetByEmailOrPhoneAsync(string emailOrPhone)
     {
         var normalized = emailOrPhone.Trim();
         var lower = normalized.ToLowerInvariant();
+        var phone = NormalizePhone(normalized);
         return _db.Riders.FirstOrDefaultAsync(r =>
-            (r.Email != null && r.Email.ToLower() == lower) || r.Phone == normalized);
+            (r.Email != null && r.Email.ToLower() == lower) ||
+            r.Phone == normalized ||
+            (phone.Length >= 10 && r.Phone == phone));
     }
 
     public Task<bool> ExistsByEmailOrPhoneAsync(string email, string phone)
     {
         var lowerEmail = email.Trim().ToLowerInvariant();
-        var cleanPhone = phone.Trim();
+        var cleanPhone = NormalizePhone(phone);
         return _db.Riders.AnyAsync(r =>
-            (r.Email != null && r.Email.ToLower() == lowerEmail) || r.Phone == cleanPhone);
+            (r.Email != null && r.Email.ToLower() == lowerEmail) ||
+            r.Phone == phone.Trim() ||
+            (cleanPhone.Length >= 10 && r.Phone == cleanPhone));
     }
 
     public Task<List<string>> GetExistingIdsAsync()

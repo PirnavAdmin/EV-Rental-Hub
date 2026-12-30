@@ -107,7 +107,7 @@ public class CustomerDriverRepository(AppDbContext db) : ICustomerDriverReposito
             query = query.Where(d => d.EmploymentType == employmentType);
 
         if (availableOnly)
-            query = query.Where(d => d.Status == "Online");
+            query = query.Where(d => d.Status == "Online" && d.IsAvailable);
 
         return await query.OrderByDescending(d => d.Rating).ToListAsync();
     }
@@ -162,6 +162,15 @@ public class CustomerBookingRepository(AppDbContext db) : ICustomerBookingReposi
     public async Task AddTaskAsync(DeliveryTask task)
     {
         db.Tasks.Add(task);
+        await db.SaveChangesAsync();
+    }
+
+    public Task<List<DeliveryTask>> GetTasksByBookingIdAsync(string bookingId) =>
+        db.Tasks.Where(t => t.BookingId == bookingId).ToListAsync();
+
+    public async Task UpdateTaskAsync(DeliveryTask task)
+    {
+        db.Tasks.Update(task);
         await db.SaveChangesAsync();
     }
 
