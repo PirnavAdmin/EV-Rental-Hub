@@ -6,8 +6,8 @@ import { NotificationDropdown } from "../pages/admin/AdminNotifications";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, Bell, ChevronDown, Headphones, LifeBuoy, LogOut, Menu, Phone, RefreshCcw,
-  Search, Settings, ShieldAlert, ShieldCheck, Sparkles, User, Wallet, WifiOff, X,
+  ArrowRight, Bell, ChevronDown, Crown, Headphones, LifeBuoy, LogOut, Menu, Phone, RefreshCcw,
+  Search, Settings, ShieldAlert, ShieldCheck, User, Wallet, WifiOff, X,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import type { Role } from "../data/seed";
@@ -16,6 +16,7 @@ import { findNavLabel, navForRole, roleMeta } from "./nav";
 import { MobileBottomNavigation } from "../pages/customer/features/MobileBottomNavigation";
 import { CustomerCommandPalette } from "../pages/customer/features/CustomerCommandPalette";
 import { CustomerNotifBadge } from "../pages/customer/features/CustomerNotifBadge";
+import { FloatingActionDock } from "../components/ev/dock/FloatingActionDock";
 import "../pages/customer/features/CustomerFeatures.css";
 
 export function ProtectedRoute({ role, children }: { role: Role; children: React.ReactNode }) {
@@ -196,9 +197,9 @@ export default function DashboardLayout({ role }: { role: Role }) {
         <div className="sidebar-foot">
           {role === "customer" && (
             <div className="sidebar-promo">
-              <strong><Sparkles size={12} style={{ verticalAlign: "-1px" }} /> Ride+ membership</strong>
+              <strong><Crown size={14} strokeWidth={1.5} style={{ verticalAlign: "-2px" }} /> Ride+ membership</strong>
               <p>Save 10% on every ride and get priority battery swaps.</p>
-              <Link to="/customer/membership">View plans <ArrowRight size={10} /></Link>
+              <Link to="/customer/membership">View plans <ArrowRight size={12} strokeWidth={1.5} /></Link>
             </div>
           )}
           {role === "delivery" && (
@@ -293,6 +294,13 @@ export default function DashboardLayout({ role }: { role: Role }) {
         </div>
       </div>
       {role === "customer" && <MobileBottomNavigation />}
+      <FloatingActionDock
+        role={role}
+        unread={unread}
+        displayName={displayName}
+        hidden={role === "customer" && sosOpen}
+        onLogout={() => { logout(); navigate("/"); }}
+      />
       {role === "customer" && (
         <button className="sos-fab" onClick={() => setSosOpen(true)} aria-label="Open emergency contacts"><Phone size={13} /> SOS</button>
       )}

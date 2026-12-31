@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import type { DeliveryPlatform } from "./types";
 
 export function PlatformLogo({
@@ -12,17 +12,17 @@ export function PlatformLogo({
   size?: "sm" | "md" | "lg";
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const sizeClass = size === "md" ? "" : `dp-logo--${size}`;
 
   if (platform.logoUrl && !imgFailed) {
     return (
       <span
-        className={`dp-logo dp-logo--${size} dp-logo--img`}
-        style={{ borderColor: `${platform.accent}40` }}
+        className={`dp-logo ${sizeClass} dp-logo--img`.trim()}
         title={platform.name}
       >
         <img
           src={platform.logoUrl}
-          alt={`${platform.name} icon`}
+          alt={`${platform.name} logo`}
           loading="lazy"
           onError={() => setImgFailed(true)}
         />
@@ -30,15 +30,9 @@ export function PlatformLogo({
     );
   }
 
-  const style: CSSProperties = {
-    background: platform.accentBg,
-    color: platform.accent,
-    borderColor: `${platform.accent}44`,
-  };
   return (
     <span
-      className={`dp-logo dp-logo--${size}`}
-      style={style}
+      className={`dp-logo ${sizeClass}`.trim()}
       aria-hidden="true"
       title={platform.name}
     >

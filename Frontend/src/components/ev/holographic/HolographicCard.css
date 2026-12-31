@@ -1,0 +1,415 @@
+/* ============================================================
+   Holographic 3D Bike Card — Scoped Unlayered Layer Styles
+   Opt-in wrapper for public Explore Bikes (/#/bikes) ONLY.
+   Does NOT modify global src/index.css.
+   ============================================================ */
+
+.holo-stage {
+  --holo-white: rgba(255, 255, 255, 0.54);
+  --holo-gold: rgba(250, 204, 21, 0.28);
+  --holo-blue: rgba(96, 165, 250, 0.2);
+  --holo-rim: rgba(202, 138, 4, 0.44);
+  --holo-img-x: 0px;
+  --holo-img-y: 0px;
+  --holo-img-scale: 1;
+  --holo-badge-z: 0px;
+  --holo-title-z: 0px;
+  --holo-sweep-x: 0px;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  /* Stable hit-box for pointer measurement — NO overflow: hidden here */
+  z-index: 1;
+}
+
+.holo-stage[data-holo-active="true"] {
+  z-index: 8;
+}
+
+[data-theme="dark"] .holo-stage {
+  --holo-white: rgba(255, 255, 255, 0.42);
+  --holo-gold: rgba(250, 204, 21, 0.34);
+  --holo-blue: rgba(125, 211, 252, 0.24);
+  --holo-rim: rgba(250, 204, 21, 0.48);
+}
+
+/* Dark-mode category badge contrast fix (scoped strictly to .holo-stage) */
+[data-theme="dark"] .holo-stage .bike-brandline em {
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+}
+
+/* 3D Transform Plane — preserve-3d without clipping */
+.holo-tilt-plane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  border-radius: 16px;
+  transform-style: preserve-3d;
+}
+
+.holo-stage[data-holo-active="true"] .holo-tilt-plane {
+  will-change: transform;
+}
+
+/* Override legacy flat hover lift inside HolographicCard (3D spring handles it) */
+.holo-stage .bike-card {
+  flex: 1;
+  transition:
+    border-color 0.28s ease,
+    box-shadow 0.3s ease;
+}
+
+.holo-stage .bike-card:hover {
+  transform: none;
+  border-color: rgba(250, 204, 21, 0.38);
+  box-shadow: 0 22px 48px -20px rgba(0, 0, 0, 0.32);
+}
+
+[data-theme="dark"] .holo-stage .bike-card:hover {
+  box-shadow: 0 26px 56px -22px rgba(0, 0, 0, 0.78);
+}
+
+/* Clipped decorative sheen & one-shot entry sweep (separate from preserve-3d plane) */
+.holo-sheen-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.holo-radial-glow {
+  position: absolute;
+  inset: -1px;
+  mix-blend-mode: soft-light;
+}
+
+[data-theme="dark"] .holo-radial-glow {
+  mix-blend-mode: screen;
+}
+
+.holo-entry-sweep {
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.16) 48%,
+    rgba(250, 204, 21, 0.1) 52%,
+    transparent 62%
+  );
+  transform: translate3d(-120%, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.holo-stage[data-holo-sweep="true"] .holo-entry-sweep {
+  animation: holoEntrySweep 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes holoEntrySweep {
+  0% {
+    transform: translate3d(-90%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(90%, 0, 0);
+    opacity: 0;
+  }
+}
+
+/* Directional rim highlight around card perimeter */
+.holo-border-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 7;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Distinct Compare-selected ring (independent of decorative hover glow) */
+.holo-compare-ribbon {
+  position: absolute;
+  inset: -1px;
+  border-radius: 17px;
+  border: 2px solid #facc15;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 9;
+  transition: opacity 0.22s ease;
+}
+
+.holo-stage.is-compared .holo-compare-ribbon {
+  opacity: 1;
+}
+
+.holo-stage.is-compared .bike-card {
+  border-color: #facc15;
+  box-shadow: 0 16px 36px -18px rgba(250, 204, 21, 0.4);
+}
+
+/* Image depth parallax & zoom — preserves real colors (NO grayscale/saturate/contrast filters) */
+.holo-stage .bike-card .bike-image img,
+.holo-stage .bike-card:hover .bike-image img {
+  transform: translate3d(var(--holo-img-x), var(--holo-img-y), 0)
+    scale(var(--holo-img-scale));
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.holo-stage[data-holo-active="true"] .bike-card .bike-image img,
+.holo-stage[data-holo-active="true"] .bike-card:hover .bike-image img {
+  transition: transform 0.14s linear;
+}
+
+/* Studio light reflection across bike media only */
+.holo-stage .bike-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.1) 48%,
+    rgba(250, 204, 21, 0.08) 54%,
+    transparent 74%
+  );
+  opacity: 0;
+  transform: translateX(calc(var(--holo-sweep-x) * 2));
+  transition: opacity 0.28s ease;
+  z-index: 1;
+}
+
+.holo-stage[data-holo-active="true"] .bike-media::after {
+  opacity: 1;
+}
+
+/* Ensure badges & controls remain crisp and above image reflection */
+.holo-stage .bike-media-top,
+.holo-stage .bike-media-bottom,
+.holo-stage .compare-toggle {
+  z-index: 3;
+}
+
+.holo-stage .bike-media-top {
+  transform: translateZ(var(--holo-badge-z));
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Restrained availability indicator ring for Available bikes */
+.holo-stage .bike-media-top .status-success i {
+  position: relative;
+}
+
+.holo-stage .bike-media-top .status-success i::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid #16a34a;
+  opacity: 0.4;
+}
+
+/* Subtle rating star reflection on hover (real rating value untouched) */
+.holo-stage .rating-chip svg {
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.26s ease;
+}
+
+.holo-stage[data-holo-active="true"] .rating-chip svg {
+  transform: scale(1.14) rotate(-8deg);
+  filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.65));
+}
+
+/* Title subtle 3D separation */
+.holo-stage .bike-titleline {
+  transform: translateZ(var(--holo-title-z));
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Compare button microinteraction */
+.holo-stage .compare-toggle {
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.holo-stage .compare-toggle:hover {
+  transform: translateY(-1px);
+}
+
+.holo-stage .compare-toggle:active {
+  transform: scale(0.96);
+}
+
+.holo-stage .compare-toggle.active {
+  color: #141415;
+  box-shadow: 0 4px 12px -4px rgba(250, 204, 21, 0.65);
+}
+
+/* Check Availability animated underline */
+.holo-stage .bike-body > .link-btn {
+  position: relative;
+  text-decoration: none;
+}
+
+.holo-stage .bike-body > .link-btn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.holo-stage .bike-body > .link-btn:hover::after,
+.holo-stage .bike-body > .link-btn:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* Battery progress bar smooth update (does NOT replay on hover) */
+.holo-stage .mini-track i {
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Details button smooth transition & focus ring */
+.holo-stage .bike-actions .btn-ghost {
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.holo-stage .bike-actions .btn-ghost:hover {
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.holo-stage .bike-actions .btn:focus-visible,
+.holo-stage .compare-toggle:focus-visible,
+.holo-stage .bike-body > .link-btn:focus-visible {
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+}
+
+/* Rent Now button — hit box stays fixed; decorative inner content moves */
+.holo-stage .bike-actions .btn-primary {
+  --mag-x: 0px;
+  --mag-y: 0px;
+  transition:
+    box-shadow 0.22s ease,
+    background-color 0.22s ease,
+    transform 0.14s ease;
+}
+
+.holo-stage .bike-actions .btn-primary:hover:not(:disabled) {
+  box-shadow: 0 8px 20px -8px rgba(250, 204, 21, 0.72);
+}
+
+.holo-stage .bike-actions .btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.holo-rent-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: translate3d(var(--mag-x), var(--mag-y), 0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.holo-rent-inner svg {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.holo-stage .bike-actions .btn-primary:hover:not(:disabled) .holo-rent-inner svg,
+.holo-stage
+  .bike-actions
+  .btn-primary:focus-visible:not(:disabled)
+  .holo-rent-inner
+  svg {
+  transform: translateX(4px);
+}
+
+/* Touch / coarse pointer and reduced-motion fallbacks */
+@media (hover: none), (pointer: coarse) {
+  .holo-stage .bike-media::after,
+  .holo-sheen-layer,
+  .holo-border-glow {
+    display: none;
+  }
+  .holo-stage .bike-card:hover {
+    transform: none;
+  }
+  .holo-rent-inner {
+    transform: none;
+  }
+}
+
+.holo-stage.is-reduced-motion .holo-tilt-plane,
+.holo-stage.is-reduced-motion .bike-card .bike-image img,
+.holo-stage.is-reduced-motion .bike-card:hover .bike-image img,
+.holo-stage.is-reduced-motion .bike-media-top,
+.holo-stage.is-reduced-motion .bike-titleline,
+.holo-stage.is-reduced-motion .bike-body > .link-btn::after,
+.holo-stage.is-reduced-motion .mini-track i,
+.holo-stage.is-reduced-motion .rating-chip svg,
+.holo-stage.is-reduced-motion .holo-rent-inner,
+.holo-stage.is-reduced-motion .holo-rent-inner svg,
+.holo-stage.is-reduced-motion .compare-toggle,
+.holo-stage.is-reduced-motion .bike-actions .btn {
+  transform: none !important;
+  transition: none !important;
+  animation: none !important;
+  filter: none !important;
+}
+
+.holo-stage.is-reduced-motion .bike-card:hover {
+  border-color: var(--border);
+  box-shadow: none;
+}
+
+.holo-stage.is-reduced-motion .bike-media::after,
+.holo-stage.is-reduced-motion .holo-sheen-layer,
+.holo-stage.is-reduced-motion .holo-border-glow {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-stage .holo-tilt-plane,
+  .holo-stage .bike-image img,
+  .holo-stage .bike-media-top,
+  .holo-stage .bike-titleline,
+  .holo-stage .mini-track i,
+  .holo-stage .holo-rent-inner,
+  .holo-stage .holo-rent-inner svg {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  .holo-stage .bike-media::after,
+  .holo-stage .holo-sheen-layer,
+  .holo-stage .holo-border-glow {
+    display: none !important;
+  }
+}

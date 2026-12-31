@@ -215,7 +215,7 @@ export default function Bikes() {
             <>
               <div className="bike-grid">{cardPhotos(visible).map((bike, i) => (
                 <div className="reveal" style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }} key={bike.id}>
-                  <BikeCard fleet={bikes} bike={bike} compareActive={compareIds.includes(bike.id)} onCompare={toggleCompare} compact />
+                  <BikeCard fleet={bikes} bike={bike} compareActive={compareIds.includes(bike.id)} onCompare={toggleCompare} compact holographic />
                 </div>
               ))}</div>
               {pages > 1 && (

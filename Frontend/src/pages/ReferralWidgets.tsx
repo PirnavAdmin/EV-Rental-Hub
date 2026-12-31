@@ -15,7 +15,6 @@ import {
   Search,
   Share2,
   ShieldAlert,
-  Sparkles,
   TrendingUp,
   Users,
 } from "lucide-react";
@@ -162,7 +161,7 @@ export function buildWhatsAppMessage(summary: ReferralSummary) {
       ? `${summary.settings.welcomePercent}% off your first ride`
       : `₹${summary.settings.welcomeFlatAmount} off your first ride`;
   const url = buildReferralUrl(summary.code);
-  return `Ride smarter with EV Rental Hub Hyderabad! Rent electric scooters, save on fuel, and get ${welcome} + ${summary.pointsPerReferral} bonus points after your first paid ride.\n\nUse my referral code: ${summary.code}\nSign up here: ${url}`;
+  return `Ride with EV Rental Hub Hyderabad and get ${welcome} plus ${summary.pointsPerReferral} bonus points after your first paid ride.\n\nReferral code: ${summary.code}\nSign up: ${url}`;
 }
 
 export function WeeklyResetCountdown({
@@ -273,22 +272,22 @@ export function ReferralQrPoster({
     ctx.fillRect(60, 140, 90, 6);
 
     ctx.fillStyle = "#facc15";
-    ctx.font = "bold 26px system-ui, sans-serif";
-    ctx.fillText("EV RENTAL HUB · HYDERABAD", 60, 110);
+    ctx.font = "500 22px system-ui, sans-serif";
+    ctx.fillText("EV Rental Hub · Hyderabad", 60, 110);
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 48px system-ui, sans-serif";
-    ctx.fillText("Invite Friends.", 60, 225);
-    ctx.fillText("Ride More. Save More.", 60, 285);
+    ctx.fillStyle = "#ededed";
+    ctx.font = "500 48px system-ui, sans-serif";
+    ctx.fillText("Invite friends,", 60, 225);
+    ctx.fillText("earn riding credit", 60, 285);
 
-    ctx.fillStyle = "#d4d4d8";
-    ctx.font = "24px system-ui, sans-serif";
+    ctx.fillStyle = "#a1a1a6";
+    ctx.font = "400 24px system-ui, sans-serif";
     const welcomeText =
       summary.settings.welcomeMode === "Percent"
         ? `Get ${summary.settings.welcomePercent}% off your first eligible ride`
         : `Get ₹${summary.settings.welcomeFlatAmount} off your first eligible ride`;
     ctx.fillText(welcomeText, 60, 345);
-    ctx.fillText(`Plus ${summary.pointsPerReferral} bonus loyalty points!`, 60, 382);
+    ctx.fillText(`Plus ${summary.pointsPerReferral} bonus loyalty points`, 60, 382);
 
     // White QR card
     ctx.fillStyle = "#ffffff";
@@ -599,7 +598,7 @@ export function ReferralHistoryPanel() {
         <TableSkeleton label="Loading referral history…" />
       ) : !data?.items.length ? (
         <div className="ref-empty">
-          <Sparkles size={22} />
+          <Users size={18} strokeWidth={1.5} />
           <strong>No matching referrals yet</strong>
           <p>Share your invite link or WhatsApp message to start earning weekly discounts.</p>
         </div>

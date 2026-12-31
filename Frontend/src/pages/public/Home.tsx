@@ -2,17 +2,22 @@ import { RevealSection } from "../../components/motion";
 import RentalDocuments from "./RentalDocuments";
 import { BikeSpinArc } from "../../components/BikeSpinArc";
 import { CinematicHero } from "../../components/CinematicHero";
+import { EVStackedJourney, type EVJourneyStep } from "../../components/ev/EVStackedJourney";
+import { EVSplitShowcase } from "../../components/ev/EVSplitShowcase";
+import { PricingFolderCard } from "../../components/ev/PricingFolderCard";
+import type { SplitCardItem } from "../../components/animata/scroll-split-cards/SplitPanel";
 import { money } from "../../context/CustomerPaymentsContext";
 import { canRentBike } from "../../services/customerApi";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, BatteryCharging, Bike, Check, Clock3, Headphones,
-  MapPin, Minus, Navigation, Plus, ShieldCheck, Star, Tag, Truck, Users, Wallet, Zap,
+  ArrowRight, ArrowUpRight, BatteryCharging, Bike, Clock3, Headphones,
+  MapPin, Minus, Navigation, Plus, ShieldCheck, Users, Wallet, Zap,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { useRentalFleet } from "../../components/bikes";
 import MapView from "../../components/MapView";
+import RiderStories from "../../components/RiderStories";
 import { DemoNotice, SectionHead } from "../../components/ui";
 
 const partnerLogos = [
@@ -26,18 +31,61 @@ const partnerLogos = [
   { name: "Uber Moto", src: "" },
 ];
 
-const features = [
-  { icon: BatteryCharging, title: "Swap, don't wait", text: "Seven battery hubs across Hyderabad with fresh packs in under three minutes." },
-  { icon: ShieldCheck, title: "Inspected before every ride", text: "Brakes, tyres, lights and battery health checked by our field technicians." },
-  { icon: Truck, title: "Doorstep handover", text: "Book before 8 PM and get your bike delivered to your doorstep the same evening." },
-  { icon: Wallet, title: "Transparent rental pricing", text: "Clear hourly, daily and weekly tariffs. No fuel bills, no hidden charges." },
-];
-
-const steps = [
-  { title: "Choose your ride", text: "Filter by range, battery, area and category. Compare up to three bikes.", icon: Bike },
-  { title: "Verify & book", text: "Complete simulated KYC, pick your plan and handover preference.", icon: ShieldCheck },
-  { title: "Collect or get delivery", text: "Pick up at a hub or have a rider bring the bike to your address.", icon: Navigation },
-  { title: "Ride & swap", text: "Ride unlimited kilometres. Swap batteries at any EV Hub partner point.", icon: BatteryCharging },
+const journeySteps: EVJourneyStep[] = [
+  {
+    id: "step-choose-ev",
+    step: "01",
+    label: "Choose your EV",
+    title: "Find Your Perfect EV.",
+    description: "Explore available electric bikes and choose a ride that suits your daily commute, errands or delivery work.",
+    image: "/images/journey/choose-ev.jpg",
+    imageAlt: "Lineup of modern matte-black electric scooters inside a studio showroom",
+    imagePosition: "center 48%",
+    icon: Bike,
+    highlights: ["Filter by range", "Compare up to 3", "Hub availability"],
+    action: { label: "Browse EV Bikes", to: "/bikes" },
+    note: "Illustrative visual — actual rentable models are listed in the fleet.",
+  },
+  {
+    id: "step-rental-plan",
+    step: "02",
+    label: "Select your rental plan",
+    title: "Choose a Plan That Fits.",
+    description: "Select an available hourly, daily, weekly or monthly rental plan based on your journey and schedule.",
+    image: "/images/journey/rental-plans.jpg",
+    imageAlt: "3D charcoal calendar block with electric-yellow highlighted dates beside a minimalist scooter",
+    imagePosition: "center 50%",
+    icon: Clock3,
+    highlights: ["Daily & weekly", "Monthly plans", "Transparent deposit"],
+    action: { label: "Explore Rental Plans", to: "/pricing" },
+  },
+  {
+    id: "step-book-pay",
+    step: "03",
+    label: "Book and pay",
+    title: "Book With Confidence.",
+    description: "Complete the required booking details and simulated KYC check, then proceed with an available payment method.",
+    image: "/images/journey/smart-booking.jpg",
+    imageAlt: "3D floating matte-black smartphone showing an electric-yellow checkmark badge with a shield",
+    imagePosition: "center 50%",
+    icon: ShieldCheck,
+    highlights: ["UPI, Card & Wallet", "KYC gated checkout", "Instant booking ID"],
+    action: { label: "Start Booking", to: "/bikes" },
+    note: "Payments, OTP and KYC are simulated demonstrations in this prototype.",
+  },
+  {
+    id: "step-collect-ride",
+    step: "04",
+    label: "Collect and ride",
+    title: "Ready to Ride Electric.",
+    description: "Collect your inspected electric bike through supported hub pickup or doorstep delivery and begin your journey across Hyderabad.",
+    image: "/images/journey/ready-to-ride.jpg",
+    imageAlt: "Matte-black electric scooter with yellow trim parked on a modern Hyderabad urban road",
+    imagePosition: "center 45%",
+    icon: Navigation,
+    highlights: ["Hub pickup", "Doorstep option", "Battery swap access"],
+    action: { label: "Find Nearby Hubs", to: "/hubs" },
+  },
 ];
 
 const faqs = [
@@ -50,16 +98,16 @@ const faqs = [
 ];
 
 const testimonials = [
-  { name: "Rohan Mehta", role: "Product designer · Madhapur", text: "The weekly plan costs me less than my fuel and parking combined. Battery swaps take less time than a chai break.", avatar: "RM" },
-  { name: "Sneha Reddy", role: "Delivery partner · Gachibowli", text: "The cargo bike has carried everything from grocery orders to small parcels. Clear pricing and hubs that stay open late.", avatar: "SR" },
-  { name: "Karthik Rao", role: "Startup founder · Secunderabad", text: "Booked a premium bike for a week of client visits. Doorstep delivery was on time and the app tracking was genuinely useful.", avatar: "KR" },
-  { name: "Ananya Das", role: "College student · Kukatpally", text: "My first lecture starts at eight. I ride to the metro station, park there and take the train to college. On the way home, I stop at the library.", avatar: "AD" },
-  { name: "Imran Ali", role: "Software engineer · Kondapur", text: "I work from home most weeks. When my team meets in HITEC City, I rent a bike for the day and take the long way back through the Botanical Garden area.", avatar: "IA" },
-  { name: "Divya Nair", role: "Nurse · Begumpet", text: "My shifts change every week. Having a bike for the week means I can leave as soon as handover ends, even when I miss my usual bus.", avatar: "DN" },
+  { id: "story-rohan", name: "Rohan Mehta", role: "Product designer · Madhapur", text: "The weekly plan costs me less than my fuel and parking combined. Battery swaps take less time than a chai break.", avatar: "RM" },
+  { id: "story-sneha", name: "Sneha Reddy", role: "Delivery partner · Gachibowli", text: "The cargo bike has carried everything from grocery orders to small parcels. Clear pricing and hubs that stay open late.", avatar: "SR" },
+  { id: "story-karthik", name: "Karthik Rao", role: "Startup founder · Secunderabad", text: "Booked a premium bike for a week of client visits. Doorstep delivery was on time and the app tracking was genuinely useful.", avatar: "KR" },
+  { id: "story-ananya", name: "Ananya Das", role: "College student · Kukatpally", text: "My first lecture starts at eight. I ride to the metro station, park there and take the train to college. On the way home, I stop at the library.", avatar: "AD" },
+  { id: "story-imran", name: "Imran Ali", role: "Software engineer · Kondapur", text: "I work from home most weeks. When my team meets in HITEC City, I rent a bike for the day and take the long way back through the Botanical Garden area.", avatar: "IA" },
+  { id: "story-divya", name: "Divya Nair", role: "Nurse · Begumpet", text: "My shifts change every week. Having a bike for the week means I can leave as soon as handover ends, even when I miss my usual bus.", avatar: "DN" },
 ];
 
 export default function Home() {
-  const { db, toast, canInstall, installApp } = useApp();
+  const { db, session, toast, canInstall, installApp } = useApp();
   const navigate = useNavigate();
   const [area, setArea] = useState("All areas");
   const [date, setDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); });
@@ -72,6 +120,53 @@ export default function Home() {
   const available = bikes.filter(canRentBike);
   const availableCount = available.length;
   const featuredBike = available.sort((a, b) => a.daily! - b.daily!)[0];
+
+  const benefitCards = useMemo<SplitCardItem[]>(
+    () => [
+      {
+        id: "benefit-save-more",
+        step: "01",
+        kicker: "Smart savings",
+        title: "Save More.",
+        description:
+          session?.role === "customer"
+            ? "Explore electric mobility and estimate your running-cost savings using our existing EV versus Petrol calculator."
+            : "Compare hourly, daily, weekly and monthly tariffs with transparent rental terms and no hidden fuel bills.",
+        icon: Wallet,
+        tone: "yellow",
+        action:
+          session?.role === "customer"
+            ? { label: "Calculate Your Savings", to: "/customer" }
+            : { label: "View Rental Plans", to: "/pricing" },
+        note: "Illustrative guide — no guaranteed savings claims.",
+      },
+      {
+        id: "benefit-ride-smart",
+        step: "02",
+        kicker: "Flexible rentals",
+        title: "Ride Smart.",
+        description:
+          "Choose an available electric bike and rental plan that suits your daily travel, errands or delivery requirements.",
+        icon: Bike,
+        tone: "charcoal",
+        action: { label: "Explore EV Bikes", to: "/bikes" },
+        note: "Actual rentable models and prices are listed in the fleet.",
+      },
+      {
+        id: "benefit-swap-go",
+        step: "03",
+        kicker: "Convenient charging",
+        title: "Swap & Go.",
+        description:
+          "Explore available battery swapping and charging hubs across Hyderabad to plan your electric journey.",
+        icon: BatteryCharging,
+        tone: "graphite",
+        action: { label: "Find Nearby Hubs", to: "/hubs" },
+        note: "Hub counts and availability shown are demonstration data.",
+      },
+    ],
+    [session?.role],
+  );
 
   const search = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,35 +224,30 @@ export default function Home() {
 
       <BikeSpinArc bikes={bikes} loading={loading} error={error} />
 
-      <RevealSection className="section alt">
-        <div className="container">
-          <SectionHead eyebrow="Why EV Rental Hub" title="Less friction. More kilometres." subtitle="We built the operational details that make electric rentals genuinely easy — from battery swaps to roadside support." action={<Link to="/pricing" className="section-link">See what's included <ArrowRight size={15} /></Link>} />
-          <div className="feature-grid">
-            {features.map((f) => (
-              <article className="feature-card" key={f.title}>
-                <span className="feature-icon"><f.icon size={20} /></span>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
+      <EVSplitShowcase
+        id="why-ev-rental-hub"
+        eyebrow="The smarter way to ride"
+        title="One Ride. Endless Benefits."
+        subtitle="Discover flexible electric mobility designed around your everyday journey."
+        image="/images/journey/ready-to-ride.jpg"
+        imageAlt="Matte-black electric scooter with subtle electric-yellow accents parked on a modern Hyderabad urban road"
+        imagePosition="center 46%"
+        items={benefitCards}
+        alt
+        length={2.35}
+        stickyOffset={74}
+        stagger={0.06}
+      />
 
-      <RevealSection className="section dark">
-        <div className="container">
-          <SectionHead eyebrow="How it works" title="From search to first ride in minutes" subtitle="A simple, transparent journey designed for Hyderabad riders." />
-          <div className="how-grid">
-            {steps.map((s, i) => (
-              <div className="how-card" key={s.title}>
-                <div className="how-num"><span><s.icon size={16} /></span>0{i + 1}</div>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
+      <EVStackedJourney
+        id="how-it-works"
+        eyebrow="Your electric journey"
+        title="Your Ride. Four Simple Steps."
+        subtitle="Rent an electric bike and start your journey with a simple, convenient rental experience."
+        steps={journeySteps}
+        stickyTopOffset={74}
+        minScale={0.89}
+      />
 
       <RentalDocuments />
 
@@ -165,8 +255,8 @@ export default function Home() {
         <div className="container">
           <SectionHead eyebrow="Battery network" title="Swap batteries, not your plans" subtitle="Seven charging and swapping hubs across Hyderabad's busiest commute and delivery corridors. All locations are demonstration data." action={<Link to="/hubs" className="section-link">Open the hub map <ArrowRight size={15} /></Link>} />
           <div className="grid-2-1" style={{ alignItems: "stretch" }}>
-            <div className="card" style={{ overflow: "visible" }}>
-              <MapView markers={mapMarkers} height={390} />
+            <div className="card" style={{ display: "flex", flexDirection: "column", minHeight: 420, overflow: "hidden" }}>
+              <MapView markers={mapMarkers} height="100%" />
             </div>
             <div className="stack">
               {db.hubs.slice(0, 4).map((h) => (
@@ -193,21 +283,31 @@ export default function Home() {
       <RevealSection className="section">
         <div className="container">
           <SectionHead center eyebrow="Simple pricing" title="One bike. Flexible plans." subtitle="Every plan includes a charged battery, insurance and access to all battery swapping hubs." />
-          <div className="plan-grid">
+          <div className="pfc-grid">
             {[
-              { name: "Daily", price: featuredBike?.daily, period: "per day", desc: "Perfect for errands and one-day explorations.", save: "From 1 day", features: ["Fully charged battery", "Unlimited kilometres", "Basic damage cover", "Hub pickup included"], popular: false },
-              { name: "Weekly", price: featuredBike?.weekly, period: "per week", desc: "Catalogue tariff for weekly rentals.", save: "Weekly tariff", features: ["All daily benefits", "Free doorstep delivery", "One free battery swap", "Priority support"], popular: true },
-              { name: "Monthly", price: featuredBike?.monthly, period: "per month", desc: "Best for delivery partners and long-term commuters.", save: "Monthly tariff", features: ["All weekly benefits", "Unlimited battery swaps", "Free maintenance checks", "Plan pause up to 3 days"], popular: false },
-            ].map((p) => (
-              <article className={`plan-card ${p.popular ? "popular" : ""}`} key={p.name}>
-                {p.popular && <span className="plan-ribbon">Most popular</span>}
-                <div className="plan-name">{p.name} plan</div>
-                <p className="plan-desc">{p.desc}</p>
-                <div className="plan-price"><strong>{money(p.price)}</strong><span>{p.period}</span></div>
-                <span className="plan-save"><Tag size={11} /> {p.save}</span>
-                <ul className="plan-features">{p.features.map((f) => <li key={f}><Check size={13} /> {f}</li>)}</ul>
-                <Link to="/pricing" className={`btn ${p.popular ? "btn-primary" : "btn-ghost"} btn-block`}>Choose {p.name.toLowerCase()} <ArrowRight size={15} /></Link>
-              </article>
+              { id: "daily", number: "01", name: "Daily", price: featuredBike?.daily, period: "per day", desc: "Perfect for errands and one-day explorations.", save: "From 1 day", features: ["Fully charged battery", "Unlimited kilometres", "Basic damage cover", "Hub pickup included"], popular: false, accent: "silver" as const, image: "/images/pricing/daily-scooter.jpg", imageAlt: "Matte-black electric scooter with silver and yellow accents in a studio", imagePosition: "center 56%" },
+              { id: "weekly", number: "02", name: "Weekly", price: featuredBike?.weekly, period: "per week", desc: "Catalogue tariff for weekly rentals.", save: "Weekly tariff", features: ["All daily benefits", "Free doorstep delivery", "One free battery swap", "Priority support"], popular: true, accent: "yellow" as const, image: "/images/pricing/weekly-calendar.jpg", imageAlt: "3D charcoal calendar block with electric-yellow seven-day tiles", imagePosition: "center 50%" },
+              { id: "monthly", number: "03", name: "Monthly", price: featuredBike?.monthly, period: "per month", desc: "Best for delivery partners and long-term commuters.", save: "Monthly tariff", features: ["All weekly benefits", "Unlimited battery swaps", "Free maintenance checks", "Plan pause up to 3 days"], popular: false, accent: "emerald" as const, image: "/images/pricing/monthly-battery.jpg", imageAlt: "Anodized aluminum swappable EV battery pack with status indicator LEDs", imagePosition: "center 48%" },
+            ].map((p, idx) => (
+              <PricingFolderCard
+                key={p.id}
+                id={p.id}
+                index={idx}
+                number={p.number}
+                name={p.name}
+                priceLabel={money(p.price)}
+                period={p.period}
+                description={p.desc}
+                tariffLabel={p.save}
+                features={p.features}
+                popular={p.popular}
+                accent={p.accent}
+                image={p.image}
+                imageAlt={p.imageAlt}
+                imagePosition={p.imagePosition}
+                to="/pricing"
+                ctaLabel={`Choose ${p.name.toLowerCase()}`}
+              />
             ))}
           </div>
           <p className="paper-note" style={{ justifyContent: "center", textAlign: "center" }}><ShieldCheck size={12} /> {featuredBike ? "Catalogue rates for " + featuredBike.name + ". Review the final rental and deposit at checkout." : "No available rental tariffs."}</p>
@@ -223,20 +323,7 @@ export default function Home() {
         </div>
       </RevealSection>
 
-      <RevealSection className="section">
-        <div className="container">
-          <SectionHead center eyebrow="Rider stories" title="Trusted across Hyderabad" subtitle="These fictional rider stories show how a rental fits into a Hyderabad day, from the morning metro run to a late shift or a round of deliveries." />
-          <div className="testimonial-grid">
-            {testimonials.map((t) => (
-              <article className="testimonial" key={t.name}>
-                <div className="stars">{[1, 2, 3, 4, 5].map((s) => <Star key={s} size={13} fill="currentColor" />)}</div>
-                <p>“{t.text}”</p>
-                <div className="person"><span className={`avatar ${t.avatar === "SR" ? "green" : ""}`}>{t.avatar}</span><div><strong>{t.name}</strong><small>{t.role}</small></div></div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
+      <RiderStories items={testimonials} />
 
       <RevealSection className="section alt">
         <div className="container faq-wrap">

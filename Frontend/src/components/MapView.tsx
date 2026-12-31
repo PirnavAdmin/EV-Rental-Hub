@@ -24,16 +24,44 @@ const pinLabels: Record<MapMarkerType, string> = {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c] as string);
 
 export default function MapView({
-  markers, height = 380, center = [17.4435, 78.39], zoom = 12, route, className = "", compact = false, onSelect, fleetView = false, resetView,
+  markers,
+  height = 380,
+  center = [17.4435, 78.39],
+  zoom = 12,
+  route,
+  className = "",
+  compact = false,
+  onSelect,
+  fleetView = false,
+  resetView,
+  selectedId,
+  focusTarget,
+  userLocation,
+  radar = false,
+  reduceMotion = false,
 }: {
   fleetView?: boolean;
   resetView?: number;
-  onSelect?: (lat:number, lng:number) => void;
-  markers: MapMarker[]; height?: number | string; center?: [number, number]; zoom?: number; route?: [number, number][]; className?: string; compact?: boolean;
+  onSelect?: (lat: number, lng: number) => void;
+  markers: MapMarker[];
+  height?: number | string;
+  center?: [number, number];
+  zoom?: number;
+  route?: [number, number][];
+  className?: string;
+  compact?: boolean;
+  selectedId?: string;
+  focusTarget?: { lat: number; lng: number; zoom?: number; nonce: number } | null;
+  userLocation?: { lat: number; lng: number } | null;
+  radar?: boolean;
+  reduceMotion?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const lastFocusNonce = useRef<number>(0);
+  const lastFitSigRef = useRef<string>("");
+  const lastResetRef = useRef<number | undefined>(resetView);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -51,7 +79,13 @@ export default function MapView({
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
+    const el = containerRef.current;
+    const ro = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => map.invalidateSize({ animate: false }))
+      : null;
+    ro?.observe(el);
     return () => {
+      ro?.disconnect();
       try {
         map.stop();
         map.off();
@@ -85,9 +119,14 @@ export default function MapView({
     markers.forEach((m) => {
       if (!Number.isFinite(m.lat) || !Number.isFinite(m.lng) || Math.abs(m.lat) > 90 || Math.abs(m.lng) > 180) return;
       const type = m.type || "hub";
+      const isSelected = !!selectedId && m.id === selectedId;
+      const radarHtml =
+        radar && type === "hub"
+          ? `<span class="hub-radar-ring${isSelected ? " is-selected" : ""}" aria-hidden="true"></span>`
+          : "";
       const icon = L.divIcon({
-        className: "ev-map-marker",
-        html: `<div class="map-pin map-pin-${type}" title="${esc(pinLabels[type])}"><span></span></div>`,
+        className: `ev-map-marker${isSelected ? " is-selected-marker" : ""}`,
+        html: `<div class="map-pin map-pin-${type}${isSelected ? " is-selected" : ""}" title="${esc(pinLabels[type])}">${radarHtml}<span></span></div>`,
         iconSize: [28, 34],
         iconAnchor: [14, 34],
         popupAnchor: [0, -30],
@@ -112,10 +151,42 @@ export default function MapView({
       L.polyline(route, { color: "#EAB308", weight: 4, opacity: 0.9, dashArray: "8 9" }).addTo(group);
       route.forEach((p) => bounds.push(p));
     }
-    if (bounds.length && !onSelect) map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 14, animate: false });
-    else if (fleetView && !bounds.length) map.setView(center, zoom, { animate: false });
+    if (userLocation && Number.isFinite(userLocation.lat) && Number.isFinite(userLocation.lng)) {
+      const meIcon = L.divIcon({
+        className: "ev-map-marker",
+        html: `<div class="map-pin-me" title="Your current location"><span></span></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      L.marker([userLocation.lat, userLocation.lng], { icon: meIcon, title: "Your location" }).addTo(group);
+      bounds.push([userLocation.lat, userLocation.lng]);
+    }
+    const fitSig = `${markers.map((m) => `${m.id}:${m.lat},${m.lng}`).join("|")}|${route?.length ?? 0}|${userLocation ? `${userLocation.lat},${userLocation.lng}` : ""}`;
+    const resetChanged = resetView !== lastResetRef.current;
+    lastResetRef.current = resetView;
+    const shouldFit = resetChanged || fitSig !== lastFitSigRef.current;
+    if (bounds.length && !onSelect && (!focusTarget || resetChanged) && shouldFit) {
+      map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36], maxZoom: 14, animate: false });
+      lastFitSigRef.current = fitSig;
+    } else if (fleetView && !bounds.length) {
+      map.setView(center, zoom, { animate: false });
+      lastFitSigRef.current = fitSig;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markers, route, onSelect, resetView, fleetView]);
+  }, [markers, route, onSelect, resetView, fleetView, selectedId, radar, userLocation]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusTarget || focusTarget.nonce === lastFocusNonce.current) return;
+    if (!Number.isFinite(focusTarget.lat) || !Number.isFinite(focusTarget.lng) || Math.abs(focusTarget.lat) > 90 || Math.abs(focusTarget.lng) > 180) return;
+    lastFocusNonce.current = focusTarget.nonce;
+    const targetZoom = focusTarget.zoom ?? 14;
+    if (reduceMotion) {
+      map.setView([focusTarget.lat, focusTarget.lng], targetZoom, { animate: false });
+    } else {
+      map.flyTo([focusTarget.lat, focusTarget.lng], targetZoom, { duration: 0.7 });
+    }
+  }, [focusTarget, reduceMotion]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -126,7 +197,7 @@ export default function MapView({
   }, [center[0], center[1], zoom]);
 
   return (
-    <div className={`map-frame ${compact ? "compact" : ""} ${className}`} style={{ height }}>
+    <div className={`map-frame ${compact ? "compact" : ""} ${className}`} style={{ height, minHeight: height === "100%" ? 390 : undefined, flex: height === "100%" ? 1 : undefined }}>
       <div ref={containerRef} className="leaflet-map" aria-label="Interactive location map" />
       <div hidden={!!onSelect} style={onSelect ? {display:"none"} : undefined} className="map-legend">
         <span><i className="lg-yellow" /> Hub</span>

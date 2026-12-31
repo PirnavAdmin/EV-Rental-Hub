@@ -71,12 +71,36 @@ export function HotspotsSection({
   }, [visibleAreas, hubs, activeArea?.name]);
 
   return (
-    <div className="dp-hotspot-shell">
-      <div className="dp-peak-note">
-        <Info size={14} aria-hidden="true" />
+    <section
+      className="dp-card"
+      id="high-demand-areas"
+      aria-label="Hyderabad delivery hotspots"
+    >
+      <div className="dp-card-head">
+        <div>
+          <h2>Hyderabad delivery hotspots</h2>
+          <p>
+            Explore {areas.length} suggested delivery corridors alongside{" "}
+            {hubs.length} EV Rental Hub stations
+          </p>
+        </div>
+        <span className="dp-tag dp-tag-partner-3pl">
+          {activeArea.name} focused
+        </span>
+      </div>
+
+      <div className="dp-note-bar">
+        <Info
+          size={16}
+          strokeWidth={1.5}
+          aria-hidden="true"
+          style={{ flexShrink: 0, marginTop: 1 }}
+        />
         <span>
-          Real-time order demand feeds are not connected. These <strong>{areas.length} Hyderabad corridors</strong> are
-          shown as <strong>suggested delivery areas</strong> alongside nearby EV Rental Hub stations.
+          Real-time order demand feeds are not connected. These{" "}
+          <strong>{areas.length} Hyderabad corridors</strong> are shown as{" "}
+          <strong>suggested delivery areas</strong> alongside nearby EV Rental Hub
+          stations.
         </span>
       </div>
 
@@ -85,11 +109,11 @@ export function HotspotsSection({
           <button
             key={z}
             type="button"
-            className={`dp-filter-chip ${zone === z ? "is-active" : ""}`}
+            className={`dp-mini-pill ${zone === z ? "is-active" : ""}`}
             aria-pressed={zone === z}
             onClick={() => setZone(z)}
           >
-            {z === "All" ? "All Zones" : z}
+            {z === "All" ? "All zones" : z}
           </button>
         ))}
       </div>
@@ -99,14 +123,16 @@ export function HotspotsSection({
           markers={markers}
           center={[activeArea.lat, activeArea.lng]}
           zoom={12}
-          height={410}
+          height={400}
         />
         <div className="dp-map-caption">
           <span>
-            <MapPin size={13} aria-hidden="true" /> Focused: <strong>{activeArea.name}</strong> ({activeArea.zone})
+            <MapPin size={14} strokeWidth={1.5} aria-hidden="true" />
+            Focused: <strong>{activeArea.name}</strong> ({activeArea.zone})
           </span>
-          <span>
-            <BatteryCharging size={13} aria-hidden="true" /> {hubs.length} EV swap hubs shown
+          <span className="dp-tabular">
+            <BatteryCharging size={14} strokeWidth={1.5} aria-hidden="true" />
+            {hubs.length} EV swap hubs · {visibleAreas.length} corridors shown
           </span>
         </div>
       </div>
@@ -123,9 +149,11 @@ export function HotspotsSection({
               <div className="dp-area-top">
                 <div>
                   <h3>{area.name}</h3>
-                  <small>{area.zone} Hyderabad · {area.areaFocus}</small>
+                  <small>
+                    {area.zone} Hyderabad · {area.areaFocus}
+                  </small>
                 </div>
-                <span className="dp-suggested-pill">Suggested area</span>
+                <span className="dp-tag dp-tag-partner-3pl">Suggested</span>
               </div>
 
               <div className="dp-area-platforms">
@@ -136,11 +164,12 @@ export function HotspotsSection({
 
               <div className="dp-area-meta">
                 <span>
-                  <Clock3 size={12} aria-hidden="true" /> {area.peakTimings}
+                  <Clock3 size={14} strokeWidth={1.5} aria-hidden="true" />
+                  {area.peakTimings}
                 </span>
                 {nearest && (
                   <span>
-                    <BatteryCharging size={12} aria-hidden="true" />
+                    <BatteryCharging size={14} strokeWidth={1.5} aria-hidden="true" />
                     Nearest hub: {nearest.hub.area} ({nearest.km.toFixed(1)} km)
                   </span>
                 )}
@@ -150,16 +179,19 @@ export function HotspotsSection({
                 <span className="dp-area-demand-note">Check live demand in-app</span>
                 <button
                   type="button"
-                  className={`btn ${isActive ? "btn-primary" : "btn-ghost"} btn-sm`}
+                  className={`dp-btn dp-btn-sm ${
+                    isActive ? "dp-btn-primary" : "dp-btn-secondary"
+                  }`}
                   onClick={() => onSelectArea(area.name)}
                 >
-                  <Navigation size={12} aria-hidden="true" /> View Location
+                  <Navigation size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span>View</span>
                 </button>
               </div>
             </article>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

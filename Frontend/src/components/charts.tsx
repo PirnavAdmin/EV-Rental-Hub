@@ -19,7 +19,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ArrowUpRight } from "lucide-react";
 
 export const chartColors = {
   yellow: "#FACC15",
@@ -135,11 +134,7 @@ export function ChartCard({
           <h3>{title}</h3>
           {subtitle && <p>{subtitle}</p>}
         </div>
-        {action || (
-          <button className="icon-btn soft" aria-label="View analytics">
-            <ArrowUpRight size={16} />
-          </button>
-        )}
+        {action}
       </div>
       <div className="chart-body">{children}</div>
     </div>

@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Share2,
   ShieldCheck,
-  Sparkles,
   Ticket,
   UserCheck,
   Users,
@@ -256,13 +255,13 @@ export default function Loyalty({
     const value = plan?.name ?? "None",
       amount = plan?.price ?? 0;
     const title = !plan
-      ? "Cancel Membership?"
+      ? "Cancel membership?"
       : current?.name === value
         ? "Renew " + value
         : !current
           ? "Join " + value
           : (amount > current.price ? "Upgrade to " : "Downgrade to ") + value;
-    const buttonLabel = !plan ? "Cancel Membership" : title;
+    const buttonLabel = !plan ? "Cancel membership" : title;
     return (
       <button
         disabled={pending}
@@ -364,10 +363,10 @@ export default function Loyalty({
         }
         actions={
           <button
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-sm"
             onClick={() => refresh((v) => v + 1)}
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={16} strokeWidth={1.5} />
             Refresh
           </button>
         }
@@ -388,7 +387,7 @@ export default function Loyalty({
               }
               to={"/customer/" + slug}
             >
-              <Icon size={15} />
+              <Icon size={16} strokeWidth={1.5} />
               {String(label)}
             </NavLink>
           ))}
@@ -396,7 +395,7 @@ export default function Loyalty({
       )}
       {error && !action && (
         <div className="mem-error-card" role="alert">
-          <Info size={20} aria-hidden="true" />
+          <Info size={16} strokeWidth={1.5} aria-hidden="true" />
           <div>
             <strong>
               {page === "membership"
@@ -414,11 +413,11 @@ export default function Loyalty({
             className="btn btn-primary btn-sm"
             onClick={() => refresh((v) => v + 1)}
           >
-            <RefreshCw size={13} aria-hidden="true" /> Retry
+            <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" /> Retry
           </button>
         </div>
       )}
-      {notice && <p className="mem-notice-banner" role="status"><CheckCircle2 size={15} aria-hidden="true" /> {notice}</p>}
+      {notice && <p className="mem-notice-banner" role="status"><CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> {notice}</p>}
       {!wallet && !queue && !error && (
         page === "membership" ? (
           <div className="mem-skeleton-wrap" role="status" aria-label="Loading membership details">
@@ -493,7 +492,7 @@ export default function Loyalty({
             const maxCap = Math.min(500, ov?.maxDiscountPerBooking ?? 500);
             const waText = ref
               ? buildWhatsAppMessage(ref)
-              : `Join EV Rental Hub Hyderabad with my referral code ${wallet.code} and save up to ₹${maxCap} on your rental booking!\n${window.location.origin}${window.location.pathname}#/register?ref=${encodeURIComponent(wallet.code)}`;
+              : `Join EV Rental Hub Hyderabad with my referral code ${wallet.code} and save up to ₹${maxCap} on your rental booking.\n${window.location.origin}${window.location.pathname}#/register?ref=${encodeURIComponent(wallet.code)}`;
             const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
             const availableRupees = ov?.availableRewards ?? 0;
             const totalEarnedRupees = ov?.totalEarned ?? 0;
@@ -521,10 +520,10 @@ export default function Loyalty({
               <>
                 <section className="ref-hero">
                   <div className="ref-hero-content">
-                    <span className="ref-eyebrow"><Sparkles size={13} /> Rewards & Referrals</span>
-                    <h2>Invite Friends. Ride More. Save More.</h2>
+                    <span className="ref-eyebrow">Rewards and referrals</span>
+                    <h2>Invite friends, earn riding credit</h2>
                     <p>
-                      Invite your friends to EV Rental Hub, earn rewards and save up to ₹{maxCap} on your rental booking.
+                      Share your code with new riders and earn wallet rewards, capped at ₹{maxCap} per rental booking.
                     </p>
                     <div className="ref-code-bar">
                       <div>
@@ -532,10 +531,10 @@ export default function Loyalty({
                         <strong className="loyal-code">{wallet.code}</strong>
                       </div>
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => void share(wallet.code)}>
-                        <Copy size={14} /> Copy Code
+                        <Copy size={16} strokeWidth={1.5} /> Copy code
                       </button>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void share(wallet.code, true)}>
-                        <Share2 size={14} /> Invite Friends
+                      <button type="button" className="btn btn-secondary btn-sm ref-hero-share" onClick={() => void share(wallet.code, true)}>
+                        <Share2 size={16} strokeWidth={1.5} /> Invite friends
                       </button>
                       <a
                         className="btn btn-green btn-sm"
@@ -543,31 +542,28 @@ export default function Loyalty({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        <MessageCircle size={14} /> WhatsApp
+                        <MessageCircle size={16} strokeWidth={1.5} /> WhatsApp
                       </a>
                     </div>
                     <small className="rw-cap-note">
-                      Maximum referral discount: ₹{maxCap} per booking.
+                      Maximum referral discount: ₹{maxCap} per booking
                     </small>
                   </div>
                   <div className="ref-hero-visual">
-                    <img src="/images/bike-ryder.jpg" alt="EV Rental Hub electric scooter" />
+                    <img src="/images/hero-scooter.jpg" alt="Matte-black EV Rental Hub electric scooter" />
                   </div>
                 </section>
 
                 <div className="rw-overview-grid">
                   {[
-                    { label: "Available Rewards", value: rupees(availableRupees), hint: "Ready to use", icon: Wallet },
-                    { label: "Total Earned", value: rupees(totalEarnedRupees), hint: "Lifetime rupee rewards", icon: Gift },
-                    { label: "Friends Invited", value: String(friendsInvited), hint: "Total referred friends", icon: Users },
-                    { label: "Successful Referrals", value: String(successfulReferrals), hint: "Eligible bookings done", icon: UserCheck },
-                    { label: "Pending Referrals", value: String(pendingReferrals), hint: "First ride pending", icon: Clock },
+                    { label: "Available rewards", value: rupees(availableRupees), hint: "Ready to apply" },
+                    { label: "Total earned", value: rupees(totalEarnedRupees), hint: "Lifetime rupee rewards" },
+                    { label: "Friends invited", value: String(friendsInvited), hint: "Total referred friends" },
+                    { label: "Successful referrals", value: String(successfulReferrals), hint: "Eligible rides completed" },
+                    { label: "Pending referrals", value: String(pendingReferrals), hint: "Awaiting first ride" },
                   ].map((item) => (
                     <div className="card card-pad rw-stat-card" key={item.label}>
-                      <div className="rw-stat-top">
-                        <span>{item.label}</span>
-                        <item.icon size={16} aria-hidden="true" />
-                      </div>
+                      <span className="rw-stat-label">{item.label}</span>
                       <strong>{item.value}</strong>
                       <small>{item.hint}</small>
                     </div>
@@ -575,17 +571,17 @@ export default function Loyalty({
                 </div>
 
                 <section className="card card-pad">
-                  <h3><Sparkles size={18} /> How It Works</h3>
+                  <h3>How it works</h3>
                   <div className="rw-steps-grid">
                     {[
-                      { step: "Step 1", title: "Invite a Friend", text: "Share your referral code or invitation link with your friends.", icon: Share2 },
-                      { step: "Step 2", title: "Friend Completes a Ride", text: "Your friend registers using your referral code and completes their first eligible rental booking.", icon: Bike },
-                      { step: "Step 3", title: "Earn & Save", text: `Receive eligible referral rewards and use them to save up to ₹${maxCap} on your rental booking.`, icon: Wallet },
+                      { step: "Step 1", title: "Invite a friend", text: "Share your referral code or invitation link with your friends.", icon: Share2 },
+                      { step: "Step 2", title: "Friend completes a ride", text: "Your friend registers using your code and completes their first eligible rental booking.", icon: Bike },
+                      { step: "Step 3", title: "Earn and save", text: `Receive eligible referral rewards and apply up to ₹${maxCap} on a rental booking.`, icon: Wallet },
                     ].map((s) => (
                       <article className="rw-step-card" key={s.step}>
                         <div className="rw-step-head">
                           <span className="rw-step-badge">{s.step}</span>
-                          <s.icon size={16} aria-hidden="true" />
+                          <s.icon size={16} strokeWidth={1.5} aria-hidden="true" />
                         </div>
                         <strong>{s.title}</strong>
                         <p>{s.text}</p>
@@ -596,8 +592,8 @@ export default function Loyalty({
 
                 <section className="card card-pad">
                   <div className="ref-card-head">
-                    <h3><Award size={18} /> Complete Tasks & Earn Rewards</h3>
-                    <span className="chip">{balance.available} loyalty pts for swaps</span>
+                    <h3>Tasks and rewards</h3>
+                    <span className="chip">{balance.available} pts for swaps</span>
                   </div>
                   <div className="rw-tasks-grid">
                     {(ov?.tasks ?? []).map((task) => {
@@ -611,7 +607,7 @@ export default function Loyalty({
                       return (
                         <article className="rw-task-card" key={task.id}>
                           <div className="rw-task-top">
-                            <span className="rw-task-icon"><Icon size={17} aria-hidden="true" /></span>
+                            <span className="rw-task-icon"><Icon size={16} strokeWidth={1.5} aria-hidden="true" /></span>
                             <span className={`ref-stage-pill ${statusClass}`}>{task.status}</span>
                           </div>
                           <div>
@@ -646,15 +642,15 @@ export default function Loyalty({
                 <div className="loyal-grid">
                   <section className="card card-pad">
                     <div className="ref-card-head">
-                      <h3><Users size={18} /> My Referrals</h3>
+                      <h3>My referrals</h3>
                       <span className="chip">{friendsInvited} total</span>
                     </div>
                     {!balance.invites.length ? (
                       <div className="ref-empty">
-                        <Users size={22} aria-hidden="true" />
-                        <p>You haven't referred any friends yet. Invite your first friend and start earning rewards!</p>
+                        <Users size={18} strokeWidth={1.5} aria-hidden="true" />
+                        <p>No referrals yet. Share your code to start earning rewards.</p>
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => void share(wallet.code, true)}>
-                          <Share2 size={14} /> Invite Friends
+                          <Share2 size={16} strokeWidth={1.5} /> Invite friends
                         </button>
                       </div>
                     ) : (
@@ -666,9 +662,9 @@ export default function Loyalty({
                           <tbody>
                             {balance.invites.map((i, idx) => {
                               const stageLabel = i.qualified
-                                ? "Reward Credited"
+                                ? "Reward credited"
                                 : i.lifecycleStage === "Booked"
-                                  ? "First Rental Pending"
+                                  ? "First rental pending"
                                   : i.lifecycleStage ?? "Registered";
                               return (
                                 <tr key={`${i.id}-${idx}`}>
@@ -679,7 +675,7 @@ export default function Loyalty({
                                       {stageLabel}
                                     </span>
                                   </td>
-                                  <td>{i.qualified ? rupees(100) : "—"}</td>
+                                  <td className="mono">{i.qualified ? rupees(100) : "—"}</td>
                                 </tr>
                               );
                             })}
@@ -690,31 +686,31 @@ export default function Loyalty({
                   </section>
 
                   <section className="card card-pad rw-redeem-card">
-                    <h3><Wallet size={18} /> Redeem Rewards</h3>
+                    <h3>Redeem rewards</h3>
                     <div className="rw-redeem-balance">
                       <div>
-                        <small>Available reward balance</small>
+                        <small>Available balance</small>
                         <strong>{rupees(availableRupees)}</strong>
                       </div>
                       <span className="chip">Max ₹{maxCap} / booking</span>
                     </div>
                     <p>
-                      Use up to <strong>₹{maxCap}</strong> per rental booking. Unused balance stays safely in your wallet for future eligible rentals.
+                      Use up to <strong>₹{maxCap}</strong> per rental booking. Unused balance stays in your wallet for future eligible rentals.
                     </p>
                     <div className="rw-redeem-note">
-                      <span>Example discount on ₹1,000 rental:</span>
-                      <strong>{rupees(Math.min(availableRupees, maxCap, 1000))}</strong>
+                      <span>Example discount on ₹1,000 rental</span>
+                      <strong className="mono">{rupees(Math.min(availableRupees, maxCap, 1000))}</strong>
                     </div>
                     <div className="loyal-actions">
-                      <Link className="btn btn-primary" to="/customer/browse">
-                        Redeem Rewards
+                      <Link className="btn btn-primary btn-sm" to="/customer/browse">
+                        Browse bikes
                       </Link>
-                      <Link className="btn btn-ghost" to="/customer/offers">
-                        View Offers
+                      <Link className="btn btn-ghost btn-sm" to="/customer/offers">
+                        View offers
                       </Link>
                     </div>
                     <small>
-                      Rupee rewards (₹) are separate from loyalty points ({balance.available} pts for battery swaps). Final discount is always verified at checkout.
+                      Rupee rewards (₹) are separate from loyalty points ({balance.available} pts for battery swaps). Final discount is verified at checkout.
                     </small>
                   </section>
                 </div>
@@ -722,7 +718,7 @@ export default function Loyalty({
                 <div className="loyal-grid">
                   {wallet.canRefer && (
                     <section className="card card-pad">
-                      <h3><Gift size={18} /> Have a friend’s referral code?</h3>
+                      <h3><Gift size={16} strokeWidth={1.5} /> Have a referral code?</h3>
                       <p>Enter a friend’s code once before your first booking to link your account.</p>
                       <form
                         onSubmit={(e) => {
@@ -736,14 +732,14 @@ export default function Loyalty({
                         }}
                       >
                         <Field label="Friend’s referral code">
-                          <input name="code" required maxLength={16} placeholder="e.g. EV123456AB" />
+                          <input name="code" required maxLength={16} placeholder="EV123456AB" />
                         </Field>
                         <button className="btn btn-primary btn-sm">Apply code</button>
                       </form>
                     </section>
                   )}
                   <section className="card card-pad">
-                    <h3><BatteryCharging size={18} /> Free battery swap (Points)</h3>
+                    <h3><BatteryCharging size={16} strokeWidth={1.5} /> Free battery swap</h3>
                     <p>
                       {wallet.swap} loyalty points per swap. You currently have <strong>{balance.available} pts</strong>.
                     </p>
@@ -769,14 +765,14 @@ export default function Loyalty({
 
                 <section className="card card-pad">
                   <div className="ref-card-head">
-                    <h3><History size={18} /> Reward History</h3>
+                    <h3><History size={16} strokeWidth={1.5} /> Reward history</h3>
                     {historyItems.length > 5 && (
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
                         onClick={() => setShowAllHistory((v) => !v)}
                       >
-                        {showAllHistory ? "Show Less" : `View All (${historyItems.length})`}
+                        {showAllHistory ? "Show less" : `View all (${historyItems.length})`}
                       </button>
                     )}
                   </div>
@@ -793,7 +789,7 @@ export default function Loyalty({
                             <tr key={h.id}>
                               <td>{date(h.dateUtc)}</td>
                               <td>{h.activity}</td>
-                              <td>
+                              <td className="mono">
                                 <strong className={h.direction === "Earned" ? "rw-amt-earned" : "rw-amt-used"}>
                                   {h.direction === "Earned" ? "+" : "-"}{rupees(h.amount)}
                                 </strong>
@@ -812,7 +808,7 @@ export default function Loyalty({
                 </section>
 
                 <section className="card card-pad">
-                  <h3><HelpCircle size={18} /> Frequently Asked Questions</h3>
+                  <h3><HelpCircle size={16} strokeWidth={1.5} /> Frequently asked questions</h3>
                   <div className="mem-faq-list">
                     {faqs.map((item) => (
                       <details key={item.q} className="mem-faq-item">
@@ -870,17 +866,17 @@ export default function Loyalty({
                   <div className="mem-spotlight-top">
                     <div>
                       <div className="eyebrow">Current membership</div>
-                      <h2>{hasPlan ? wallet.plan : "No Active Membership Yet"}</h2>
+                      <h2>{hasPlan ? wallet.plan : "No active membership"}</h2>
                       <p>
                         {wallet.until
                           ? "Term ends " + date(wallet.until)
                           : hasPlan
                             ? "Renewal date unavailable for this existing plan."
-                            : "Compare flexible EV rental memberships below to unlock member discounts and perks."}
+                            : "Compare EV rental memberships below for member discounts and swap perks."}
                       </p>
                     </div>
                     <span className={`mem-countdown-pill is-${countdownTone}`}>
-                      <Clock size={12} aria-hidden="true" /> {countdownLabel}
+                      <Clock size={14} strokeWidth={1.5} aria-hidden="true" /> {countdownLabel}
                     </span>
                   </div>
                   <div className="mem-spotlight-actions">
@@ -896,22 +892,22 @@ export default function Loyalty({
                             ?.scrollIntoView({ behavior: "smooth" })
                         }
                       >
-                        <Sparkles size={14} aria-hidden="true" /> Explore Plans
+                        Explore plans
                       </button>
                     )}
                     <Link to="/customer/offers" className="btn btn-ghost btn-sm mem-spot-link">
-                      <Ticket size={14} aria-hidden="true" /> View Offers
+                      <Ticket size={16} strokeWidth={1.5} aria-hidden="true" /> View offers
                     </Link>
                     <Link to="/customer/rewards" className="btn btn-ghost btn-sm mem-spot-link">
-                      <Gift size={14} aria-hidden="true" /> My Rewards
+                      <Gift size={16} strokeWidth={1.5} aria-hidden="true" /> My rewards
                     </Link>
                   </div>
                 </section>
 
                 <div className="mem-banner mem-banner--info">
-                  <Info size={17} aria-hidden="true" />
+                  <Info size={16} strokeWidth={1.5} aria-hidden="true" />
                   <div>
-                    <strong>Plan changes require staff confirmation.</strong>
+                    <strong>Plan changes require staff confirmation</strong>
                     <p>
                       Rental credits are requested in Offers after completing a paid rental.
                       Priority swaps do not automatically include a free swap.
@@ -921,9 +917,9 @@ export default function Loyalty({
 
                 {pending && (
                   <div className="mem-banner mem-banner--warn" role="status">
-                    <Clock size={17} aria-hidden="true" />
+                    <Clock size={16} strokeWidth={1.5} aria-hidden="true" />
                     <div>
-                      <strong>Your membership request is awaiting review.</strong>
+                      <strong>Your membership request is awaiting review</strong>
                       <p>Duplicate plan requests are paused until staff process your pending request.</p>
                     </div>
                   </div>
@@ -943,21 +939,18 @@ export default function Loyalty({
                         <div className="mem-plan-badges">
                           {isCurrent && (
                             <span className="mem-badge is-current">
-                              <CheckCircle2 size={11} aria-hidden="true" /> Current Plan
+                              Current plan
                             </span>
                           )}
                           {isPopular && (
                             <span className="mem-badge is-popular">
-                              <Sparkles size={11} aria-hidden="true" /> Most Popular
+                              Most popular
                             </span>
                           )}
                         </div>
 
                         <div className="mem-plan-head">
-                          <h3>
-                            <Crown size={18} aria-hidden="true" />
-                            {p.name}
-                          </h3>
+                          <h3>{p.name}</h3>
                           <div className="mem-price">
                             <strong>{rupees(p.price)}</strong>
                             <span>/ {p.period}</span>
@@ -968,7 +961,7 @@ export default function Loyalty({
                         <ul className="mem-perks">
                           {p.perks.map((x) => (
                             <li key={x}>
-                              <Check size={14} aria-hidden="true" />
+                              <Check size={16} strokeWidth={1.5} aria-hidden="true" />
                               <span>{x}</span>
                             </li>
                           ))}
@@ -986,9 +979,7 @@ export default function Loyalty({
 
                 {wallet.plans.length > 0 && (
                   <section className="card card-pad" aria-labelledby="mem-compare-heading">
-                    <h3 id="mem-compare-heading">
-                      <Crown size={17} aria-hidden="true" /> Compare Membership Plans
-                    </h3>
+                    <h3 id="mem-compare-heading">Compare membership plans</h3>
                     <div className="mem-compare-scroll">
                       <table className="mem-compare-table">
                         <thead>
@@ -1063,7 +1054,7 @@ export default function Loyalty({
                   <section className="card card-pad mem-manage-card" aria-labelledby="mem-manage-heading">
                     <div className="mem-manage-head">
                       <div>
-                        <h3 id="mem-manage-heading">Manage Current Plan</h3>
+                        <h3 id="mem-manage-heading">Manage current plan</h3>
                         <p>
                           <strong>{wallet.plan}</strong> ·{" "}
                           {pending
@@ -1108,7 +1099,7 @@ export default function Loyalty({
 
                 <section className="card card-pad" aria-labelledby="mem-faq-heading">
                   <h3 id="mem-faq-heading">
-                    <HelpCircle size={17} aria-hidden="true" /> Membership FAQ
+                    <HelpCircle size={16} strokeWidth={1.5} aria-hidden="true" /> Membership FAQ
                   </h3>
                   <div className="mem-faq-list">
                     {membershipFaqs.map((item) => (
@@ -1190,8 +1181,8 @@ export default function Loyalty({
                   <section className="ref-offer-feature">
                     <div className="ref-offer-top">
                       <div>
-                        <span className="ref-eyebrow"><Gift size={13} /> Referral Offer · Migrated from RIDER2026</span>
-                        <h3>Weekly Referral Offer</h3>
+                        <span className="ref-eyebrow">Referral offer · Migrated from RIDER2026</span>
+                        <h3>Weekly referral offer</h3>
                         <p>
                           Earn an additional <strong>{ref.pctPerFriend}%</strong> rental discount for every qualified friend you refer, up to <strong>{ref.maxWeeklyDiscountPct}%</strong>.
                         </p>
@@ -1207,17 +1198,17 @@ export default function Loyalty({
                       <span>{ref.settings.allowStacking ? "Stacking enabled" : "1 promo per booking"}</span>
                     </div>
                     <div className="loyal-actions">
-                      <Link className="btn btn-primary btn-sm" to="/customer/rewards">View Rewards</Link>
+                      <Link className="btn btn-primary btn-sm" to="/customer/rewards">View rewards</Link>
                       <a
                         className="btn btn-green btn-sm"
                         href={`https://wa.me/?text=${encodeURIComponent(buildWhatsAppMessage(ref))}`}
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        <MessageCircle size={14} /> Invite Friends
+                        <MessageCircle size={16} strokeWidth={1.5} /> Invite friends
                       </a>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void share(ref.code)}>
-                        <Copy size={14} /> {ref.code}
+                      <button type="button" className="btn btn-secondary btn-sm ref-hero-share" onClick={() => void share(ref.code)}>
+                        <Copy size={16} strokeWidth={1.5} /> {ref.code}
                       </button>
                     </div>
                   </section>
@@ -1329,19 +1320,19 @@ export default function Loyalty({
               disabled={busy}
               onClick={() => setAction(undefined)}
             >
-              {action?.title === "Cancel Membership?" ? "Keep Membership" : "Cancel"}
+              {action?.title === "Cancel membership?" ? "Keep membership" : "Cancel"}
             </button>
             <button
               className={
                 "btn " +
-                (action?.title === "Cancel Membership?" ? "btn-danger" : "btn-primary")
+                (action?.title === "Cancel membership?" ? "btn-danger" : "btn-primary")
               }
               disabled={busy}
             >
               {busy
                 ? "Saving…"
-                : action?.title === "Cancel Membership?"
-                  ? "Confirm Cancellation"
+                : action?.title === "Cancel membership?"
+                  ? "Confirm cancellation"
                   : "Confirm"}
             </button>
           </div>

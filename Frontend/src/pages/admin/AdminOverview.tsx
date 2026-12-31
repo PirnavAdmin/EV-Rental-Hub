@@ -6,8 +6,8 @@ import { paymentMetrics } from "../../utils/paymentMetrics";
 import { bookingMoney } from "../../utils/bookingMetrics";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, ArrowRight, ArrowUpRight, BatteryCharging, Bike as BikeIcon, CalendarCheck, CheckCircle2, ClipboardCheck,
-  FileCheck2, Loader2, MapPin, Package, RefreshCw, ShieldCheck, Sparkles, Truck, Users, Wallet, Wrench,
+  AlertTriangle, ArrowRight, ArrowUpRight, BatteryCharging, CheckCircle2, ClipboardCheck,
+  FileCheck2, MapPin, Package, RefreshCw, Settings, ShieldCheck, Wrench,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import MapView from "../../components/MapView";
@@ -29,8 +29,8 @@ export default function AdminOverview() {
   }, []);
   if (!adminBootstrap.initialized || (!adminOverview.data && adminOverview.loading)) return (
     <div aria-busy="true">
-      <div className="skeleton-loader" role="status"><Loader2 size={18} className="spin" /> Loading EV Rental Hub Admin Dashboard...</div>
-      <div className="stat-grid">{Array.from({ length: 8 }, (_, i) => <div className="skeleton-card" key={i} />)}</div>
+      <div className="skeleton-loader" role="status">Loading dashboard…</div>
+      <div className="stat-grid">{Array.from({ length: 4 }, (_, i) => <div className="skeleton-card" key={i} />)}</div>
       <div className="grid-main-side"><div className="skeleton-card" /><div className="skeleton-card" /></div>
     </div>
   );
@@ -135,11 +135,11 @@ export default function AdminOverview() {
       )}
       <div className="hero-greeting">
         <div>
-          <div className="eyebrow">Operations command centre · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
-            {adminOverview.updatedAt ? ` · Last refreshed ${new Date(adminOverview.updatedAt).toLocaleTimeString("en-IN")}` : ""}
+          <div className="eyebrow">Hyderabad operations · {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+            {adminOverview.updatedAt ? ` · Updated ${new Date(adminOverview.updatedAt).toLocaleTimeString("en-IN")}` : ""}
           </div>
-          <h1>Fleet overview, <span>at a glance</span></h1>
-          <p>Network performance across {show(totalBikes)} bikes, {missing.includes("hubs") && !db.hubs.length && !hubStock.length ? "—" : hubStock.length} hubs and {show(totalCustomers)} customers.</p>
+          <h1>Fleet overview</h1>
+          <p>Network status across {show(totalBikes)} bikes, {missing.includes("hubs") && !db.hubs.length && !hubStock.length ? "—" : hubStock.length} hubs and {show(totalCustomers)} customers.</p>
         </div>
         <div className="greeting-actions">
           <button className="btn btn-ghost btn-sm" disabled={refreshing} onClick={() => {
@@ -148,37 +148,59 @@ export default function AdminOverview() {
             notifications.refresh();
             refreshSettings();
           }}>
-            <RefreshCw size={14} className={refreshing ? "spin" : ""} />
-            {refreshing ? "Refreshing dashboard..." : "Refresh Dashboard"}
+            <RefreshCw size={16} strokeWidth={1.5} className={refreshing ? "spin" : ""} />
+            {refreshing ? "Refreshing…" : "Refresh"}
           </button>
           <AdminExportButton/>
-          <Link to="/admin/analytics" className="btn btn-primary btn-sm"><ArrowUpRight size={14} /> Open analytics</Link>
+          <Link to="/admin/analytics" className="btn btn-primary btn-sm"><ArrowUpRight size={16} strokeWidth={1.5} /> Open analytics</Link>
         </div>
       </div>
       <div className="stat-grid">
-        <div className="stat-card"><span className="stat-icon"><BikeIcon size={16} /></span><div className="stat-copy"><span className="stat-label">Total fleet</span><b className="stat-value">{show(totalBikes)}</b><span className="stat-foot"><span>Registered bikes</span></span></div></div>
-        <div className="stat-card accent-green"><span className="stat-icon"><CheckCircle2 size={16} /></span><div className="stat-copy"><span className="stat-label">Available bikes</span><b className="stat-value">{show(availableBikes)}</b><span className="stat-foot"><span>{totalBikes && availableBikes != null ? Math.round(availableBikes * 100 / totalBikes)+"% of fleet" : "—"}</span></span></div></div>
-        <div className="stat-card accent-dark"><span className="stat-icon"><Truck size={16} /></span><div className="stat-copy"><span className="stat-label">Rented now</span><b className="stat-value">{show(rentedBikes)}</b><span className="stat-foot"><span>On rent</span></span></div></div>
-        <div className="stat-card accent-red"><span className="stat-icon"><Wrench size={16} /></span><div className="stat-copy"><span className="stat-label">Maintenance</span><b className="stat-value">{show(maintenanceBikes)}</b><span className="stat-foot"><span>{show(pendingRepairsCount)} open repairs</span></span></div></div>
+        <div className="stat-card">
+          <div className="stat-copy">
+            <span className="stat-label">Total fleet</span>
+            <b className="stat-value mono">{show(totalBikes)}</b>
+            <span className="stat-foot">{show(availableBikes)} available · {show(rentedBikes)} rented · {show(maintenanceBikes)} in maintenance</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-copy">
+            <span className="stat-label">Available bikes</span>
+            <b className="stat-value mono">{show(availableBikes)}</b>
+            <span className="stat-foot">{totalBikes && availableBikes != null ? Math.round(availableBikes * 100 / totalBikes) + "% of fleet ready" : "—"}</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-copy">
+            <span className="stat-label">Total revenue</span>
+            <b className="stat-value mono">{bookingMoney(totalRevenue)}</b>
+            <span className="stat-foot">{monthlyRevenue != null ? `${bookingMoney(monthlyRevenue)} in ${month}` : "All paid transactions"}</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-copy">
+            <span className="stat-label">Active bookings</span>
+            <b className="stat-value mono">{show(activeBookingsCount)}</b>
+            <span className="stat-foot">{show(totalBookingsCount)} total bookings</span>
+          </div>
+        </div>
       </div>
-      <div className="stat-grid">
-        <div className="stat-card accent-yellow"><span className="stat-icon"><Wallet size={16} /></span><div className="stat-copy"><span className="stat-label">Total revenue</span><b className="stat-value">{bookingMoney(totalRevenue)}</b><span className="stat-foot"><span>All paid transactions</span></span></div></div>
-        <div className="stat-card accent-green"><span className="stat-icon"><CalendarCheck size={16} /></span><div className="stat-copy"><span className="stat-label">Active bookings</span><b className="stat-value">{show(activeBookingsCount)}</b><span className="stat-foot"><span>{show(totalBookingsCount)} total</span></span></div></div>
-        <div className="stat-card accent-blue"><span className="stat-icon"><Users size={16} /></span><div className="stat-copy"><span className="stat-label">Customers</span><b className="stat-value">{show(totalCustomers)}</b><span className="stat-foot"><em>{newCustomers}</em><span>new this month</span></span></div></div>
-        <div className="stat-card accent-red"><span className="stat-icon"><AlertTriangle size={16} /></span><div className="stat-copy"><span className="stat-label">Outstanding</span><b className="stat-value">{bookingMoney(outstandingAmount)}</b><span className="stat-foot"><span>Pending payments</span></span></div></div>
-      </div>
-      <div className="stat-grid">
+      <div className="admin-metric-strip" aria-label="Operational metrics">
         {[
-          { label: "Reserved bikes", value: show(reservedBikes), icon: CalendarCheck, foot: "Reserved fleet" },
-          { label: "Monthly revenue", value: bookingMoney(monthlyRevenue), icon: Wallet, foot: month },
-          { label: "Delivery persons", value: show(riderCount), icon: Truck, foot: show(onlineRidersCount) + " online" },
-          { label: "Pending KYC", value: show(pendingKycCount), icon: FileCheck2, foot: "Awaiting review" },
-          { label: "Low battery bikes", value: show(lowCount), icon: BatteryCharging, foot: "Below " + lowBattery + "%" },
-          { label: "Low stock inventory", value: show(lowStockCount), icon: Package, foot: "Below reorder level" },
-        ].map(({ label, value, icon: Icon, foot }) => (
-          <div key={label} className="stat-card"><span className="stat-icon"><Icon size={16} /></span>
-            <div className="stat-copy"><span className="stat-label">{label}</span><b className="stat-value">{value}</b>
-              <span className="stat-foot">{foot}</span></div>
+          { label: "Rented now", value: show(rentedBikes), foot: "On road" },
+          { label: "Reserved", value: show(reservedBikes), foot: "Upcoming handover" },
+          { label: "Maintenance", value: show(maintenanceBikes), foot: `${show(pendingRepairsCount)} open repairs` },
+          { label: "Customers", value: show(totalCustomers), foot: `${newCustomers} new this month` },
+          { label: "Outstanding", value: bookingMoney(outstandingAmount), foot: "Pending payments" },
+          { label: "Delivery team", value: show(riderCount), foot: `${show(onlineRidersCount)} online` },
+          { label: "Pending KYC", value: show(pendingKycCount), foot: "Awaiting review" },
+          { label: "Low battery", value: show(lowCount), foot: `Below ${lowBattery}%` },
+          { label: "Low stock", value: show(lowStockCount), foot: "Below reorder" },
+        ].map(({ label, value, foot }) => (
+          <div key={label} className="admin-metric-cell">
+            <span className="admin-metric-label">{label}</span>
+            <b className="admin-metric-value mono">{value}</b>
+            <small>{foot}</small>
           </div>
         ))}
       </div>
@@ -193,36 +215,36 @@ export default function AdminOverview() {
             <ChartCard title="Weekly booking trends" subtitle="Bookings created by week starting Monday">{bookingsReady && weekly.length ? <MonthlyBookingChart data={weekly}/> : <p className="muted">No weekly booking data available.</p>}</ChartCard>
             <ChartCard title="Fleet utilisation" subtitle="Share of bikes on the road or booked"><div className="donut-center"><FleetDonut data={donutData} /><div className="donut-center-label"><b>{utilisationLabel}</b><small>Utilised</small></div></div></ChartCard>
           </div>
-          <div className="card" style={{ marginTop: 14 }}>
-            <div className="card-head"><div><h3>Recent bookings</h3><p>Latest reservations</p></div><Link to="/admin/bookings" className="link-btn">Manage bookings <ArrowRight size={11} /></Link></div>
+          <div className="card" style={{ marginTop: 16 }}>
+            <div className="card-head"><div><h3>Recent bookings</h3><p>Latest reservations</p></div><Link to="/admin/bookings" className="link-btn">Manage bookings <ArrowRight size={14} strokeWidth={1.5} /></Link></div>
             <div className="table-shell" style={{ border: 0, boxShadow: "none" }}><div className="table-scroll"><table className="data-table">
-              <thead><tr><th>Booking</th><th>Customer</th><th>Vehicle</th><th>Amount</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Booking</th><th>Customer</th><th>Vehicle</th><th style={{ textAlign: "right" }}>Amount</th><th>Status</th><th>Payment</th><th>Action</th></tr></thead>
               <tbody>
-                {recentRows.map((b) => <tr key={b.id}><td><strong style={{ fontSize: 10.5 }}>{b.id}</strong><small className="muted tiny" style={{ display: "block" }}>{b.start || "-"}</small></td><td>{b.customerName}</td><td>{b.bikeName}</td><td>{bookingMoney(b.amount)}</td><td><StatusBadge status={b.status} /></td><td><StatusBadge status={b.paymentStatus} /></td><td><Link to="/admin/bookings" className="link-btn">View details</Link></td></tr>)}
+                {recentRows.map((b) => <tr key={b.id}><td><strong className="mono">{b.id}</strong><small className="muted" style={{ display: "block", fontSize: 12 }}>{b.start || "-"}</small></td><td>{b.customerName}</td><td>{b.bikeName}</td><td className="mono" style={{ textAlign: "right" }}>{bookingMoney(b.amount)}</td><td><StatusBadge status={b.status} /></td><td><StatusBadge status={b.paymentStatus} /></td><td><Link to="/admin/bookings" className="link-btn">View</Link></td></tr>)}
                 {!recentRows.length && <tr><td colSpan={7} className="muted">No recent bookings available.</td></tr>}
               </tbody>
             </table></div></div>
           </div>
         </div>
         <div className="stack">
-          <div className="card"><div className="card-head"><div><h3>Needs attention</h3><p>Approvals and operational alerts</p></div><AlertTriangle size={16} style={{ color: "var(--red)" }} /></div><div className="card-body">
+          <div className="card"><div className="card-head"><div><h3>Needs attention</h3><p>Approvals and operational alerts</p></div><AlertTriangle size={16} strokeWidth={1.5} style={{ color: "var(--muted)" }} /></div><div className="card-body">
             {[
-              { icon: AlertTriangle, label: "Unread notifications", value: notifications.rows && notifications.inbox.every(n => n.read !== null) ? notifications.unread : "-", to: "/admin/notifications", tone: "yellow" },
-              { icon: FileCheck2, label: "KYC awaiting review", value: show(pendingKycCount), to: "/admin/kyc", tone: "yellow" },
+              { icon: AlertTriangle, label: "Unread notifications", value: notifications.rows && notifications.inbox.every(n => n.read !== null) ? notifications.unread : "-", to: "/admin/notifications", tone: "neutral" },
+              { icon: FileCheck2, label: "KYC awaiting review", value: show(pendingKycCount), to: "/admin/kyc", tone: "neutral" },
               { icon: AlertTriangle, label: "Unresolved complaints", value: show(openComplaintsCount), to: "/admin/complaints", tone: "red" },
-              { icon: ClipboardCheck, label: "Late check-ins today (UTC)", to:"/admin/attendance", tone:"yellow",
+              { icon: ClipboardCheck, label: "Late check-ins today (UTC)", to:"/admin/attendance", tone:"neutral",
                 value: adminAttendance.loading || adminAttendance.error || adminAttendance.rows.some(a=>!a.date) ? "-"
                   : adminAttendance.rows.filter(a=>a.date===new Date().toISOString().slice(0,10) && a.status==="Late").length },
-              { icon: ClipboardCheck, label: "Pending field tasks", value: !adminTasks.loading && !adminTasks.error && adminTasks.rows.every(t=>t.status) ? adminTasks.rows.filter(t=>t.status==="Pending").length : "-", to:"/admin/delivery", tone:"yellow" },
-              { icon: ClipboardCheck, label: "Pending customer requests", value: show(pendingRequestsCount), to: "/admin/requests", tone: "yellow" },
+              { icon: ClipboardCheck, label: "Pending field tasks", value: !adminTasks.loading && !adminTasks.error && adminTasks.rows.every(t=>t.status) ? adminTasks.rows.filter(t=>t.status==="Pending").length : "-", to:"/admin/delivery", tone:"neutral" },
+              { icon: ClipboardCheck, label: "Pending customer requests", value: show(pendingRequestsCount), to: "/admin/requests", tone: "neutral" },
               { icon: Wrench, label: "Repairs in progress", value: show(pendingRepairsCount), to: "/admin/repairs", tone: "red" },
-              { icon: Package, label: "Low stock parts", value: show(lowStockCount), to: "/admin/inventory", tone: "yellow" },
-              { icon: ShieldCheck, label: "Pending inspections", value: show(pendingInspectionsCount), to: "/admin/inspections", tone: "green" },
+              { icon: Package, label: "Low stock parts", value: show(lowStockCount), to: "/admin/inventory", tone: "neutral" },
+              { icon: ShieldCheck, label: "Pending inspections", value: show(pendingInspectionsCount), to: "/admin/inspections", tone: "neutral" },
             ].map((a) => (
               <button className="activity-item" key={a.label} style={{ width: "100%", border: 0, background: "none", textAlign: "left" }} onClick={() => navigate(a.to)}>
-                <span className={`activity-icon ${a.tone === "red" ? "" : a.tone}`} style={a.tone === "red" ? { background: "var(--red-soft)", color: "var(--red)" } : {}}><a.icon size={13} /></span>
-                <div className="activity-copy"><strong>{a.label}</strong><p>{a.value} item{a.value === 1 ? "" : "s"} need review</p></div>
-                <span className="side-badge alert" style={{ background: "var(--yellow-soft)", color: "#a16207" }}>{a.value}</span>
+                <span className="activity-icon"><a.icon size={16} strokeWidth={1.5} /></span>
+                <div className="activity-copy"><strong>{a.label}</strong><p>{a.value} {a.value === 1 ? "item" : "items"} to review</p></div>
+                <span className={`admin-queue-count mono ${a.tone === "red" && typeof a.value === "number" && a.value > 0 ? "is-alert" : ""}`}>{a.value}</span>
               </button>
             ))}
           </div></div>
@@ -235,10 +257,12 @@ export default function AdminOverview() {
           <div className="card"><div className="card-head"><div><h3>Delivery team</h3><p>{onlineRidersCount != null ? onlineRidersCount + " online now" : adminRiders.loading ? "Loading riders..." : adminRiders.error || "Duty status incomplete"}</p></div><Link to="/admin/delivery" className="link-btn">Manage</Link></div><div className="card-body">
             {adminRiders.rows.map((r) => <div className="upcoming-item" key={r.id}><span className={`avatar ${r.status === "Offline" ? "" : "green"}`}>{r.name.split(" ").map((n) => n[0]).join("")}</span><div><strong>{r.name}</strong><small>{r.zone} · {r.deliveriesToday ?? "-"} deliveries today</small></div><StatusBadge status={r.status || "-"} /></div>)}
           </div></div>
-          <div className="membership-spotlight">
-            <div className="eyebrow">Fleet utilisation</div><h3>{utilisationLabel} rented or reserved</h3><p>{show(availableBikes)} available · {show(maintenanceBikes)} in maintenance</p>
-            <div className="data-bar" style={{ background: "rgba(17,17,17,.16)", marginBottom: 10 }}><i style={{ width: utilisationLabel === "—" ? 0 : utilisationLabel, background: "#111" }} /></div>
-            <div className="row"><Link to="/admin/analytics" className="btn btn-secondary btn-sm">View insights</Link><Link to="/admin/battery" className="btn btn-ghost btn-sm">Battery stock</Link></div>
+          <div className="card">
+            <div className="card-head"><div><h3>Fleet utilisation</h3><p>{show(availableBikes)} available · {show(maintenanceBikes)} in maintenance</p></div><strong className="mono">{utilisationLabel}</strong></div>
+            <div className="card-body">
+              <div style={{ marginBottom: 12 }}><ProgressBar value={utilisationLabel === "—" ? 0 : parseInt(String(utilisationLabel), 10) || 0} tone="yellow" /></div>
+              <div className="row"><Link to="/admin/analytics" className="btn btn-secondary btn-sm">View insights</Link><Link to="/admin/battery" className="btn btn-ghost btn-sm">Battery stock</Link></div>
+            </div>
           </div>
           <div className="card"><div className="card-head"><div><h3>Low stock alerts</h3><p>Below reorder threshold</p></div><Link to="/admin/inventory" className="link-btn">Inventory</Link></div><div className="card-body">
             {lowStockCount != null && !lowStock.length && lowStockCount > 0 && <p className="muted small">{lowStockCount} low stock item{lowStockCount === 1 ? "" : "s"} reported by the overview API.</p>}
@@ -262,7 +286,7 @@ export default function AdminOverview() {
       </div>
       <div className="row" style={{ marginTop: 14, justifyContent: "space-between" }}>
         <div className="demo-notice compact" style={{ flex: 1 }}><ShieldCheck size={13} /><span>{adminFleet.error || (adminFleet.loading ? "Refreshing fleet…" : "Fleet counts reflect the latest bike records.")}</span></div>
-        <div className="row"><Link to="/admin/settings" className="btn btn-ghost btn-sm"><Sparkles size={13} /> Platform settings{settings?.maintenanceMode === true && " (maintenance mode enabled)"}</Link><Link to="/admin/notifications" className="btn btn-primary btn-sm"><BatteryCharging size={13} /> View notifications</Link></div>
+        <div className="row"><Link to="/admin/settings" className="btn btn-ghost btn-sm"><Settings size={16} strokeWidth={1.5} /> Platform settings{settings?.maintenanceMode === true && " (maintenance mode enabled)"}</Link><Link to="/admin/notifications" className="btn btn-primary btn-sm"><BatteryCharging size={16} strokeWidth={1.5} /> View notifications</Link></div>
       </div>
     </>
   );

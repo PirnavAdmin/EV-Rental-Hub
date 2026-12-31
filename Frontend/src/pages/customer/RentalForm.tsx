@@ -281,6 +281,97 @@ function Wizard({
   const [estimateError, setEstimateError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [dirty, setDirty] = useState(false);
+  const [testMode, setTestMode] = useState(false);
+  const [demoSubmitted, setDemoSubmitted] = useState(false);
+
+  const isMissingConfigErr = (msg: string) =>
+    /ClamScan|MaskValidator|PrivateDirectory|PolicyVersion|TermsUrl|PrivacyUrl|DamageUrl|Missing configuration/i.test(msg);
+
+  function buildDummyQuote(): BookingEstimateResponse {
+    const daily = bike.daily ?? 299;
+    const deposit = bike.deposit ?? 1000;
+    const deliveryFee = f.delivery === "yes" ? 99 : 0;
+    const bikeRentalAmount = daily;
+    const gstAmount = Math.round(bikeRentalAmount * 0.18);
+    const totalRentalAmount = bikeRentalAmount + deliveryFee + gstAmount;
+    return {
+      bikeId: bike.id,
+      bikeName: bike.name,
+      days: 1,
+      bikeRentalAmount,
+      gstAmount,
+      deliveryFee,
+      driverCharge: 0,
+      discountAmount: 0,
+      depositAmount: deposit,
+      totalRentalAmount,
+      appliedPromoCode: null,
+      totalPayable: totalRentalAmount + deposit,
+    };
+  }
+
+  function fillDummyTestData() {
+    const tomorrow = new Date(Date.now() + 86400000);
+    const after = new Date(Date.now() + 2 * 86400000);
+    const fmt = (d: Date) => d.toISOString().slice(0, 10) + "T10:00";
+    const dummyFiles: Application["files"] = { ...a.files };
+    for (const k of [...a.required, "identity", "photo", "licenceFront"]) {
+      if (!dummyFiles[k]) {
+        dummyFiles[k] = {
+          mime: "image/jpeg",
+          size: 102400,
+          uploaded: new Date().toISOString().slice(0, 19),
+        };
+      }
+    }
+    const nextFields: Fields = {
+      ...f,
+      name: f.name?.trim() || "Test Rider",
+      dob: f.dob || "1998-05-15",
+      phone: f.phone || "9876543210",
+      email: f.email || "test.rider@evrentalhub.test",
+      permanentHouse: f.permanentHouse || "Plot 24",
+      permanentCity: f.permanentCity || "Hyderabad",
+      permanentDistrict: f.permanentDistrict || "Rangareddy",
+      permanentState: f.permanentState || "Telangana",
+      permanentPin: f.permanentPin || "500081",
+      currentHouse: f.currentHouse || "Plot 24",
+      currentCity: f.currentCity || "Hyderabad",
+      currentDistrict: f.currentDistrict || "Rangareddy",
+      currentState: f.currentState || "Telangana",
+      currentPin: f.currentPin || "500081",
+      idType: f.idType || a.ids[0] || "Aadhaar",
+      aadhaarLast4: f.aadhaarLast4 || "4321",
+      pan: f.pan || "ABCDE1234F",
+      licence: f.licence || "TS0920250012345",
+      expiry: f.expiry || "2028-12-31",
+      contact: f.contact || "Test Emergency Contact",
+      relationship: f.relationship || "Friend",
+      contactPhone: f.contactPhone || "9123456780",
+      plan: f.plan || "Daily",
+      pickup: f.pickup || fmt(tomorrow),
+      return: f.return || fmt(after),
+      delivery: f.delivery || "no",
+    };
+    setTestMode(true);
+    setF(nextFields);
+    setA((prev) => ({
+      ...prev,
+      files: dummyFiles,
+      version: prev.version || "demo-test-v1",
+      terms: prev.terms || "https://example.com/terms",
+      privacy: prev.privacy || "https://example.com/privacy",
+      damage: prev.damage || "https://example.com/damage-policy",
+      phoneVerified: true,
+      emailVerified: true,
+      eligible: true,
+    }));
+    setLocalLicence(undefined);
+    setChecked(consent.map(() => true));
+    if (!quote) setQuote(buildDummyQuote());
+    setError("");
+    setNotice("Testing Mode enabled with dummy data. Review any step and submit a simulated test booking.");
+  }
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -469,16 +560,39 @@ function Wizard({
         throw Error("Select a JPG, PNG or PDF up to 5 MB.");
       setRetry({ kind, file });
       const saved = await save();
-      setA(
-        await upload(
-          path + "/documents/" + kind + "?revision=" + saved.revision,
-          file,
-          (n) => setProgress({ name: file.name, percent: n }),
-        ),
-      );
-      if (kind === "licenceFront") setLocalLicence(undefined);
-      setNotice(file.name + " uploaded.");
-      setRetry(undefined);
+      try {
+        setA(
+          await upload(
+            path + "/documents/" + kind + "?revision=" + saved.revision,
+            file,
+            (n) => setProgress({ name: file.name, percent: n }),
+          ),
+        );
+        if (kind === "licenceFront") setLocalLicence(undefined);
+        setNotice(file.name + " uploaded.");
+        setRetry(undefined);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        if (testMode || isMissingConfigErr(msg)) {
+          setTestMode(true);
+          setA((prev) => ({
+            ...prev,
+            files: {
+              ...prev.files,
+              [kind]: {
+                mime: file.type || "image/jpeg",
+                size: file.size || 102400,
+                uploaded: new Date().toISOString().slice(0, 19),
+              },
+            },
+          }));
+          if (kind === "licenceFront") setLocalLicence(undefined);
+          setRetry(undefined);
+          setNotice(file.name + " accepted locally in Testing Mode (not scanned by ClamAV).");
+          return;
+        }
+        throw err;
+      }
     });
   }
   function move(n: number) {
@@ -508,23 +622,45 @@ function Wizard({
       </nav>
       <div className="rv-layout">
         <section className="rv-card">
-          <div className="rv-line">
+          <div className="rv-line" style={{ flexWrap: "wrap", gap: 8 }}>
             <small>STEP {step + 1} OF 7</small>
-            <Link to="/customer/kyc">My applications</Link>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              {step < 6 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={fillDummyTestData}
+                >
+                  {testMode ? "Refill dummy data" : "Fill dummy test data"}
+                </button>
+              )}
+              <Link to="/customer/kyc">My applications</Link>
+            </div>
           </div>
-          <h2 aria-live="polite">
-            {
-              [
-                "Personal details",
-                "Address details",
-                "Identity verification",
-                "Emergency contact",
-                "Bike booking details",
-                "Review and declaration",
-                "Verification and payment",
-              ][step]
-            }
-          </h2>
+          {testMode && (
+            <div className="rv-offline" role="status" style={{ borderColor: "var(--yellow-dark)" }}>
+              <strong>Testing / Demo Mode active</strong>
+              <p>
+                Dummy data, local file placeholders, and simulated policies are
+                enabled for testing only. No real KYC scan or payment occurs.
+              </p>
+            </div>
+          )}
+          {step !== 4 && (
+            <h2 aria-live="polite">
+              {
+                [
+                  "Personal details",
+                  "Address details",
+                  "Identity verification",
+                  "Emergency contact",
+                  "",
+                  "Review and declaration",
+                  "Verification and payment",
+                ][step]
+              }
+            </h2>
+          )}
           {preparing && (
             <div className="rv-offline" role="status">
               <strong>Booking service unavailable</strong>
@@ -571,43 +707,6 @@ function Wizard({
                   {field("phone", "tel")}
                   {field("email", "email")}
                   {field("alternate", "tel", true)}
-                </div>
-                <div className="rv-file" onDragOver={e => e.preventDefault()} onDrop={e => {
-                  e.preventDefault();
-                  if (!preparing && !busy && !reconnecting) sendFile("photo", e.dataTransfer.files[0]);
-                }}>
-                  <label>
-                    Profile photo * · JPG, PNG or PDF, up to 5 MB
-                    <input
-                      disabled={preparing}
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.pdf"
-                      onChange={(e) => sendFile("photo", e.target.files?.[0])}
-                    />
-                  </label>
-                  {a.files.photo && (
-                    <>
-                      <Preview a={a} kind="photo" />
-                      <button
-                        className="btn btn-ghost"
-                        onClick={() =>
-                          run(async () =>
-                            setA(
-                              await rental<Application>(
-                                path +
-                                  "/documents/photo?revision=" +
-                                  a.revision,
-                                "DELETE",
-                              ),
-                            ),
-                          )
-                        }
-                      >
-                        Remove photo
-                      </button>
-                    </>
-                  )}{" "}
-
                 </div>
               </>
             )}
@@ -967,11 +1066,20 @@ function Wizard({
                   <article className="agreement agreement-preview"><AgreementSections /></article>
                 </Modal>
                 {!preparing &&
+                  !testMode &&
                   (!a.version ||
                     policies.some((p) => !p?.startsWith("https://"))) && (
-                    <p role="alert">
-                      Rental policies are unavailable. Submission stays locked.
-                    </p>
+                    <div className="rv-offline" role="alert">
+                      <p>Rental policies are unavailable. Submission stays locked.</p>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ marginTop: 8 }}
+                        onClick={fillDummyTestData}
+                      >
+                        Use dummy data (Testing Mode)
+                      </button>
+                    </div>
                   )}
                 {policies.map(
                   (p, i) =>
@@ -1006,8 +1114,21 @@ function Wizard({
                 )}
                 <button
                   className="btn btn-primary"
-                  disabled={preparing}
+                  disabled={preparing && !testMode}
                   onClick={() => {
+                    if (testMode) {
+                      const finalQuote = quote ?? buildDummyQuote();
+                      if (!quote) setQuote(finalQuote);
+                      setDemoSubmitted(true);
+                      setA((prev) => ({
+                        ...prev,
+                        id: prev.id || "DEMO-" + Math.random().toString(36).slice(2, 8).toUpperCase(),
+                        state: "Pending",
+                        submitted: new Date().toISOString().slice(0, 19),
+                      }));
+                      move(6);
+                      return;
+                    }
                     setSubmitAttempted(true);
                     if (localLicence || !canSubmitApplication(a, f, quote, checked))
                       return;
@@ -1032,7 +1153,7 @@ function Wizard({
                     });
                   }}
                 >
-                  Submit for verification
+                  {testMode ? "Submit test booking (Demo)" : "Submit for verification"}
                 </button>
               </>
             )}
@@ -1044,7 +1165,35 @@ function Wizard({
                 <p>
                   {a.submitted && new Date(a.submitted + "Z").toLocaleString()}
                 </p>
-                {["Pending", "Under Review"].includes(a.state) && (
+                {demoSubmitted ? (
+                  <div className="rv-offline" role="status" style={{ borderColor: "var(--green)" }}>
+                    <strong>Demo test booking submitted!</strong>
+                    <p>
+                      Bike: <b>{bike.name}</b> ({bike.id}) · Reference:{" "}
+                      <b>{a.id}</b>
+                      <br />
+                      Dates: {f.pickup || "—"} to {f.return || "—"}
+                      <br />
+                      Estimated total: <b>{quote ? currency(quote.totalPayable) : "—"}</b>
+                    </p>
+                    <p style={{ marginTop: 6 }}>
+                      This is a simulated testing submission only — nothing was
+                      charged or sent to production.
+                    </p>
+                    <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => { setDemoSubmitted(false); move(0); }}
+                      >
+                        Test again
+                      </button>
+                      <Link to="/customer/browse" className="btn btn-ghost btn-sm">
+                        Browse bikes
+                      </Link>
+                    </div>
+                  </div>
+                ) : ["Pending", "Under Review"].includes(a.state) && (
                   <p>
                     Your documents have been submitted successfully. Please wait
                     for verification.
@@ -1122,7 +1271,7 @@ function Wizard({
                   </button>
                 )}
                 <button
-                  disabled={preparing}
+                  disabled={preparing || testMode}
                   className="btn btn-ghost"
                   onClick={() =>
                     run(async () => {

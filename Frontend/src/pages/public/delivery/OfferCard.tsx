@@ -44,7 +44,7 @@ export function OfferCountdown({
 
   return (
     <span className="dp-countdown" aria-live="off">
-      <Timer size={12} aria-hidden="true" />
+      <Timer size={14} strokeWidth={1.5} aria-hidden="true" />
       <span>
         {prefix} {formatCountdown(remaining)}
       </span>
@@ -82,14 +82,7 @@ export function OfferCard({
               : "upcoming";
 
   return (
-    <article
-      className="dp-offer-card"
-      style={
-        platform
-          ? ({ "--platform-accent": platform.accent } as React.CSSProperties)
-          : undefined
-      }
-    >
+    <article className="dp-offer-card">
       <div className="dp-offer-top">
         <div className="dp-offer-brand">
           {platform && <PlatformLogo platform={platform} size="sm" />}
@@ -125,18 +118,18 @@ export function OfferCard({
 
       <div className="dp-offer-meta">
         <span>
-          <CalendarClock size={13} aria-hidden="true" />
+          <CalendarClock size={14} strokeWidth={1.5} aria-hidden="true" />
           {formatShortDateKey(offer.startDate)}
           {offer.endDate !== offer.startDate
             ? ` – ${formatShortDateKey(offer.endDate)}`
             : ""}
         </span>
         <span>
-          <Clock3 size={13} aria-hidden="true" />
+          <Clock3 size={14} strokeWidth={1.5} aria-hidden="true" />
           {formatTime12h(offer.startTime)} – {formatTime12h(offer.endTime)} IST
         </span>
         <span>
-          <MapPin size={13} aria-hidden="true" />
+          <MapPin size={14} strokeWidth={1.5} aria-hidden="true" />
           {offer.applicableAreas.slice(0, 2).join(", ")}
           {offer.applicableAreas.length > 2
             ? ` +${offer.applicableAreas.length - 2}`
@@ -145,7 +138,7 @@ export function OfferCard({
       </div>
 
       {targetMs && (
-        <div className="dp-offer-timer-row">
+        <div>
           <OfferCountdown targetMs={targetMs} prefix={countdownPrefix} />
         </div>
       )}
@@ -154,32 +147,33 @@ export function OfferCard({
         <span className="dp-verify-tag">
           {offer.verificationStatus === "verified" ? (
             <>
-              <CheckCircle2 size={12} aria-hidden="true" /> Verified{" "}
+              <CheckCircle2 size={14} strokeWidth={1.5} aria-hidden="true" /> Verified{" "}
               {offer.lastVerifiedDate}
             </>
           ) : (
             <>
-              <ShieldAlert size={12} aria-hidden="true" /> Pending verification
+              <ShieldAlert size={14} strokeWidth={1.5} aria-hidden="true" /> Pending
+              verification
             </>
           )}
         </span>
         <div className="dp-offer-actions">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="dp-btn dp-btn-secondary dp-btn-sm"
             onClick={() => onSelectPlatform(offer.platformId)}
           >
-            View Offer Details
+            View details
           </button>
           <a
             href={offer.officialSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="dp-icon-link"
+            className="dp-icon-btn"
             aria-label={`Open official source for ${offer.platformName}`}
             title="Official source"
           >
-            <ExternalLink size={14} aria-hidden="true" />
+            <ExternalLink size={15} strokeWidth={1.5} aria-hidden="true" />
           </a>
         </div>
       </div>

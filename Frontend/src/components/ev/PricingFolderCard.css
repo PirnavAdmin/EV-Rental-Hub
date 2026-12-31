@@ -1,0 +1,405 @@
+/*
+ * Scoped styles for PricingFolderCard (Homepage Simple Pricing section ONLY).
+ * Unlayered rules ensure EV Rental Hub's global h3/a rules cannot break typography or CTA contrast.
+ */
+.pfc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.pfc-perspective {
+  perspective: 1000px;
+  display: flex;
+}
+
+.pfc-card {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(20, 20, 21, 0.1);
+  background: #ffffff;
+  color: #141415;
+  box-shadow: 0 18px 40px -26px rgba(0, 0, 0, 0.18);
+  transition: border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] .pfc-card {
+  border-color: rgba(237, 237, 237, 0.1);
+  background: #18181b;
+  color: #f4f4f5;
+  box-shadow: 0 22px 48px -26px rgba(0, 0, 0, 0.68);
+}
+
+/* Variant Accents */
+.pfc-card.is-silver:hover,
+.pfc-card.is-silver:focus-within {
+  border-color: rgba(161, 161, 170, 0.65);
+  box-shadow: 0 26px 56px -24px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(212, 212, 216, 0.22);
+}
+
+.pfc-card.is-yellow {
+  border-color: rgba(234, 179, 8, 0.55);
+  box-shadow: 0 24px 54px -24px rgba(250, 204, 21, 0.25),
+    0 0 0 1px rgba(250, 204, 21, 0.2);
+}
+
+[data-theme="dark"] .pfc-card.is-yellow {
+  border-color: rgba(250, 204, 21, 0.58);
+  box-shadow: 0 28px 60px -24px rgba(250, 204, 21, 0.28),
+    0 0 0 1px rgba(250, 204, 21, 0.22);
+}
+
+.pfc-card.is-emerald:hover,
+.pfc-card.is-emerald:focus-within {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 26px 56px -24px rgba(16, 185, 129, 0.24),
+    0 0 0 1px rgba(16, 185, 129, 0.2);
+}
+
+/* Animated Folder Visual Stage */
+.pfc-stage {
+  position: relative;
+  height: 196px;
+  overflow: hidden;
+  background: #141418;
+  flex-shrink: 0;
+}
+
+.pfc-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pfc-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(12, 12, 15, 0.14) 0%,
+    rgba(12, 12, 15, 0.68) 100%
+  );
+}
+
+.pfc-card.is-emerald .pfc-tint {
+  background: radial-gradient(65% 65% at 50% 44%, rgba(16, 185, 129, 0.24), transparent 72%),
+    linear-gradient(to bottom, rgba(12, 16, 15, 0.14) 0%, rgba(12, 18, 16, 0.72) 100%);
+}
+
+.pfc-card.is-yellow .pfc-tint {
+  background: radial-gradient(62% 60% at 50% 44%, rgba(250, 204, 21, 0.16), transparent 72%),
+    linear-gradient(to bottom, rgba(14, 14, 16, 0.14) 0%, rgba(14, 14, 16, 0.72) 100%);
+}
+
+/* Decorative Popular Badge */
+.pfc-popular {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #141415;
+  font-family: var(--font-body, "Inter", system-ui, sans-serif);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px -6px rgba(250, 204, 21, 0.6);
+  overflow: hidden;
+}
+
+.pfc-popular::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.52) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  animation: pfc-shimmer 4.2s ease-in-out infinite;
+}
+
+@keyframes pfc-shimmer {
+  0%, 62% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pfc-popular::after { animation: none; display: none; }
+}
+
+/* Animated Angled SVG Folder Front */
+.pfc-folder-front {
+  position: absolute;
+  inset: auto 0 -4px 0;
+  height: 68px;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 20px 10px;
+  pointer-events: none;
+}
+
+.pfc-folder-front svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pfc-num {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-display, "Poppins", system-ui, sans-serif);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #f4f4f5;
+}
+
+.pfc-card.is-yellow .pfc-num { color: #facc15; }
+.pfc-card.is-emerald .pfc-num { color: #34d399; }
+
+.pfc-folder-label {
+  position: relative;
+  z-index: 2;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 245, 0.7);
+}
+
+/* Pricing Content (always visible, never covered by folder) */
+.pfc-body {
+  padding: 20px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.pfc-title {
+  margin: 0;
+  font-family: var(--font-display, "Poppins", system-ui, sans-serif);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #141415;
+}
+
+[data-theme="dark"] .pfc-title {
+  color: #f4f4f5;
+}
+
+.pfc-desc {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #595963;
+}
+
+[data-theme="dark"] .pfc-desc {
+  color: #a1a1aa;
+}
+
+.pfc-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.pfc-price {
+  font-family: var(--font-display, "Poppins", system-ui, sans-serif);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: #141415;
+}
+
+[data-theme="dark"] .pfc-price { color: #f4f4f5; }
+.pfc-card.is-yellow .pfc-price { color: #854d0e; }
+[data-theme="dark"] .pfc-card.is-yellow .pfc-price { color: #facc15; }
+.pfc-card.is-emerald .pfc-price { color: #059669; }
+[data-theme="dark"] .pfc-card.is-emerald .pfc-price { color: #34d399; }
+
+.pfc-period {
+  font-size: 13px;
+  color: #64748b;
+}
+
+[data-theme="dark"] .pfc-period { color: #8f8f99; }
+
+.pfc-tariff {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #f1f2f4;
+  color: #43434a;
+}
+
+[data-theme="dark"] .pfc-tariff {
+  background: #24242a;
+  color: #d4d4d8;
+}
+
+.pfc-card.is-yellow .pfc-tariff {
+  background: rgba(250, 204, 21, 0.16);
+  color: #854d0e;
+}
+
+[data-theme="dark"] .pfc-card.is-yellow .pfc-tariff {
+  background: rgba(250, 204, 21, 0.14);
+  color: #facc15;
+}
+
+.pfc-card.is-emerald .pfc-tariff {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+[data-theme="dark"] .pfc-card.is-emerald .pfc-tariff {
+  color: #34d399;
+}
+
+.pfc-features {
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pfc-features li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #2c2c31;
+}
+
+[data-theme="dark"] .pfc-features li { color: #d4d4d8; }
+
+.pfc-features li svg {
+  flex: 0 0 auto;
+  color: #71717a;
+}
+
+.pfc-card.is-yellow .pfc-features li svg { color: #ca8a04; }
+[data-theme="dark"] .pfc-card.is-yellow .pfc-features li svg { color: #facc15; }
+.pfc-card.is-emerald .pfc-features li svg { color: #10b981; }
+
+.pfc-cta {
+  margin-top: auto;
+  min-height: 44px;
+  width: 100%;
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(20, 20, 21, 0.14);
+  background: #f4f4f6;
+  color: #141415;
+  font-family: var(--font-body, "Inter", system-ui, sans-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pfc-cta:hover {
+  border-color: #eab308;
+  background: #ececef;
+  color: #141415;
+}
+
+[data-theme="dark"] .pfc-cta {
+  border-color: rgba(237, 237, 237, 0.16);
+  background: #232329;
+  color: #f4f4f5;
+}
+
+[data-theme="dark"] .pfc-cta:hover {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: #2a2a32;
+  color: #ffffff;
+}
+
+.pfc-card.is-yellow .pfc-cta {
+  background: #facc15;
+  border-color: #facc15;
+  color: #141415;
+}
+
+.pfc-card.is-yellow .pfc-cta:hover {
+  background: #eab308;
+  border-color: #eab308;
+  color: #141415;
+}
+
+.pfc-cta:active { transform: scale(0.97); }
+
+.pfc-cta:focus-visible {
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+}
+
+.pfc-cta svg {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pfc-cta:hover svg {
+  transform: translateX(4px);
+}
+
+@media (max-width: 1024px) {
+  .pfc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .pfc-grid {
+    grid-template-columns: 1fr;
+  }
+  .pfc-stage {
+    height: 176px;
+  }
+  .pfc-body {
+    padding: 18px;
+  }
+}

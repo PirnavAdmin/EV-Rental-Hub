@@ -1,0 +1,484 @@
+/* EV Rental Hub — Scoped Reusable Animated Charts Stylesheet
+ * Prefix: .evc-* to prevent leakage into existing pages or Recharts styles.
+ * Uses EV Rental Hub light & dark theme tokens with safe graphite fallbacks.
+ */
+
+.evc-root {
+  --evc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --evc-accent: var(--yellow, #facc15);
+  --evc-accent-hover: var(--yellow-dark, #eab308);
+  --evc-green: var(--green, #16a34a);
+  --evc-amber: #f59e0b;
+  --evc-red: var(--red, #dc2626);
+  --evc-blue: var(--blue, #2563eb);
+  --evc-track: rgba(20, 20, 21, 0.09);
+  --evc-surface-subtle: rgba(20, 20, 21, 0.04);
+  --evc-line: rgba(20, 20, 21, 0.09);
+  --evc-text-1: #141415;
+  --evc-text-2: #43434a;
+  --evc-text-3: #595963;
+  --evc-bar-default: rgba(20, 20, 21, 0.18);
+  --evc-bar-negative: #dc2626;
+  --evc-tooltip-bg: #141415;
+  --evc-tooltip-fg: #ededed;
+  font-family: var(--font-body, "Inter", system-ui, -apple-system, sans-serif);
+  color: var(--evc-text-1);
+  box-sizing: border-box;
+}
+
+[data-theme="dark"] .evc-root {
+  --evc-green: #22c55e;
+  --evc-blue: #3b82f6;
+  --evc-red: #ef4444;
+  --evc-track: rgba(237, 237, 237, 0.11);
+  --evc-surface-subtle: rgba(237, 237, 237, 0.04);
+  --evc-line: rgba(237, 237, 237, 0.09);
+  --evc-text-1: #ededed;
+  --evc-text-2: #b8b8c0;
+  --evc-text-3: #8f8f99;
+  --evc-bar-default: rgba(237, 237, 237, 0.22);
+  --evc-bar-negative: #f87171;
+  --evc-tooltip-bg: #232325;
+  --evc-tooltip-fg: #ededed;
+}
+
+.evc-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.evc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.evc-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--evc-line);
+  color: var(--evc-text-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ============================================================
+   1. AnimatedBarChart (GPU scaleY, flex-nowrap, zero wrap)
+   ============================================================ */
+.evc-bar-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.evc-bar-plot {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.evc-bar-plot.has-negative {
+  align-items: stretch;
+}
+
+.evc-bar-zero-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--evc-line);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.evc-bar-col {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: default;
+  outline: none;
+}
+
+.evc-bar-col:focus-visible {
+  outline: 2px solid var(--evc-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.evc-bar-value-label {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--evc-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.evc-bar-track {
+  position: relative;
+  width: 100%;
+  flex: 1 1 0%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 8px;
+}
+
+.evc-bar-fill {
+  width: 100%;
+  max-width: 36px;
+  height: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--evc-bar-default);
+  transform-origin: bottom center;
+  transition-property: transform, background-color, opacity;
+  transition-duration: 700ms, 180ms, 180ms;
+  transition-timing-function: var(--evc-ease), var(--evc-ease), var(--evc-ease);
+}
+
+.evc-bar-fill.is-negative {
+  border-radius: 2px 2px 6px 6px;
+  background: var(--evc-bar-negative);
+  transform-origin: top center;
+}
+
+.evc-bar-fill.is-active {
+  background: var(--evc-accent);
+}
+
+.evc-bar-fill.is-invalid {
+  background: transparent;
+  border: 1px dashed var(--evc-line);
+}
+
+.evc-bar-col:hover .evc-bar-fill:not(.is-active):not(.is-negative):not(.is-invalid),
+.evc-bar-col:focus-visible .evc-bar-fill:not(.is-active):not(.is-negative):not(.is-invalid) {
+  background: var(--evc-text-2);
+}
+
+.evc-bar-axis-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.evc-bar-axis-label {
+  flex: 1 1 0%;
+  min-width: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--evc-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.evc-bar-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--evc-tooltip-bg);
+  color: var(--evc-tooltip-fg);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 15;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   2 & 3. AnimatedDonutChart & AnimatedGaugeChart
+   ============================================================ */
+.evc-circular {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.evc-circular-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.evc-circular-svg.is-donut {
+  transform: rotate(-90deg);
+}
+
+.evc-circular-track {
+  fill: transparent;
+  stroke: var(--evc-track);
+  transition-property: stroke, opacity;
+  transition-duration: 220ms;
+  transition-timing-function: var(--evc-ease);
+}
+
+.evc-circular-arc {
+  fill: transparent;
+  transition-property: stroke-dashoffset, stroke, opacity;
+  transition-duration: 680ms, 220ms, 180ms;
+  transition-timing-function: var(--evc-ease), var(--evc-ease), var(--evc-ease);
+}
+
+.evc-circular-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  pointer-events: none;
+}
+
+.evc-circular-value {
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--evc-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.evc-circular-label {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--evc-text-3);
+  margin-top: 3px;
+}
+
+/* ============================================================
+   4. SegmentedProgress (ResizeObserver, capped DOM, no wrap)
+   ============================================================ */
+.evc-seg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.evc-seg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.evc-seg-label {
+  color: var(--evc-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.evc-seg-value {
+  font-weight: 500;
+  color: var(--evc-text-1);
+  white-space: nowrap;
+}
+
+.evc-seg-track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.evc-seg-item {
+  flex: 1 0 2px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--evc-track);
+  opacity: 0.9;
+  transition-property: background-color, opacity;
+  transition-duration: 220ms, 220ms;
+  transition-timing-function: var(--evc-ease), var(--evc-ease);
+}
+
+.evc-seg-item.is-filled {
+  background: var(--evc-accent);
+  opacity: 1;
+}
+
+.evc-seg-track:hover .evc-seg-item.is-filled {
+  opacity: 0.92;
+}
+
+.evc-seg-unavailable {
+  height: 100%;
+  width: 100%;
+  border-radius: 4px;
+  border: 1px dashed var(--evc-line);
+  background: var(--evc-surface-subtle);
+}
+
+/* ============================================================
+   5. AnimatedRingChart (reuses AnimatedDonutChart, theme-aware)
+   ============================================================ */
+.evc-ring-root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.evc-ring-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.evc-ring-layer {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transition-property: opacity;
+  transition-duration: 180ms;
+  transition-timing-function: var(--evc-ease);
+}
+
+.evc-ring-layer.is-dimmed {
+  opacity: 0.35;
+}
+
+.evc-ring-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.evc-ring-legend {
+  flex: 1 1 160px;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evc-ring-legend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--evc-surface-subtle);
+  border: 1px solid var(--evc-line);
+  color: var(--evc-text-2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition-property: border-color, background-color, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--evc-ease);
+}
+
+.evc-ring-legend-item:hover,
+.evc-ring-legend-item:focus-visible,
+.evc-ring-legend-item.is-active {
+  border-color: var(--evc-accent);
+  color: var(--evc-text-1);
+}
+
+.evc-ring-legend-item:focus-visible {
+  outline: 2px solid var(--evc-accent);
+  outline-offset: 1px;
+}
+
+.evc-ring-legend-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.evc-ring-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.evc-ring-legend-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.evc-ring-legend-val {
+  font-weight: 500;
+  color: var(--evc-text-1);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced motion safety net */
+@media (prefers-reduced-motion: reduce) {
+  .evc-root *,
+  .evc-root *::before,
+  .evc-root *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -23,8 +23,9 @@
   flex-wrap: wrap;
 }
 .loyalty h3 svg {
-  color: var(--yellow-dark);
-  width: 19px;
+  color: var(--muted);
+  width: 16px;
+  height: 16px;
 }
 .loyal-row {
   padding-block: 12px;
@@ -35,15 +36,16 @@
 .loyalty small {
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.55;
 }
 .loyalty progress {
   width: 100%;
-  accent-color: var(--yellow);
+  accent-color: var(--yellow-dark);
 }
 .loyal-code {
-  font: 700 18px monospace;
-  letter-spacing: 0.1em;
+  font: 500 18px ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
 }
 .loyalty button {
   white-space: normal;
@@ -54,13 +56,10 @@
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .loyal-grid .card {
-    transition:
-      border-color 0.22s,
-      transform 0.22s;
+    transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .loyal-grid .card:hover {
-    transform: translateY(-3px);
-    border-color: var(--yellow);
+    border-color: var(--yellow-dark);
   }
 }
 
@@ -94,11 +93,11 @@
 .mem-countdown-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 750;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -118,16 +117,16 @@
   color: #991b1b;
 }
 
-/* -------- Advanced Referral, Rewards & Offers Styles -------- */
+/* -------- Referral, Rewards & Offers Styles -------- */
 .ref-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
-  gap: 20px;
-  padding: clamp(18px, 3vw, 28px);
-  border-radius: 18px;
-  background: linear-gradient(135deg, #111216 0%, #1c1e26 65%, #27220d 100%);
-  color: #fafafa;
-  border: 1px solid rgba(250, 204, 21, 0.25);
+  gap: 24px;
+  padding: 24px;
+  border-radius: 16px;
+  background: #141415;
+  color: #ededed;
+  border: 1px solid rgba(237, 237, 237, 0.08);
   overflow: hidden;
   align-items: center;
 }
@@ -141,26 +140,26 @@
   align-items: center;
   gap: 6px;
   width: fit-content;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(250, 204, 21, 0.16);
+  padding: 0;
   color: #facc15;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 .ref-hero h2 {
-  font-size: clamp(22px, 3.6vw, 32px);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 500;
   line-height: 1.15;
-  color: #fff;
+  letter-spacing: -0.02em;
+  color: #ededed;
   margin: 0;
 }
 .ref-hero p {
-  color: #d4d4d8;
-  font-size: 13.5px;
-  line-height: 1.55;
+  color: #a1a1a6;
+  font-size: 14px;
+  line-height: 1.5;
   margin: 0;
+  max-width: 48ch;
 }
 .ref-hero-badges {
   display: flex;
@@ -169,66 +168,75 @@
 }
 .ref-hero-badges span {
   font-size: 12px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e4e4e7;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #19191b;
+  border: 1px solid rgba(237, 237, 237, 0.08);
+  color: #a1a1a6;
 }
 .ref-hero-badges strong {
-  color: #facc15;
+  color: #ededed;
+  font-weight: 500;
 }
 .ref-code-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px dashed rgba(250, 204, 21, 0.45);
+  background: #19191b;
+  border: 1px solid rgba(237, 237, 237, 0.1);
 }
 .ref-code-bar > div {
   margin-right: auto;
   display: grid;
+  gap: 2px;
 }
 .ref-code-bar small {
-  color: #a1a1aa;
-  font-size: 11px;
+  color: #a1a1a6;
+  font-size: 12px;
 }
 .ref-code-bar .loyal-code {
   color: #facc15;
-  font-size: 17px;
+  font-size: 18px;
 }
 .ref-hero-share {
-  color: #f4f4f5 !important;
-  border-color: rgba(255, 255, 255, 0.25) !important;
+  background: #232325 !important;
+  color: #ededed !important;
+  border-color: rgba(237, 237, 237, 0.14) !important;
+}
+.ref-hero-share:hover {
+  background: #2c2c30 !important;
 }
 .ref-hero-visual {
   position: relative;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0f0f10;
+  border: 1px solid rgba(237, 237, 237, 0.08);
 }
 .ref-hero-visual img {
   width: 100%;
-  height: 220px;
+  height: 224px;
   object-fit: cover;
+  object-position: 70% center;
   display: block;
 }
 .ref-hero-stat-pill {
   position: absolute;
-  inset: auto 10px 10px 10px;
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: rgba(17, 18, 22, 0.86);
-  color: #f4f4f5;
-  font-size: 11.5px;
-  backdrop-filter: blur(6px);
+  inset: auto 12px 12px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #141415;
+  border: 1px solid rgba(237, 237, 237, 0.1);
+  color: #ededed;
+  font-size: 12px;
   text-align: center;
 }
 .ref-hero-stat-pill strong {
   color: #facc15;
+  font-weight: 500;
 }
 
 .ref-kpi-grid {
@@ -296,8 +304,8 @@
   line-height: 1.1;
 }
 .ref-cd-box small {
-  font-size: 10.5px;
-  text-transform: uppercase;
+  font-size: 12px;
+  color: var(--muted);
 }
 .ref-countdown-sub {
   font-size: 11px !important;
@@ -353,16 +361,16 @@
 }
 .ref-ms-card {
   display: grid;
-  gap: 6px;
-  padding: 14px;
+  gap: 8px;
+  padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg);
-  transition: border-color 0.2s, transform 0.2s;
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ref-ms-card.is-unlocked {
-  border-color: var(--yellow);
-  background: rgba(250, 204, 21, 0.09);
+  border-color: var(--yellow-dark);
+  background: var(--surface-2);
 }
 .ref-ms-card.is-disabled {
   opacity: 0.6;
@@ -382,10 +390,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .ref-stage-pill.is-qualified,
@@ -491,8 +499,8 @@
   white-space: nowrap;
 }
 .ref-table th {
-  font-size: 11.5px;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
 }
 .ref-pagination {
@@ -522,12 +530,12 @@
 }
 .ref-offer-feature {
   display: grid;
-  gap: 14px;
-  padding: 20px;
+  gap: 16px;
+  padding: 24px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #111216 0%, #1e1f26 70%, #2d2508 100%);
-  color: #fafafa;
-  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: #141415;
+  color: #ededed;
+  border: 1px solid rgba(237, 237, 237, 0.08);
 }
 .ref-offer-top {
   display: flex;
@@ -537,36 +545,42 @@
   flex-wrap: wrap;
 }
 .ref-offer-feature h3 {
-  margin: 6px 0 4px;
-  color: #fff;
+  margin: 4px 0;
+  font-weight: 500;
+  font-size: 20px;
+  color: #ededed;
 }
 .ref-offer-feature p {
   margin: 0;
-  color: #d4d4d8;
-  font-size: 13.5px;
+  color: #a1a1a6;
+  font-size: 14px;
 }
 .ref-offer-pct {
   display: grid;
   justify-items: end;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .ref-offer-pct strong {
-  font-size: clamp(28px, 4vw, 38px);
+  font-size: clamp(28px, 3.5vw, 36px);
+  font-weight: 500;
   line-height: 1;
   color: #facc15;
 }
 .ref-offer-pct small {
-  color: #a1a1aa;
+  color: #a1a1a6;
+  font-size: 12px;
 }
 .ref-offer-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 12.5px;
-  color: #e4e4e7;
+  font-size: 13px;
+  color: #a1a1a6;
 }
 .ref-offer-meta strong {
-  color: #facc15;
+  color: #ededed;
+  font-weight: 500;
 }
 .ref-ms-toggles {
   display: flex;
@@ -596,51 +610,45 @@
   }
 }
 
-/* -------- Simple Rewards & Referrals Styles -------- */
+/* -------- Rewards & Referrals -------- */
 .rw-cap-note {
-  color: #fde68a;
+  color: #a1a1a6;
   font-size: 12px !important;
-  font-weight: 600;
+  font-weight: 400;
 }
 .rw-overview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
   gap: 12px;
 }
 .rw-stat-card {
-  gap: 6px !important;
+  gap: 4px !important;
 }
-.rw-stat-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
+.rw-stat-label {
+  font-size: 13px;
   color: var(--muted);
-  font-weight: 600;
-}
-.rw-stat-top svg {
-  color: var(--yellow-dark, #ca8a04);
-  flex-shrink: 0;
+  font-weight: 400;
 }
 .rw-stat-card strong {
-  font-size: clamp(20px, 2.4vw, 24px);
-  line-height: 1.15;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 .rw-stat-card small {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .rw-steps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(212px, 1fr));
   gap: 12px;
 }
 .rw-step-card {
   display: grid;
-  gap: 6px;
-  padding: 14px;
+  gap: 8px;
+  padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -652,27 +660,27 @@
   gap: 8px;
 }
 .rw-step-head svg {
-  color: var(--yellow-dark, #ca8a04);
+  color: var(--muted);
 }
 .rw-step-badge {
   display: inline-flex;
   padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(250, 204, 21, 0.18);
-  color: var(--text);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface-2);
+  color: var(--muted);
 }
 
 .rw-tasks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
   gap: 12px;
 }
 .rw-task-card {
   display: grid;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -687,11 +695,11 @@
 .rw-task-icon {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(250, 204, 21, 0.16);
-  color: var(--yellow-dark, #ca8a04);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
 }
 .rw-task-reward {
   display: flex;
@@ -699,8 +707,9 @@
   gap: 8px;
 }
 .rw-task-reward span {
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 .rw-task-progress {
@@ -708,7 +717,7 @@
   gap: 4px;
 }
 .ref-stage-pill.is-neutral {
-  background: var(--surface, #e4e4e7);
+  background: var(--surface-2);
   color: var(--muted);
 }
 
@@ -721,26 +730,28 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 12px 14px;
+  padding: 16px;
   border-radius: 12px;
-  border: 1px solid rgba(250, 204, 21, 0.4);
-  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
 }
 .rw-redeem-balance div {
   display: grid;
+  gap: 4px;
 }
 .rw-redeem-balance strong {
-  font-size: 26px;
+  font-size: 28px;
+  font-weight: 500;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 .rw-redeem-note {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   font-size: 13px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  padding: 12px;
+  border-radius: 8px;
   background: var(--bg);
   border: 1px solid var(--border);
 }
@@ -829,31 +840,29 @@
 }
 
 .mem-plan-card.is-current {
-  border-color: #16a34a;
-  background: color-mix(in srgb, var(--green-soft) 30%, var(--surface));
+  border-color: var(--green);
 }
 
 .mem-plan-card.is-popular {
-  border-color: #facc15;
+  border-color: var(--yellow-dark);
 }
 
 .mem-plan-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  min-height: 22px;
+  gap: 8px;
+  min-height: 24px;
 }
 
 .mem-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .mem-badge.is-current {
@@ -891,7 +900,9 @@
 
 .mem-price strong {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--text);
 }
 
@@ -994,10 +1005,9 @@
 
 .mem-th-tag {
   display: block;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 500;
   color: #16a34a;
-  text-transform: uppercase;
 }
 
 .mem-th-tag.is-pop {
@@ -1115,14 +1125,7 @@
 
 .mem-skel {
   border-radius: 16px;
-  background: linear-gradient(
-    90deg,
-    var(--surface-2) 25%,
-    var(--border) 50%,
-    var(--surface-2) 75%
-  );
-  background-size: 200% 100%;
-  animation: mem-shimmer 1.4s ease-in-out infinite;
+  background: var(--surface-2);
 }
 
 .mem-skel-hero {
@@ -1137,15 +1140,8 @@
   height: 180px;
 }
 
-@keyframes mem-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .mem-skel,
   .mem-faq-chev {
-    animation: none;
     transition: none;
   }
 }

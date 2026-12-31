@@ -1,4 +1,11 @@
-import { motion, useReducedMotion, type Variants } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  type Variants,
+} from "motion/react";
 import {
   ArrowRight,
   BadgeCheck,
@@ -15,11 +22,13 @@ import {
   PhoneCall,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   UserCheck,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { EVDocumentWallet } from "../../components/ev/EVDocumentWallet";
 import "./RentalDocuments.css";
 
 type RequirementLevel = "mandatory" | "conditional" | "optional";
@@ -29,10 +38,16 @@ interface DocumentItem {
   title: string;
   badge: string;
   level: RequirementLevel;
+  sparkleDelayMs: number;
+  sparkleTone: "gold" | "blue" | "silver" | "warm-gold" | "white" | "yellow";
   description: string;
   detail: string;
   icon: LucideIcon;
   detailIcon: LucideIcon;
+  checklist?: {
+    heading: string;
+    items: string[];
+  };
 }
 
 const documents: DocumentItem[] = [
@@ -41,28 +56,54 @@ const documents: DocumentItem[] = [
     title: "Aadhaar Card",
     badge: "Mandatory",
     level: "mandatory",
+    sparkleDelayMs: 0,
+    sparkleTone: "gold",
     description:
       "Government-issued identity proof used for KYC verification. Masked Aadhaar (both sides) or an accepted alternative such as Passport or Voter ID may be used.",
     detail: "Last 4 digits only · JPG, PNG, PDF (max 5 MB)",
     icon: IdCard,
     detailIcon: ShieldCheck,
+    checklist: {
+      heading: "Aadhaar Preparation Checklist",
+      items: [
+        "Prepare masked Aadhaar copies (both sides) where applicable.",
+        "Keep document details clear, sharp, and fully readable.",
+        "Use accepted formats: JPG, PNG, or PDF.",
+        "Keep file size within the 5 MB limit.",
+        "Alternatively, Passport or Voter ID may be used per policy.",
+      ],
+    },
   },
   {
     id: "driving-licence",
     title: "Driving Licence",
     badge: "If required",
     level: "conditional",
+    sparkleDelayMs: 200,
+    sparkleTone: "blue",
     description:
       "Valid driving licence, where required for the selected EV bike category. Upload both front and back sides when applicable.",
     detail: "Valid through return date · JPG, PNG, PDF",
     icon: CreditCard,
     detailIcon: Clock,
+    checklist: {
+      heading: "Driving Licence Checklist",
+      items: [
+        "Verify the licence remains valid through your return date.",
+        "Prepare both front and back sides when applicable.",
+        "Ensure text, photo, and number are clearly readable.",
+        "Save as JPG, PNG, or PDF within the upload limit.",
+        "Confirm eligibility for the selected EV bike category.",
+      ],
+    },
   },
   {
     id: "pan",
     title: "PAN Card",
     badge: "Optional",
     level: "optional",
+    sparkleDelayMs: 400,
+    sparkleTone: "silver",
     description:
       "Additional identity verification, if requested during your booking application.",
     detail: "Format: AAAAA9999A · Masked after review",
@@ -74,6 +115,8 @@ const documents: DocumentItem[] = [
     title: "Passport Size Photograph",
     badge: "Mandatory",
     level: "mandatory",
+    sparkleDelayMs: 600,
+    sparkleTone: "warm-gold",
     description:
       "Recent, clear front-facing photograph used for profile verification during booking.",
     detail: "JPG, PNG, or PDF · Max 5 MB",
@@ -85,6 +128,8 @@ const documents: DocumentItem[] = [
     title: "Address Proof",
     badge: "Optional",
     level: "optional",
+    sparkleDelayMs: 800,
+    sparkleTone: "white",
     description:
       "Valid residential address proof, if required by the active verification policy for your booking.",
     detail: "Matches entered address · JPG, PNG, PDF",
@@ -96,12 +141,20 @@ const documents: DocumentItem[] = [
     title: "Mobile Number",
     badge: "Mandatory",
     level: "mandatory",
+    sparkleDelayMs: 1000,
+    sparkleTone: "yellow",
     description:
       "Active mobile number for OTP verification, booking updates, and handover confirmation.",
     detail: "10-digit active Indian mobile number",
     icon: Smartphone,
     detailIcon: PhoneCall,
   },
+];
+
+const legendOptions: { id: RequirementLevel; label: string }[] = [
+  { id: "mandatory", label: "Mandatory" },
+  { id: "conditional", label: "If required" },
+  { id: "optional", label: "Optional" },
 ];
 
 const tips: { text: string; icon: LucideIcon }[] = [
@@ -120,115 +173,229 @@ const privacyHighlights: { label: string; icon: LucideIcon }[] = [
   { label: "Scheduled 30-day cleanup", icon: Clock },
 ];
 
-const ease = [0.2, 0.75, 0.25, 1] as const;
+const ease = [0.22, 1, 0.36, 1] as const;
 
-const headerVariants: Variants = {
-  hidden: { opacity: 0, y: 14 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease } },
-};
 
-const gridVariants: Variants = {
+const tipsContainerVariants: Variants = {
   hidden: {},
-  visible: { transition: { staggerChildren: 0.06 } },
+  visible: {
+    transition: {
+      delayChildren: 0.06,
+      staggerChildren: 0.045,
+    },
+  },
 };
 
-const cardVariants: Variants = {
-  hidden: { opacity: 0, y: 18 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.42, ease } },
+const tipItemVariants: Variants = {
+  hidden: { opacity: 0, y: 12 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.38, ease },
+  },
 };
+
+function useCanHoverFinePointer() {
+  const [canHover, setCanHover] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const sync = () => setCanHover(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+
+  return canHover;
+}
+
+interface LegendButtonProps {
+  level: RequirementLevel;
+  label: string;
+  active: boolean;
+  canHover: boolean;
+  reduceMotion: boolean;
+  onSelect: (level: RequirementLevel) => void;
+  onHover: (level: RequirementLevel | null) => void;
+}
+
+function LegendButton({
+  level,
+  label,
+  active,
+  canHover,
+  reduceMotion,
+  onSelect,
+  onHover,
+}: LegendButtonProps) {
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const sx = useSpring(x, { stiffness: 320, damping: 20 });
+  const sy = useSpring(y, { stiffness: 320, damping: 20 });
+
+  const handleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!canHover || reduceMotion || (e.pointerType !== "mouse" && e.pointerType !== "pen")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    x.set((e.clientX - (rect.left + rect.width / 2)) * 0.16);
+    y.set((e.clientY - (rect.top + rect.height / 2)) * 0.22);
+  };
+
+  const handleLeave = () => {
+    x.set(0);
+    y.set(0);
+    onHover(null);
+  };
+
+  return (
+    <motion.button
+      type="button"
+      className={`docs-legend-item is-${level} ${active ? "is-active" : ""}`}
+      aria-pressed={active}
+      style={canHover && !reduceMotion ? { x: sx, y: sy } : undefined}
+      onClick={() => onSelect(level)}
+      onPointerEnter={() => canHover && onHover(level)}
+      onPointerMove={handleMove}
+      onPointerLeave={handleLeave}
+      whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+    >
+      {active && (
+        <motion.span
+          layoutId="docs-legend-active-pill"
+          className={`docs-legend-pill is-${level}`}
+          transition={
+            reduceMotion
+              ? { duration: 0 }
+              : { type: "spring", stiffness: 340, damping: 28 }
+          }
+          aria-hidden="true"
+        />
+      )}
+      <span className="docs-legend-dot" aria-hidden="true" />
+      <span className="docs-legend-text">{label}</span>
+    </motion.button>
+  );
+}
 
 export default function RentalDocuments() {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = !!useReducedMotion();
+  const canHover = useCanHoverFinePointer();
   const initial = reduceMotion ? false : "hidden";
+  const sectionRef = useRef<HTMLElement>(null);
+  const [inView, setInView] = useState(true);
+
+  const [selectedLevel, setSelectedLevel] = useState<RequirementLevel | null>(null);
+  const [hoveredLevel, setHoveredLevel] = useState<RequirementLevel | null>(null);
+  const activeLevel = hoveredLevel ?? selectedLevel;
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.05 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const toggleLevel = (level: RequirementLevel) => {
+    setSelectedLevel((prev) => (prev === level ? null : level));
+  };
 
   return (
     <section
+      ref={sectionRef}
       id="documents-required"
       className="section rental-docs"
+      data-inview={inView ? "true" : "false"}
       aria-labelledby="docs-heading"
     >
+      <div className="docs-ambient-glow" aria-hidden="true" />
       <div className="container">
-        <motion.div
-          className="docs-header"
-          variants={headerVariants}
-          initial={initial}
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.25 }}
-        >
+        <div className="docs-header">
           <div className="docs-header-copy">
-            <div className="docs-label">
+            <motion.div
+              className="docs-label"
+              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: "some" }}
+              transition={{ duration: 0.4, ease }}
+            >
               <ShieldCheck size={14} aria-hidden="true" />
               <span>Before You Ride</span>
-            </div>
-            <h2 id="docs-heading">Documents Required to Rent an EV Bike</h2>
-            <p className="docs-subtitle">
+              <span className="docs-label-sparkle animate-sparkle" aria-hidden="true">
+                <Sparkles size={13} strokeWidth={2.2} />
+              </span>
+            </motion.div>
+
+            <h2 id="docs-heading" className="docs-heading-mask">
+              <motion.span
+                className="docs-heading-line"
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 20, clipPath: "inset(0 0 100% 0)" }
+                }
+                whileInView={{ opacity: 1, y: 0, clipPath: "inset(0 0 0% 0)" }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.52, delay: 0.06, ease }}
+              >
+                Documents Required to Rent an EV Bike
+              </motion.span>
+              <motion.span
+                className="docs-heading-accent"
+                aria-hidden="true"
+                initial={reduceMotion ? false : { scaleX: 0 }}
+                whileInView={{ scaleX: 1 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.55, delay: 0.22, ease }}
+              />
+            </h2>
+
+            <motion.p
+              className="docs-subtitle"
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: "some" }}
+              transition={{ duration: 0.44, delay: 0.16, ease }}
+            >
               Get your documents ready and enjoy a smooth, secure, and hassle-free EV rental experience.
-            </p>
+            </motion.p>
           </div>
 
-          <ul className="docs-legend" aria-label="Document requirement legend">
-            <li className="docs-legend-item is-mandatory">
-              <span className="docs-legend-dot" aria-hidden="true" />
-              Mandatory
-            </li>
-            <li className="docs-legend-item is-conditional">
-              <span className="docs-legend-dot" aria-hidden="true" />
-              If required
-            </li>
-            <li className="docs-legend-item is-optional">
-              <span className="docs-legend-dot" aria-hidden="true" />
-              Optional
-            </li>
-          </ul>
-        </motion.div>
+          <motion.div
+            className="docs-legend"
+            role="group"
+            aria-label="Highlight documents by requirement level"
+            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: "some" }}
+            transition={{ duration: 0.42, delay: 0.24, ease }}
+          >
+            {legendOptions.map((opt) => (
+              <LegendButton
+                key={opt.id}
+                level={opt.id}
+                label={opt.label}
+                active={selectedLevel === opt.id}
+                canHover={canHover}
+                reduceMotion={reduceMotion}
+                onSelect={toggleLevel}
+                onHover={setHoveredLevel}
+              />
+            ))}
+          </motion.div>
+        </div>
 
-        <motion.div
-          className="docs-grid"
-          variants={gridVariants}
-          initial={initial}
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.12 }}
-        >
-          {documents.map((doc) => {
-            const Icon = doc.icon;
-            const DetailIcon = doc.detailIcon;
-            return (
-              <motion.article
-                key={doc.id}
-                className={`doc-card doc-card--${doc.level}`}
-                variants={cardVariants}
-                tabIndex={0}
-              >
-                <div className="doc-card-top">
-                  <span className="doc-card-icon" aria-hidden="true">
-                    <Icon size={21} strokeWidth={2} />
-                  </span>
-                  <span className={`doc-badge doc-badge--${doc.level}`}>
-                    <span className="doc-badge-dot" aria-hidden="true" />
-                    {doc.badge}
-                  </span>
-                </div>
-
-                <div className="doc-card-body">
-                  <h3>{doc.title}</h3>
-                  <p>{doc.description}</p>
-                </div>
-
-                <div className="doc-card-meta">
-                  <DetailIcon size={13} aria-hidden="true" />
-                  <span>{doc.detail}</span>
-                </div>
-              </motion.article>
-            );
-          })}
-        </motion.div>
+        <EVDocumentWallet documents={documents} activeLevel={activeLevel} />
 
         <motion.div
           className="docs-tips"
-          variants={headerVariants}
-          initial={initial}
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.2 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.46, ease }}
         >
           <div className="docs-tips-head">
             <div className="docs-tips-title-wrap">
@@ -245,25 +412,36 @@ export default function RentalDocuments() {
             </Link>
           </div>
 
-          <ul className="docs-tips-grid">
+          <motion.ul
+            className="docs-tips-grid"
+            variants={tipsContainerVariants}
+            initial={initial}
+            whileInView="visible"
+            viewport={{ once: true, amount: "some" }}
+          >
             {tips.map(({ text, icon: TipIcon }) => (
-              <li key={text} className="docs-tip-item">
+              <motion.li
+                key={text}
+                className="docs-tip-item"
+                variants={tipItemVariants}
+                tabIndex={0}
+              >
                 <span className="docs-tip-icon" aria-hidden="true">
                   <TipIcon size={15} strokeWidth={2} />
                 </span>
                 <span>{text}</span>
-              </li>
+              </motion.li>
             ))}
-          </ul>
+          </motion.ul>
         </motion.div>
 
         <motion.aside
           className="docs-privacy"
           aria-labelledby="docs-privacy-heading"
-          variants={headerVariants}
-          initial={initial}
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.25 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: "some" }}
+          transition={{ duration: 0.44, ease }}
         >
           <div className="docs-privacy-main">
             <span className="docs-privacy-icon" aria-hidden="true">

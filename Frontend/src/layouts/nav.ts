@@ -1,8 +1,8 @@
 import type { ElementType } from "react";
 import {
   AlertOctagon, BarChart3, BatteryCharging, Bell, Bike, CalendarCheck, ClipboardCheck, ClipboardList,
-  CreditCard, FileCheck2, FileText, Gauge, Gift, Headphones, LayoutDashboard, Map, MapPin, MessageSquare,
-  Package, ReceiptText, Route, Settings, ShieldCheck, Sparkles, Star, Tag, Truck, User, UserCog, Users, Wallet, Wrench,
+  CreditCard, Crown, FileCheck2, FileText, Gauge, Gift, Headphones, LayoutDashboard, Map, MapPin, MessageSquare,
+  Package, ReceiptText, Route, Settings, ShieldCheck, Star, Tag, Truck, User, UserCog, Users, Wallet, Wrench,
 } from "lucide-react";
 
 export interface NavItem { to: string; label: string; icon: ElementType }
@@ -32,7 +32,7 @@ export const customerNav: NavGroup[] = [
     label: "Payments & benefits",
     items: [
       { to: "/customer/payments", label: "Payments", icon: CreditCard },
-      { to: "/customer/membership", label: "Membership", icon: Sparkles },
+      { to: "/customer/membership", label: "Membership", icon: Crown },
       { to: "/customer/offers", label: "Offers & coupons", icon: Tag },
       { to: "/customer/rewards", label: "Rewards", icon: Gift },
     ],
@@ -119,7 +119,7 @@ export const adminNav: NavGroup[] = [
       { to: "/admin/bookings", label: "Bookings", icon: CalendarCheck },
       { to: "/admin/payments", label: "Payments", icon: ReceiptText },
       { to: "/admin/loyalty", label: "Rewards desk", icon: Gift },
-      { to: "/admin/memberships", label: "Memberships", icon: Sparkles },
+      { to: "/admin/memberships", label: "Memberships", icon: Crown },
       { to: "/admin/offers", label: "Offers", icon: Tag },
       { to: "/admin/complaints", label: "Complaints", icon: AlertOctagon },
       { to: "/admin/support",label:"Support inbox",icon:Headphones },

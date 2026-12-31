@@ -33,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "../context/AppContext";
+import { HolographicCard } from "./ev/holographic/HolographicCard";
 
 import { Modal, StatusBadge } from "./ui";
 
@@ -185,6 +186,7 @@ export function BikeCard({
   onToggleFavorite,
   onRent,
   compact = false,
+  holographic = false,
 }: {
   bike: Bike;
   fleet: Bike[];
@@ -194,6 +196,7 @@ export function BikeCard({
   onToggleFavorite?: (id: string) => void;
   onRent?: (bike: Bike) => void;
   compact?: boolean;
+  holographic?: boolean;
 }) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const check = useBikeAvailability(listedBike, false);
@@ -209,8 +212,23 @@ export function BikeCard({
     setBookingOpen(true);
   };
 
-  return (
-    <>
+  const handleRentMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!holographic || !available || e.pointerType === "touch") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    e.currentTarget.style.setProperty("--mag-x", `${(nx * 2.5).toFixed(2)}px`);
+    e.currentTarget.style.setProperty("--mag-y", `${(ny * 2).toFixed(2)}px`);
+  };
+
+  const handleRentReset = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!holographic) return;
+    e.currentTarget.style.setProperty("--mag-x", "0px");
+    e.currentTarget.style.setProperty("--mag-y", "0px");
+  };
+
+  const card = (
       <article className={`bike-card ${compact ? "compact" : ""}`}>
         <div className="bike-media">
           <Link
@@ -328,11 +346,20 @@ export function BikeCard({
                 className="btn btn-primary btn-sm"
                 onClick={rent}
                 disabled={!available}
+                onPointerMove={holographic ? handleRentMove : undefined}
+                onPointerLeave={holographic ? handleRentReset : undefined}
+                onPointerCancel={holographic ? handleRentReset : undefined}
               >
                 {available ? (
-                  <>
-                    Rent now <ArrowRight size={14} />
-                  </>
+                  holographic ? (
+                    <span className="holo-rent-inner">
+                      Rent now <ArrowRight size={14} />
+                    </span>
+                  ) : (
+                    <>
+                      Rent now <ArrowRight size={14} />
+                    </>
+                  )
                 ) : (
                   "Unavailable"
                 )}
@@ -341,6 +368,15 @@ export function BikeCard({
           </div>
         </div>
       </article>
+  );
+
+  return (
+    <>
+      {holographic ? (
+        <HolographicCard compared={!!compareActive}>{card}</HolographicCard>
+      ) : (
+        card
+      )}
       <BookingModal
         bike={bike}
         fleet={fleet}

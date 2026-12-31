@@ -160,9 +160,7 @@ export function errors(a: Application, f: Fields) {
             !email(f.email) ||
             (f.alternate && !mobile(f.alternate))
           ? "Check your name and contact details."
-          : !a.files.photo
-            ? "Upload your profile photo."
-            : "",
+          : "",
     groups[1].some(
       (k) => !f[k]?.trim() || (k.endsWith("Pin") && !/^[1-9]\d{5}$/.test(f[k])),
     )

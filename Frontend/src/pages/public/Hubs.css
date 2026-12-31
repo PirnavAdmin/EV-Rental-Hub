@@ -1,0 +1,606 @@
+/* ==========================================================================
+   EV Rental Hub — Battery Swapping & Charging Hubs (Scoped under .hubs-page)
+   ========================================================================== */
+
+.hubs-page {
+  position: relative;
+  overflow-x: clip;
+}
+
+/* ---------- Hero Section ---------- */
+.hubs-hero {
+  position: relative;
+  background:
+    radial-gradient(ellipse 60% 70% at 80% 45%, rgba(250, 204, 21, 0.14), transparent 65%),
+    linear-gradient(135deg, #0b0b0e 0%, #121216 55%, #09090b 100%);
+  color: #f4f4f5;
+  padding: clamp(32px, 5vw, 56px) 0 clamp(30px, 4.5vw, 48px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hubs-hero-orb {
+  position: absolute;
+  top: -80px;
+  right: 10%;
+  width: 420px;
+  height: 420px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.24) 0%, rgba(250, 204, 21, 0.04) 50%, transparent 72%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hubs-hero-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: center;
+}
+
+.hubs-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #a1a1aa;
+  margin-bottom: 14px;
+}
+.hubs-breadcrumb a:hover {
+  color: #facc15;
+}
+
+.hubs-eyebrow-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.hubs-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.16);
+  border: 1px solid rgba(74, 222, 128, 0.34);
+}
+.hubs-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.9);
+  animation: hubDotPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes hubDotPulse {
+  0%, 100% { opacity: 0.7; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.hubs-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 4.6vw, 3.65rem);
+  font-weight: 800;
+  letter-spacing: -0.042em;
+  line-height: 1.03;
+  margin: 0 0 14px;
+  color: #ffffff;
+}
+.hubs-hero-line {
+  display: block;
+}
+.hubs-hero-accent {
+  background: linear-gradient(95deg, #fde047 0%, #facc15 55%, #eab308 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hubs-hero-sub {
+  color: #b4b4bf;
+  font-size: 14.5px;
+  line-height: 1.62;
+  max-width: 56ch;
+  margin-bottom: 22px;
+}
+
+.hubs-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hubs-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  font-weight: 600;
+  color: #f4f4f5;
+  backdrop-filter: blur(8px);
+}
+.hubs-stat-chip svg {
+  color: #facc15;
+}
+.hubs-stat-chip strong {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hero Visual Card */
+.hubs-hero-visual {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  background: #141418;
+  box-shadow: 0 32px 64px -26px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  aspect-ratio: 16 / 10;
+}
+.hubs-hero-visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hubs-hero-visual-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 48%, rgba(9, 9, 11, 0.72) 100%);
+  pointer-events: none;
+}
+.hubs-hero-visual-caption {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #f4f4f5;
+}
+.hubs-hero-visual-caption span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+}
+.hubs-hero-visual-caption svg {
+  color: #facc15;
+}
+
+/* ---------- Hub Finder Sidebar ---------- */
+.hubs-filter-pills {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+.hubs-filter-btn {
+  position: relative;
+  flex: 1;
+  min-width: fit-content;
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+.hubs-filter-btn.is-active {
+  color: #111111;
+  font-weight: 750;
+}
+.hubs-filter-btn:focus-visible {
+  outline: 2px solid var(--yellow-dark);
+  outline-offset: 2px;
+}
+.hubs-filter-pill-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #fde047, #facc15);
+  box-shadow: 0 4px 12px -6px rgba(234, 179, 8, 0.75);
+  z-index: 0;
+}
+.hubs-filter-btn > span {
+  position: relative;
+  z-index: 1;
+}
+
+.hubs-result-count {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hubs-mini-row {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.hubs-mini-row:hover {
+  border-color: rgba(234, 179, 8, 0.45);
+}
+.hubs-mini-row.is-active {
+  border-color: rgba(234, 179, 8, 0.65);
+  background: var(--yellow-soft);
+}
+[data-theme="dark"] .hubs-mini-row.is-active {
+  background: rgba(250, 204, 21, 0.1);
+}
+.hubs-active-bar {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #fde047, #eab308);
+}
+
+/* ---------- Radar Pulse Markers (Leaflet inner child only!) ---------- */
+.map-pin-hub {
+  position: relative;
+}
+.hub-radar-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 999px;
+  border: 2px solid #facc15;
+  background: rgba(250, 204, 21, 0.2);
+  pointer-events: none;
+  animation: hubRadarPulse 2.4s ease-out infinite;
+}
+.hub-radar-ring.is-selected {
+  border-color: #fde047;
+  background: rgba(250, 204, 21, 0.34);
+  animation-duration: 1.5s;
+}
+@keyframes hubRadarPulse {
+  0% { transform: scale(0.9); opacity: 0.72; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+.hubs-map-card[data-inview="false"] .hub-radar-ring,
+.hubs-page[data-inview="false"] .hubs-live-dot {
+  animation-play-state: paused;
+}
+.map-pin.is-selected {
+  filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.95));
+}
+.map-pin-me {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #2563eb;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.28);
+}
+.leaflet-popup-content-wrapper {
+  animation: hubPopupIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes hubPopupIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.hubs-map-card.is-expanded {
+  position: relative;
+  z-index: 40;
+}
+.hubs-map-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Live Battery Availability Meter ---------- */
+.hub-meter {
+  margin-top: 10px;
+}
+.hub-meter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.hub-meter-head b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.hub-meter-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+.hub-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+}
+.hub-meter-fill.is-good { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.hub-meter-fill.is-warn { background: linear-gradient(90deg, #d97706, #facc15); }
+.hub-meter-fill.is-low { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+/* ---------- 3D Hub Cards ---------- */
+.hubs-3d-grid {
+  perspective: 1000px;
+}
+.hub3d-shell {
+  --mx: 50%;
+  --my: 50%;
+  --glare-op: 0;
+  position: relative;
+  border-radius: var(--radius);
+  transform-style: preserve-3d;
+  height: 100%;
+}
+.hub3d-card {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  transform-style: preserve-3d;
+  transition: border-color 220ms ease, box-shadow 240ms ease;
+}
+.hub3d-fx {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateZ(0px);
+}
+.hub3d-fx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--glare-op);
+  transition: opacity 220ms ease;
+  background: radial-gradient(240px circle at var(--mx) var(--my), rgba(250, 204, 21, 0.14), transparent 68%);
+}
+.hub3d-shell:hover .hub3d-card {
+  border-color: rgba(234, 179, 8, 0.58);
+  box-shadow: 0 20px 36px -22px rgba(234, 179, 8, 0.32), var(--shadow-md);
+}
+.hub3d-shell.is-active .hub3d-card {
+  border-color: rgba(234, 179, 8, 0.85);
+}
+.hub3d-icon {
+  transform: translateZ(18px);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hub3d-shell:hover .hub3d-icon {
+  transform: translateZ(24px) scale(1.06);
+}
+
+/* ---------- 3-Step Swap Timeline ---------- */
+.swap-timeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.swap-timeline-line {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 40px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--border);
+  overflow: hidden;
+  z-index: 0;
+}
+.swap-timeline-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #eab308, #fde047, #16a34a);
+}
+.swap-timeline-fill.is-mobile {
+  display: none;
+  transform-origin: top center;
+}
+.swap-step-card {
+  position: relative;
+  z-index: 1;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.swap-step-badge {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  background: var(--yellow-soft);
+  color: #854d0e;
+  border: 1px solid rgba(234, 179, 8, 0.38);
+}
+[data-theme="dark"] .swap-step-badge {
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+}
+.swap-step-num {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--yellow-dark);
+}
+.swap-step-card h4 {
+  font-size: 14.5px;
+  margin: 4px 0 6px;
+}
+.swap-step-card p {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* ---------- Interactive Swap Demonstration ---------- */
+.swap-demo-stage {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  margin: 14px 0;
+  overflow: hidden;
+}
+.swap-demo-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 650;
+}
+.swap-demo-node.is-active {
+  border-color: #eab308;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.25);
+}
+.swap-demo-node small {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.swap-demo-arrow {
+  color: var(--yellow-dark);
+  display: grid;
+  place-items: center;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 960px) {
+  .hubs-hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .swap-timeline {
+    grid-template-columns: 1fr;
+    padding-left: 20px;
+  }
+  .swap-timeline-line {
+    left: 6px;
+    right: auto;
+    top: 18px;
+    bottom: 18px;
+    width: 3px;
+    height: auto;
+  }
+  .swap-timeline-fill.is-desktop {
+    display: none;
+  }
+  .swap-timeline-fill.is-mobile {
+    display: block;
+    transform-origin: top center;
+  }
+}
+
+@media (max-width: 640px) {
+  .swap-demo-stage {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .swap-demo-arrow {
+    transform: rotate(90deg);
+  }
+  .hubs-hero-stats {
+    gap: 8px;
+  }
+  .hubs-stat-chip {
+    flex: 1 1 140px;
+    padding: 8px 11px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .hub3d-fx::after {
+    display: none;
+  }
+  .hub3d-shell:hover .hub3d-icon {
+    transform: translateZ(18px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hubs-live-dot,
+  .hub-radar-ring,
+  .leaflet-popup-content-wrapper {
+    animation: none !important;
+  }
+  .hub3d-icon,
+  .hub3d-card {
+    transition: none !important;
+  }
+}
